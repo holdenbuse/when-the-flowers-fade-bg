@@ -24,7 +24,7 @@ export default function RulesPage() {
         </Panel>
         <Panel tone="forest" title="In the Browser" icon="castle">
           <ul className="bullet-list">
-            <li><span>Personal HP, Ward, AP, Mana, Essence, and character counters.</span></li>
+            <li><span>Personal HP, Ward, AP, Mana, and Essence. Every character uses the same five.</span></li>
             <li><span>The generated room graph, discovery, and restoration.</span></li>
             <li><span>Enemy HP, Ward, marks, and the current intention only.</span></li>
             <li><span>Instructions to move the physical Fading tracker, with no number stored.</span></li>

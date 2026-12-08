@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ActivityLog } from "@/components/session/parts";
+import { ActivityLog, PartyRoster } from "@/components/session/parts";
 import { Icon } from "@/components/ui/icons";
 import { Panel } from "@/components/ui/frame";
 import { Flourish, Lily, PetalDrift } from "@/components/ui/ornaments";
@@ -37,6 +37,9 @@ export function Results({ snapshot, isHost, sessionId }: { snapshot: PublicSnaps
             </span>
           ))}
         </div>
+      </Panel>
+      <Panel tone="forest" title="The Party" icon="party">
+        <PartyRoster snapshot={snapshot} showEssence />
       </Panel>
       <Panel tone="parchment" title="The Final Chronicle" icon="scroll">
         <p className="small muted">Contributions below are only numeric edits in the log. Cards played are not tracked.</p>

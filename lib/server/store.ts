@@ -257,6 +257,7 @@ export class MemoryStore {
         outcome: null,
         summonsThisRound: 0,
         damageCredits: [],
+        bossId: null,
       };
       state.rng = makeRng(state.seed);
       this.sessions.set(state.id, { state, commands: {} });
@@ -361,7 +362,7 @@ export class MemoryStore {
           viewer: viewerFrom(bucket.state, authUserId) ?? undefined,
         };
       }
-      const reduced = reduce(bucket.state, actor, command, loadCatalogs(bucket.state.config ?? undefined));
+      const reduced = reduce(bucket.state, actor, command, loadCatalogs(bucket.state.config ?? undefined, bucket.state.bossId));
       if (!reduced.ok) {
         return {
           ok: false,

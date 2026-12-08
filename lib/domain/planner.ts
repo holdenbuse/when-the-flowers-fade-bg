@@ -179,7 +179,7 @@ function pickTargets(
 }
 
 function personalityOf(enemy: EnemyInstance, catalogs: Catalogs): ActionTag[] {
-  if (enemy.boss) return ["damage", "buffDamage", "fadingInstruction"];
+  if (enemy.boss) return catalogs.boss.personality;
   return catalogs.enemies.find((entry) => entry.id === enemy.definitionId)?.personality ?? [];
 }
 

@@ -36,7 +36,7 @@ export function IntentionPanel({
       kicker={enemyPhase ? `Enemy phase · action ${intention.order} of ${snapshot.intentions.length}` : "Locked for this round"}
     >
       <div className="intention-head">
-        {enemy ? <Portrait artKey={enemy.artKey} name={enemy.name} size="md" /> : null}
+        {enemy ? <Portrait artKey={enemy.artKey} name={enemy.name} boss={enemy.boss} size="md" /> : null}
         <div className="stack-sm">
           <p className="kicker">{intention.enemyName}</p>
           <p className="intention-text">{intention.text}</p>

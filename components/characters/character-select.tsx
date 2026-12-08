@@ -7,10 +7,6 @@ import { Panel, ScreenTitle } from "@/components/ui/frame";
 import { CHARACTERS, type CharacterDef } from "@/lib/domain/characters";
 import type { PublicPlayer, PublicSnapshot } from "@/lib/domain/public";
 
-function complexityText(character: CharacterDef): string {
-  return character.complexity === "most-complex" ? "Most complex" : "Rating not yet approved";
-}
-
 export function CharacterSelect({
   snapshot,
   me,
@@ -52,7 +48,6 @@ export function CharacterSelect({
               <Portrait artKey={character.id} name={character.name} size="fill" />
               <span className="char-plate" aria-hidden>
                 <span className="char-name">{character.name}</span>
-                {character.complexity === "most-complex" ? <span className="char-meta">Most complex</span> : null}
               </span>
             </button>
           );
@@ -82,39 +77,10 @@ export function CharacterDetail({ character, children }: { character: CharacterD
         <Portrait artKey={character.id} name={character.name} size="fill" />
         <div className="stack-sm">
           <h3>{character.name}</h3>
-          <p className="kicker">Character complexity: {complexityText(character)}</p>
           <p>{character.summary}</p>
-          <p className="small muted">Available at every adventure complexity.</p>
+          <p className="small muted">Available at every adventure complexity. The mat tracks HP, Ward, AP, Mana, and Essence only.</p>
         </div>
       </div>
-      <ul className="trait-list">
-        <li className="trait">
-          <Icon name="sparkle" />
-          <span>
-            <strong>Character counters</strong>
-            <br />
-            {character.counters.length
-              ? character.counters.map((counter) => `${counter.label} (starts at ${counter.initial})`).join(", ")
-              : "No dedicated counter. Keep manual notes on your mat."}
-          </span>
-        </li>
-        <li className="trait">
-          <Icon name="heart" />
-          <span>
-            <strong>Starting statistics</strong>
-            <br />
-            Set on your mat from the proposed defaults when the adventure begins. Correct them if a card says otherwise.
-          </span>
-        </li>
-        <li className="trait">
-          <Icon name="book" />
-          <span>
-            <strong>Innate abilities</strong>
-            <br />
-            Resolved at the table from the physical character card. This app stores counters only.
-          </span>
-        </li>
-      </ul>
       {children}
     </Panel>
   );

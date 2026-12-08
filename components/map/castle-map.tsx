@@ -1,5 +1,6 @@
 "use client";
 
+import { Portrait } from "@/components/portrait";
 import { Icon, type IconName } from "@/components/ui/icons";
 import type { PublicEnemy, PublicPlayer, PublicRoom } from "@/lib/domain/public";
 import { playerLabel, roomLabel } from "@/lib/ui/display";
@@ -35,11 +36,6 @@ function roleLabel(room: PublicRoom): string | null {
   if (room.isLibrary) return "Library";
   if (room.isEntrance) return "Entrance";
   return null;
-}
-
-function initials(name: string): string {
-  const words = name.split(" ");
-  return words.length > 1 ? `${words[0]![0]}${words[1]![0]}` : name.slice(0, 2);
 }
 
 export function CastleMap({
@@ -150,7 +146,9 @@ export function CastleMap({
                 {occupants.length ? (
                   <span className="room-tokens" aria-hidden>
                     {occupants.map((player) => (
-                      <span key={player.id} className="room-token">{initials(playerLabel(player))}</span>
+                      <span key={player.id} className="room-token" title={playerLabel(player)}>
+                        <Portrait artKey={player.characterId} name={playerLabel(player)} size="sm" />
+                      </span>
                     ))}
                   </span>
                 ) : null}

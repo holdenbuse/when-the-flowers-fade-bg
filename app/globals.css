@@ -710,50 +710,32 @@ legend { padding: 0; }
 .frame-parchment .meter { background: rgba(80, 50, 20, 0.25); }
 
 /* ---------- Stat controls ---------- */
-.stat-list { display: grid; gap: 8px; container-type: inline-size; }
+.stat-list { display: grid; gap: 8px; }
 .stat-row {
   display: grid;
-  grid-template-columns: minmax(96px, 1fr) auto;
-  grid-template-areas: "label value" "controls controls";
-  gap: 8px 10px;
+  grid-template-columns: var(--touch) minmax(0, 1fr) var(--touch);
+  gap: 8px;
   align-items: center;
-  padding: 10px 12px;
+  padding: 8px;
   border: 1px solid rgba(156, 122, 60, 0.55);
   border-radius: var(--radius);
   background: rgba(255, 250, 236, 0.55);
   color: var(--ink);
 }
+.stat-row > button { font-size: 1.6rem; line-height: 1; }
+.stat-readout { margin: 0; display: grid; justify-items: center; gap: 2px; }
+.stat-readout strong { font-family: var(--font-label); font-size: 1.45rem; font-variant-numeric: tabular-nums; }
 .frame-forest .stat-row, .frame-night .stat-row, .frame-plum .stat-row {
   background: rgba(8, 14, 10, 0.5);
   border-color: rgba(201, 163, 90, 0.45);
   color: var(--parchment-50);
 }
-.stat-label { grid-area: label; display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: 1.22rem; font-weight: 600; margin: 0; }
-.stat-label .icon { width: 24px; height: 24px; }
-.stat-value { grid-area: value; display: flex; align-items: center; gap: 6px; justify-self: end; }
-.stat-value input {
-  width: 4.6ch;
-  min-width: 64px;
-  text-align: center;
-  font-family: var(--font-label);
-  font-size: 1.35rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  padding: 4px;
-}
-.stat-max { font-family: var(--font-label); font-size: 1rem; color: var(--ink-soft); white-space: nowrap; }
-.frame-forest .stat-max, .frame-night .stat-max { color: var(--parchment-300); }
-.stat-controls { grid-area: controls; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.stat-controls button { font-size: 1.05rem; padding: 0 6px; font-variant-numeric: tabular-nums; }
-.stat-controls button.minus { --btn-bg: linear-gradient(180deg, #5a2c3a, #33141f); }
-.stat-controls button.plus { --btn-bg: linear-gradient(180deg, var(--forest-500), var(--forest-700)); }
-.stat-set { min-width: var(--touch); padding: 0 10px; }
-@container (min-width: 640px) {
-  .stat-row.wide {
-    grid-template-columns: minmax(140px, 1fr) auto minmax(300px, 1.3fr);
-    grid-template-areas: "label value controls";
-  }
-}
+.stat-label { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; margin: 0; }
+.stat-label .icon { width: 22px; height: 22px; }
+.stat-row > button.minus { --btn-bg: linear-gradient(180deg, #5a2c3a, #33141f); }
+.stat-row > button.plus { --btn-bg: linear-gradient(180deg, var(--forest-500), var(--forest-700)); }
+.boss-intro { display: grid; gap: 16px; justify-items: center; text-align: center; }
+.boss-intro .portrait { width: min(100%, 420px); height: auto; aspect-ratio: 1; }
 
 .resource-ribbon {
   position: sticky;
@@ -1038,6 +1020,7 @@ dialog.sheet > .frame { max-height: calc(100vh - 60px); overflow: auto; }
 }
 .room-mark.enemy { background: #5d211c; color: #ffd9d3; }
 .room-tokens { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; }
+.room-token .portrait { width: 20px; height: 20px; aspect-ratio: 1; border-radius: 50%; border-width: 1px; }
 .room-token {
   width: 20px;
   height: 20px;

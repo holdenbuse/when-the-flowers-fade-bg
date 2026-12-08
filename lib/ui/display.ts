@@ -1,28 +1,32 @@
 import type { Phase, PublicPlayer, PublicSnapshot } from "@/lib/domain/public";
 
 export const ROUND_PHASES: { id: Phase; label: string; short: string }[] = [
-  { id: "preparation", label: "Preparation", short: "Prep" },
-  { id: "intention", label: "Intention", short: "Intent" },
-  { id: "action", label: "Shared Action", short: "Action" },
-  { id: "library", label: "Library", short: "Library" },
-  { id: "enemy", label: "Enemy", short: "Enemy" },
-  { id: "cleanup", label: "Cleanup", short: "Cleanup" },
+  { id: "preparation", label: "Preparation", short: "Prepare" },
+  { id: "action", label: "Your Turn", short: "Your turn" },
+  { id: "enemy", label: "Enemies", short: "Enemies" },
 ];
 
 const PHASE_LABELS: Record<Phase, string> = {
   lobby: "Lobby",
   setup: "Table Setup",
   preparation: "Preparation",
-  intention: "Intention",
-  action: "Shared Action",
-  library: "Library",
-  enemy: "Enemy",
-  cleanup: "Cleanup",
+  intention: "Your Turn",
+  action: "Your Turn",
+  library: "Your Turn",
+  enemy: "Enemies",
+  cleanup: "Preparation",
   results: "Results",
 };
 
 export function phaseLabel(phase: Phase): string {
   return PHASE_LABELS[phase] ?? phase;
+}
+
+export function phaseTrackIndex(phase: Phase): number {
+  if (phase === "action" || phase === "intention" || phase === "library") return 1;
+  if (phase === "enemy") return 2;
+  if (phase === "preparation" || phase === "cleanup") return 0;
+  return -1;
 }
 
 export function roman(value: number): string {

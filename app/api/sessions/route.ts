@@ -8,7 +8,7 @@ export async function GET() {
   const user = await requireUser();
   if (user instanceof NextResponse) return user;
   const sessions = store();
-  await sessions.ready();
+  await sessions.refreshIndex();
   return NextResponse.json({ sessions: sessions.list(user) });
 }
 

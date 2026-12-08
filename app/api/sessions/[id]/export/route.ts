@@ -8,7 +8,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (user instanceof NextResponse) return user;
   const { id } = await context.params;
   const sessions = store();
-  await sessions.ready();
+  await sessions.absorb(id);
   return fromStore(sessions.backup(id, user));
 }
 

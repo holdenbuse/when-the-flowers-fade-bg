@@ -262,6 +262,36 @@ function recheckIntentions(state: SessionState): void {
   }
 }
 
+function ensureIntentions(state: SessionState, catalogs: Catalogs): number {
+  if (state.phase === "lobby" || state.phase === "setup" || state.phase === "results") return 0;
+  const missing = state.enemies.filter((enemy) => {
+    if (enemy.defeated) return false;
+    return !state.intentions.some((intention) => intention.round === state.round && intention.enemyInstanceId === enemy.id);
+  });
+  if (missing.length === 0) return 0;
+  const plan = planRound(state, catalogs, new Set(missing.map((enemy) => enemy.id)));
+  state.rng = plan.rng;
+  state.intentions.push(...plan.intentions);
+  for (const [enemyId, actionId] of Object.entries(plan.lastActions)) {
+    const enemy = state.enemies.find((entry) => entry.id === enemyId);
+    if (enemy) enemy.lastActionId = actionId;
+  }
+  return plan.intentions.length;
+}
+
+function refreshResources(state: SessionState): void {
+  if (!state.config) return;
+  const grant = state.settings && state.settings.durationRooms <= state.config.shortModeRooms
+    ? state.config.essenceShortMode
+    : state.config.essencePerRound;
+  for (const player of state.players) {
+    if (!player.characterId) continue;
+    player.ap = state.config.refreshAp;
+    player.mana = state.config.refreshMana;
+    player.essence += grant;
+  }
+}
+
 function maybeAdvance(state: SessionState, catalogs: Catalogs, actor: Actor): void {
   if (state.paused || state.outcome) return;
   const relevant = relevantPlayers(state);
@@ -272,57 +302,38 @@ function maybeAdvance(state: SessionState, catalogs: Catalogs, actor: Actor): vo
   for (const player of state.players) player.phaseReady = false;
   if (state.phase === "setup") {
     state.status = "active";
+    state.round = 1;
     state.phase = "preparation";
-    pushLog(state, actor, "Round 1 preparation. Opening hands are physical.", false);
+    ensureIntentions(state, catalogs);
+    pushLog(state, actor, "Round 1. You are in the Grand Hall. Draw an opening hand when you are ready to take your turn.", false);
     return;
   }
-  if (state.phase === "preparation") {
-    state.phase = "intention";
-    const plan = planRound(state, catalogs);
-    state.rng = plan.rng;
-    state.intentions.push(...plan.intentions);
-    for (const [enemyId, actionId] of Object.entries(plan.lastActions)) {
-      const enemy = state.enemies.find((entry) => entry.id === enemyId);
-      if (enemy) enemy.lastActionId = actionId;
-    }
-    pushLog(state, actor, "Enemy intentions are locked for this round.", false);
-    return;
-  }
-  if (state.phase === "intention") {
+  if (state.phase === "preparation" || state.phase === "intention") {
     state.phase = "action";
-    pushLog(state, actor, "Shared action phase.", false);
-    return;
-  }
-  if (state.phase === "action") {
-    state.phase = "library";
-    pushLog(state, actor, "Library phase. Essence only.", false);
+    ensureIntentions(state, catalogs);
+    pushLog(state, actor, "Your turn. Play cards, move, and restore cleared rooms. There is no turn order.", false);
     return;
   }
   if (state.phase === "library") {
     state.phase = "enemy";
     recheckIntentions(state);
-    pushLog(state, actor, "Enemy phase. Resolve intentions manually.", false);
+    pushLog(state, actor, "Enemy phase. Resolve each intention, then confirm it.", false);
     return;
   }
-  if (state.phase === "enemy") {
-    state.phase = "cleanup";
-    pushLog(state, actor, "Cleanup. Check the physical table.", false);
+  if (state.phase === "action") {
+    state.phase = "enemy";
+    recheckIntentions(state);
+    ensureIntentions(state, catalogs);
+    pushLog(state, actor, "Enemy phase. Resolve each intention in order. Confirming does not change the numbers.", false);
     return;
   }
-  if (state.phase === "cleanup" && state.config) {
+  if ((state.phase === "enemy" || state.phase === "cleanup") && state.config) {
     state.round += 1;
     state.summonsThisRound = 0;
-    const grant = state.settings && state.settings.durationRooms <= state.config.shortModeRooms
-      ? state.config.essenceShortMode
-      : state.config.essencePerRound;
-    for (const player of state.players) {
-      if (!player.characterId) continue;
-      player.ap = state.config.refreshAp;
-      player.mana = state.config.refreshMana;
-      player.essence += grant;
-    }
+    refreshResources(state);
     state.phase = "preparation";
-    pushLog(state, actor, `Round ${state.round} preparation. AP and Mana were refreshed, and Essence was added once.`, false);
+    ensureIntentions(state, catalogs);
+    pushLog(state, actor, `Round ${state.round}. AP and Mana were refreshed, and Essence was added once. Discard as the cards instruct.`, false);
   }
 }
 
@@ -451,7 +462,7 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     next.status = "setup";
     next.phase = "setup";
     next.round = 1;
-    pushLog(next, actor, "The castle is generated. Follow the setup guide. The map will not be rerolled.", false);
+    pushLog(next, actor, "The castle is generated. Everyone starts in the Grand Hall, which is empty. The map will not be rerolled.", false);
     return { ok: true, state: next };
   }
 
@@ -523,18 +534,25 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
   if (command.type === "move") {
     const player = requirePlayer(next, actor);
     if (!isPlayer(player)) return player;
+    if (next.phase === "lobby" || next.phase === "results") return fail("wrong_phase", "The map is closed.");
     const room = next.rooms.find((entry) => entry.id === command.roomId);
     if (!room || !player.roomId) return fail("missing_room", "That room is not on this map.");
-    if (!adjacentIds(next, player.roomId).includes(room.id)) return fail("not_adjacent", "You can move only to an adjacent room.");
-    if (isRoomLocked(next, room)) return fail("locked", "The final chamber is locked until the restore goal is met.");
-    if (command.payCost !== false) {
-      if (player.ap < next.config.movementAp) return fail("cost", "Not enough AP for the proposed movement cost. Use the override if a physical card changes it.");
-      player.ap -= next.config.movementAp;
+    if (!adjacentIds(next, player.roomId).includes(room.id)) return fail("not_adjacent", "You can move only to a neighboring room. You can leave before a room is restored.");
+    if (isRoomLocked(next, room)) {
+      return fail("locked", "The final chamber stays locked until the restore goal is met. Other rooms can be entered and left freely.");
     }
+    const cost = command.payCost === false ? 0 : next.config.movementAp;
+    if (player.ap < cost) {
+      return fail("cost", `Moving costs ${next.config.movementAp} AP. You have ${player.ap}. AP refreshes at the start of the next round.`);
+    }
+    player.ap -= cost;
     player.roomId = room.id;
     const error = revealRoom(next, catalogs, room);
     if (error) return fail("spawn", error);
-    pushLog(next, actor, `Moved to ${room.templateName}.`, false);
+    const planned = ensureIntentions(next, catalogs);
+    const spent = cost > 0 ? ` ${cost} AP spent, ${player.ap} AP left.` : "";
+    const intent = planned > 0 ? ` ${planned === 1 ? "Its enemy has" : "Its enemies have"} an intention for this round.` : "";
+    pushLog(next, actor, `Moved to ${room.templateName}.${spent}${intent}`, false);
     return { ok: true, state: next };
   }
 
@@ -546,16 +564,18 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     if (room.discovery !== "discovered") return fail("hidden", "Enter the room before restoring it.");
     if (room.restoreStatus === "lost") return fail("lost", "A lost room cannot be restored again.");
     if (room.restoreStatus === "restored") return fail("already_restored", "That room is already restored.");
-    if (next.enemies.some((enemy) => enemy.roomId === room.id && !enemy.defeated)) {
-      return fail("enemies_remain", "Associated enemies are still standing. Defeat them or use a physical exception the table agrees on.");
+    const standing = next.enemies.filter((enemy) => enemy.roomId === room.id && !enemy.defeated);
+    if (standing.length > 0) {
+      const names = standing.map((enemy) => enemy.name).join(", ");
+      return fail("enemies_remain", `Defeat ${names} in this room before restoring it. Defeated enemies stay defeated if you leave and come back.`);
     }
-    if (command.payCost !== false) {
-      if (player.ap < next.config.restoreAp || player.mana < next.config.restoreMana) {
-        return fail("cost", "Not enough AP or Mana for the proposed restoration cost. Use the override if a physical card changes it.");
-      }
-      player.ap -= next.config.restoreAp;
-      player.mana -= next.config.restoreMana;
+    const restoreAp = command.payCost === false ? 0 : next.config.restoreAp;
+    const restoreMana = command.payCost === false ? 0 : next.config.restoreMana;
+    if (player.ap < restoreAp || player.mana < restoreMana) {
+      return fail("cost", `Restoring costs ${next.config.restoreAp} AP and ${next.config.restoreMana} Mana. You have ${player.ap} AP and ${player.mana} Mana.`);
     }
+    player.ap -= restoreAp;
+    player.mana -= restoreMana;
     room.restoreStatus = "restored";
     pushLog(next, actor, `Restored ${room.templateName}.`, false);
     return { ok: true, state: next };
@@ -635,7 +655,8 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     const error = spawnDefinition(next, catalogs, definition.id, player.roomId, false);
     if (error) return fail("spawn", error);
     next.summonsThisRound += 1;
-    pushLog(next, actor, `A minor enemy, ${definition.name}, entered after confirmation. No other effect was applied.`, false);
+    ensureIntentions(next, catalogs);
+    pushLog(next, actor, `A minor enemy, ${definition.name}, entered after confirmation and has an intention for this round. No other effect was applied.`, false);
     return { ok: true, state: next };
   }
 

@@ -58,6 +58,62 @@ describe("resources and public projection", () => {
 });
 
 describe("lobby and castle", () => {
+  it("starts in an empty Grand Hall, spends AP on a move, and keeps a cleared room cleared", async () => {
+    const table = await startTable(1, { difficulty: 2, durationRooms: 6, complexity: 3 });
+    const started = table.started.snapshot!;
+    const hall = started.rooms.find((room) => room.isEntrance);
+    expect(hall?.templateName).toBe("Grand Hall");
+    expect(hall?.discovery).toBe("discovered");
+    expect(hall?.countsTowardRestore).toBe(true);
+    expect(started.players[0]?.roomId).toBe(hall?.id);
+    expect(started.enemies.filter((enemy) => enemy.roomId === hall?.id)).toEqual([]);
+    expect(started.players[0]?.ap).toBe(4);
+
+    const began = await table.store.command(table.sessionId, "user-1", "begin", started.revision, { type: "set_phase_ready", ready: true });
+    expect(began.snapshot?.phase).toBe("preparation");
+    let snapshot = began.snapshot!;
+    let roomId = hall!.id;
+    let found: string | null = null;
+    for (let step = 0; step < 4 && !found; step += 1) {
+      const next = snapshot.rooms.find((room) => room.adjacentIds.includes(roomId) && !room.locked && room.discovery === "undiscovered");
+      expect(next).toBeTruthy();
+      const moved = await table.store.command(table.sessionId, "user-1", `enter-${step}`, snapshot.revision, { type: "move", roomId: next!.id });
+      expect(moved.ok).toBe(true);
+      snapshot = moved.snapshot!;
+      expect(snapshot.players[0]?.ap).toBe(4 - (step + 1));
+      roomId = next!.id;
+      if (snapshot.enemies.some((enemy) => enemy.roomId === roomId)) found = roomId;
+    }
+    expect(found).toBeTruthy();
+    const spawned = snapshot.enemies.filter((enemy) => enemy.roomId === found);
+    expect(spawned.length).toBeGreaterThan(0);
+    for (const enemy of spawned) {
+      expect(snapshot.intentions.some((intention) => intention.enemyInstanceId === enemy.id && intention.round === snapshot.round && intention.resolution === "pending")).toBe(true);
+    }
+    const enemy = spawned[0]!;
+    const cleared = await table.store.command(table.sessionId, "user-1", "clear-room", snapshot.revision, {
+      type: "adjust_enemy",
+      enemyId: enemy.id,
+      delta: { mode: "set", hp: 0 },
+    });
+    expect(cleared.snapshot?.enemies.find((entry) => entry.id === enemy.id)?.defeated).toBe(true);
+    const before = cleared.snapshot!.enemies.filter((entry) => entry.roomId === found).map((entry) => [entry.id, entry.defeated]);
+    const left = await table.store.command(table.sessionId, "user-1", "leave", cleared.snapshot!.revision, { type: "move", roomId: hall!.id });
+    expect(left.ok).toBe(true);
+    const returned = await table.store.command(table.sessionId, "user-1", "return", left.snapshot!.revision, { type: "move", roomId: found! });
+    expect(returned.ok).toBe(true);
+    expect(returned.snapshot!.enemies.filter((entry) => entry.roomId === found).map((entry) => [entry.id, entry.defeated])).toEqual(before);
+    const broke = await table.store.command(table.sessionId, "user-1", "no-ap-set", returned.snapshot!.revision, {
+      type: "adjust_player",
+      playerId: returned.snapshot!.players[0]!.id,
+      delta: { mode: "set", ap: 0 },
+    });
+    const blocked = await table.store.command(table.sessionId, "user-1", "no-ap", broke.snapshot!.revision, { type: "move", roomId: hall!.id });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error?.message).toContain("AP");
+    expect(blocked.snapshot?.players[0]?.roomId).toBe(found);
+  });
+
   it("lets the host play on one device without giving the table a seat", async () => {
     const store = new MemoryStore({ persist: false });
     const created = await store.create("host", testSettings({ playerCount: 1 }), true);
@@ -169,10 +225,8 @@ describe("manual enemy resolution", () => {
     const before = snapshot.players.map((player) => player.hp);
     await readyAll(table.store, sessionId, 3);
     snapshot = table.store.snapshot(sessionId, "user-1").snapshot!;
-    expect(snapshot.phase).toBe("intention");
+    expect(snapshot.phase).toBe("action");
     expect(snapshot.players.map((player) => player.hp)).toEqual(before);
-    await readyAll(table.store, sessionId, 3);
-    await readyAll(table.store, sessionId, 3);
     await readyAll(table.store, sessionId, 3);
     snapshot = table.store.snapshot(sessionId, "user-1").snapshot!;
     expect(snapshot.phase).toBe("enemy");
@@ -215,7 +269,7 @@ describe("planner and catalog", () => {
     await readyAll(table.store, table.sessionId, 3);
     await readyAll(table.store, table.sessionId, 3);
     const snapshot = table.store.snapshot(table.sessionId, "user-1").snapshot!;
-    expect(snapshot.phase).toBe("intention");
+    expect(snapshot.phase).toBe("action");
     expect(forbiddenKeysIn(snapshot)).toEqual([]);
     expect(snapshot.intentions.every((intention) => !("actionId" in intention))).toBe(true);
     const privateState = (table.store as unknown as { sessions: Map<string, { state: SessionState }> }).sessions.get(table.sessionId)!.state;

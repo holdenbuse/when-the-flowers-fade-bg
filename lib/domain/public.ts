@@ -72,6 +72,7 @@ export interface PublicRoom {
   isEntrance: boolean;
   isLibrary: boolean;
   isFinal: boolean;
+  countsTowardRestore: boolean;
   adjacentIds: string[];
   enemyIds: string[];
   treasure: PublicTreasure | null;

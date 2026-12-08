@@ -34,14 +34,11 @@ export default function RulesPage() {
       </div>
       <Panel tone="night" title="The Round" icon="hourglass">
         <ol className="phase-list">
-          <li><span><strong>Preparation.</strong> Draw your physical hand. Later rounds refresh AP and Mana and grant Essence using the proposed defaults; correct the numbers if a card says otherwise.</span></li>
-          <li><span><strong>Intention.</strong> Enemy intentions for the round are locked and shown. Action pools stay hidden.</span></li>
-          <li><span><strong>Shared Action.</strong> Everyone plays cards together in any order. There is no fixed turn order. Enter the numbers you calculate.</span></li>
-          <li><span><strong>Library.</strong> Spend or gain Essence. Purchases and equipment stay on the table.</span></li>
-          <li><span><strong>Enemy.</strong> Resolve each intention at the table, enter any changes, then confirm. Confirming never changes a number.</span></li>
-          <li><span><strong>Cleanup.</strong> Discard as the cards instruct. Move the Fading tracker only if an instruction told you to.</span></li>
+          <li><span><strong>Preparation.</strong> Draw your physical hand. Later rounds also refresh AP and Mana and grant Essence. Living enemies already show this round’s intention.</span></li>
+          <li><span><strong>Your turn.</strong> Play cards in any order. Move to a neighboring room at any time; each move spends 1 AP automatically. You can leave a room before it is restored. Restore the room you are standing in after its enemies are defeated. That costs 1 AP and 3 Mana.</span></li>
+          <li><span><strong>Enemies.</strong> Resolve each intention at the table, enter any changes, then confirm. Confirming never changes a number. Discard as the cards instruct, then ready the next round.</span></li>
         </ol>
-        <p className="small muted">Each phase advances when every required player is ready. The enemy phase also waits for every intention to be confirmed.</p>
+        <p className="small muted">Everyone starts in the Grand Hall, which has no enemies. A room stays cleared after its enemies are defeated. Each step advances when every required player is ready. The enemy step also waits until every intention is confirmed. Essence purchases stay on the physical Library.</p>
       </Panel>
       <div className="rules-columns">
         <Panel tone="parchment" title="Difficulty" icon="lily">

@@ -34,7 +34,7 @@ function roomState(room: PublicRoom): string {
 function roleLabel(room: PublicRoom): string | null {
   if (room.isFinal) return "Final chamber";
   if (room.isLibrary) return "Library";
-  if (room.isEntrance) return "Entrance";
+  if (room.isEntrance) return "Start";
   return null;
 }
 
@@ -103,10 +103,12 @@ export function CastleMap({
             const adjacent = current ? current.adjacentIds.includes(room.id) || room.adjacentIds.includes(current.id) : false;
             const point = center(room);
             const occupants = players.filter((player) => player.roomId === room.id);
-            const activeEnemies = enemies.filter((enemy) => enemy.roomId === room.id && !enemy.defeated);
+            const roomEnemies = enemies.filter((enemy) => enemy.roomId === room.id);
+            const activeEnemies = roomEnemies.filter((enemy) => !enemy.defeated);
+            const cleared = room.discovery === "discovered" && roomEnemies.length > 0 && activeEnemies.length === 0;
             const hasTreasure = Boolean(room.treasure && !room.treasure.claimed);
             const role = roleLabel(room);
-            const state = roomState(room);
+            const state = cleared ? "Clear" : roomState(room);
             const status = [
               room.discovery === "discovered" ? null : "undiscovered",
               room.restoreStatus === "unrestored" ? null : room.restoreStatus,
@@ -118,7 +120,7 @@ export function CastleMap({
               room.discovery,
               room.restoreStatus,
               room.locked ? "locked" : null,
-              activeEnemies.length ? `${activeEnemies.length} active ${activeEnemies.length === 1 ? "enemy" : "enemies"}` : null,
+              activeEnemies.length ? `${activeEnemies.length} active ${activeEnemies.length === 1 ? "enemy" : "enemies"}` : cleared ? "cleared, enemies stay defeated" : null,
               hasTreasure ? "treasure waiting" : null,
               occupants.length ? `present: ${occupants.map(playerLabel).join(", ")}` : null,
               here ? "you are here" : null,

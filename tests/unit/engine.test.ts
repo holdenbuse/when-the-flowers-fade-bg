@@ -447,6 +447,76 @@ function synthetic(): SessionState {
   };
 }
 
+describe("combat rooms and a party wipe", () => {
+  it("damages an enemy only from the room that enemy is in", async () => {
+    const table = await startTable(1, { difficulty: 2, durationRooms: 6, complexity: 3 });
+    const started = table.started.snapshot!;
+    const hall = started.rooms.find((room) => room.isEntrance)!;
+    const began = await table.store.command(table.sessionId, "user-1", "begin-fight", started.revision, { type: "set_phase_ready", ready: true });
+    let snapshot = began.snapshot!;
+    let roomId = hall.id;
+    let enemyRoom: string | null = null;
+    for (let step = 0; step < 4 && !enemyRoom; step += 1) {
+      const next = snapshot.rooms.find((room) => room.adjacentIds.includes(roomId) && !room.locked && room.discovery === "undiscovered");
+      const moved = await table.store.command(table.sessionId, "user-1", `seek-${step}`, snapshot.revision, { type: "move", roomId: next!.id });
+      snapshot = moved.snapshot!;
+      roomId = next!.id;
+      if (snapshot.enemies.some((enemy) => enemy.roomId === roomId && !enemy.defeated)) enemyRoom = roomId;
+    }
+    const enemy = snapshot.enemies.find((entry) => entry.roomId === enemyRoom && !entry.defeated)!;
+    const hit = await table.store.command(table.sessionId, "user-1", "hit", snapshot.revision, {
+      type: "adjust_enemy",
+      enemyId: enemy.id,
+      delta: { mode: "delta", hp: -1 },
+    });
+    expect(hit.ok).toBe(true);
+    expect(hit.snapshot!.enemies.find((entry) => entry.id === enemy.id)?.hp).toBe(enemy.hp - 1);
+    const left = await table.store.command(table.sessionId, "user-1", "step-out", hit.snapshot!.revision, { type: "move", roomId: hall.id });
+    const away = await table.store.command(table.sessionId, "user-1", "hit-away", left.snapshot!.revision, {
+      type: "adjust_enemy",
+      enemyId: enemy.id,
+      delta: { mode: "delta", hp: -1 },
+    });
+    expect(away.ok).toBe(false);
+    expect(away.error?.code).toBe("wrong_room");
+    expect(away.snapshot!.enemies.find((entry) => entry.id === enemy.id)?.hp).toBe(enemy.hp - 1);
+  });
+
+  it("ends the adventure when every player is downed and lets the host play again", async () => {
+    const table = await startTable(2);
+    const started = table.started.snapshot!;
+    const [first, second] = started.players;
+    const one = await table.store.command(table.sessionId, "user-1", "down-one", started.revision, {
+      type: "adjust_player",
+      playerId: first!.id,
+      delta: { mode: "set", hp: 0 },
+    });
+    expect(one.snapshot?.status).toBe("setup");
+    expect(one.snapshot?.outcome).toBeNull();
+    const wiped = await table.store.command(table.sessionId, "user-1", "down-two", one.snapshot!.revision, {
+      type: "adjust_player",
+      playerId: second!.id,
+      cooperative: true,
+      delta: { mode: "set", hp: 0 },
+    });
+    expect(wiped.snapshot?.status).toBe("completed");
+    expect(wiped.snapshot?.phase).toBe("results");
+    expect(wiped.snapshot?.outcome).toMatchObject({ kind: "defeat", reason: "Every player is downed." });
+    const guest = await table.store.command(table.sessionId, "user-1", "guest-again", wiped.snapshot!.revision, { type: "play_again" });
+    expect(guest.ok).toBe(false);
+    const again = await table.store.command(table.sessionId, table.tableUserId, "play-again", wiped.snapshot!.revision, { type: "play_again" });
+    expect(again.ok).toBe(true);
+    const hall = again.snapshot!.rooms.find((room) => room.isEntrance);
+    expect(again.snapshot?.status).toBe("setup");
+    expect(again.snapshot?.phase).toBe("setup");
+    expect(again.snapshot?.round).toBe(1);
+    expect(again.snapshot?.outcome).toBeNull();
+    expect(hall?.templateName).toBe("Grand Hall");
+    expect(again.snapshot?.players.map((player) => player.characterId)).toEqual([first!.characterId, second!.characterId]);
+    expect(again.snapshot?.players.every((player) => player.roomId === hall?.id && player.hp === 12 && !player.downed)).toBe(true);
+  });
+});
+
 function player(id: string, characterId: string, hp: number): SessionState["players"][number] {
   return {
     id,

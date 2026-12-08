@@ -125,6 +125,39 @@ function syncBoss(enemy: EnemyInstance, catalogs: Catalogs): void {
   enemy.passiveText = phase.passive;
 }
 
+function lowersHp(enemy: EnemyInstance, delta: EnemyDelta): boolean {
+  if (delta.hp === undefined) return false;
+  const next = delta.mode === "set" ? delta.hp : enemy.hp + delta.hp;
+  return next < enemy.hp;
+}
+
+function damageFromAnotherRoom(state: SessionState, actor: Actor, enemy: EnemyInstance, delta: EnemyDelta): string | null {
+  if (!lowersHp(enemy, delta)) return null;
+  const player = state.players.find((entry) => entry.id === actor.playerId);
+  if (player && player.roomId === enemy.roomId) return null;
+  const room = state.rooms.find((entry) => entry.id === enemy.roomId);
+  const name = room?.templateName.replace(/^Placeholder — /, "") ?? "that room";
+  return `You can only damage ${enemy.name} while you are in ${name}.`;
+}
+
+function partyWiped(state: SessionState): boolean {
+  const party = state.players.filter((player) => player.characterId);
+  return party.length > 0 && party.every((player) => player.downed);
+}
+
+function finishIfWiped(state: SessionState, actor: Actor): void {
+  if (state.outcome || state.status === "lobby" || !state.config) return;
+  if (!partyWiped(state)) return;
+  state.outcome = {
+    kind: "defeat",
+    reason: "Every player is downed.",
+    at: new Date().toISOString(),
+  };
+  state.phase = "results";
+  state.status = "completed";
+  pushLog(state, actor, "Every player is downed. The adventure is over.", false);
+}
+
 function markDefeat(state: SessionState, enemy: EnemyInstance): void {
   if (enemy.hp <= 0) {
     enemy.hp = 0;
@@ -349,6 +382,8 @@ function applyBatch(state: SessionState, actor: Actor, ops: BatchOp[], catalogs:
     } else {
       const enemy = state.enemies.find((entry) => entry.id === op.enemyId);
       if (!enemy) return "An enemy in that batch is not in the fight.";
+      const blocked = damageFromAnotherRoom(state, actor, enemy, op.delta);
+      if (blocked) return blocked;
       const before = enemy.hp;
       const error = applyEnemyDelta(enemy, op.delta);
       if (error) return error;
@@ -357,6 +392,60 @@ function applyBatch(state: SessionState, actor: Actor, ops: BatchOp[], catalogs:
       syncBoss(enemy, catalogs);
     }
   }
+  return null;
+}
+
+function layCastle(next: SessionState, catalogs: Catalogs): string | null {
+  if (!next.settings) return "Choose adventure settings first.";
+  const config = structuredClone(next.config ?? catalogs.config);
+  const selected = selectBoss(next.rng, next.settings);
+  next.bossId = selected.boss.id;
+  next.rng = selected.rng;
+  const playing = { ...catalogs, config, boss: selected.boss };
+  const generated = generateCastle(next.rng, playing, next.settings);
+  const finalRoom = generated.rooms.find((room) => room.isFinal);
+  if (finalRoom) {
+    finalRoom.hidden.enemyDefIds = selected.boss.supportIds.filter((id) => playing.enemies.some((enemy) => enemy.id === id)).slice(0, 2);
+    const reward = playing.treasures.find((treasure) => treasure.tier === selected.boss.treasureTier && treasure.complexityMin <= next.settings!.complexity);
+    if (reward) {
+      finalRoom.hidden.treasure = { id: `tr-${finalRoom.id}-boss`, name: reward.name, tier: reward.tier, instruction: reward.instruction };
+    }
+  }
+  next.config = config;
+  next.rng = generated.rng;
+  next.rooms = generated.rooms;
+  next.edges = generated.edges;
+  next.enemies = [];
+  next.intentions = [];
+  next.treasures = [];
+  next.damageCredits = [];
+  next.summonsThisRound = 0;
+  next.pendingRoomLoss = null;
+  next.outcome = null;
+  next.paused = false;
+  next.contentVersion = CONTENT_VERSION;
+  next.generatorVersion = GENERATOR_VERSION;
+  const entrance = next.rooms.find((room) => room.isEntrance);
+  for (const player of next.players) {
+    player.hp = config.startingHp;
+    player.maxHp = config.startingHp;
+    player.ward = config.startingWard;
+    player.ap = config.startingAp;
+    player.mana = config.startingMana;
+    player.essence = config.startingEssence;
+    player.downed = false;
+    player.ready = false;
+    player.phaseReady = false;
+    player.counters = {};
+    player.roomId = entrance?.id ?? null;
+  }
+  if (entrance) {
+    const error = revealRoom(next, { ...catalogs, config }, entrance);
+    if (error) return error;
+  }
+  next.status = "setup";
+  next.phase = "setup";
+  next.round = 1;
   return null;
 }
 
@@ -376,7 +465,7 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
   const reversible = command.type === "adjust_player" || command.type === "adjust_enemy" || command.type === "submit_batch" || command.type === "claim_treasure" || command.type === "correct";
   const undo = reversible ? undoSlice(state) : undefined;
 
-  if (next.outcome && command.type !== "undo_latest" && command.type !== "correct") {
+  if (next.outcome && command.type !== "undo_latest" && command.type !== "correct" && command.type !== "play_again") {
     return fail("game_over", "This adventure has already been recorded.");
   }
 
@@ -422,47 +511,18 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     if (!next.settings) return fail("settings", "Choose adventure settings first.");
     if (next.players.length !== next.settings.playerCount) return fail("seats_open", "Every seat must be filled before the adventure starts.");
     if (next.players.some((player) => !player.characterId || !player.ready)) return fail("not_ready", "Every seated player must claim a character and ready.");
-    const config = structuredClone(catalogs.config);
-    const selected = selectBoss(next.rng, next.settings);
-    next.bossId = selected.boss.id;
-    next.rng = selected.rng;
-    const playing = { ...catalogs, config, boss: selected.boss };
-    const generated = generateCastle(next.rng, playing, next.settings);
-    const finalRoom = generated.rooms.find((room) => room.isFinal);
-    if (finalRoom) {
-      finalRoom.hidden.enemyDefIds = selected.boss.supportIds.filter((id) => playing.enemies.some((enemy) => enemy.id === id)).slice(0, 2);
-      const reward = playing.treasures.find((treasure) => treasure.tier === selected.boss.treasureTier && treasure.complexityMin <= next.settings!.complexity);
-      if (reward) {
-        finalRoom.hidden.treasure = { id: `tr-${finalRoom.id}-boss`, name: reward.name, tier: reward.tier, instruction: reward.instruction };
-      }
-    }
-    next.config = config;
-    next.rng = generated.rng;
-    next.rooms = generated.rooms;
-    next.edges = generated.edges;
-    next.contentVersion = CONTENT_VERSION;
-    next.generatorVersion = GENERATOR_VERSION;
-    const entrance = next.rooms.find((room) => room.isEntrance);
-    for (const player of next.players) {
-      player.hp = config.startingHp;
-      player.maxHp = config.startingHp;
-      player.ward = config.startingWard;
-      player.ap = config.startingAp;
-      player.mana = config.startingMana;
-      player.essence = config.startingEssence;
-      player.downed = false;
-      player.ready = false;
-      player.phaseReady = false;
-      player.roomId = entrance?.id ?? null;
-    }
-    if (entrance) {
-      const error = revealRoom(next, { ...catalogs, config }, entrance);
-      if (error) return fail("spawn", error);
-    }
-    next.status = "setup";
-    next.phase = "setup";
-    next.round = 1;
+    const error = layCastle(next, catalogs);
+    if (error) return fail("spawn", error);
     pushLog(next, actor, "The castle is generated. Everyone starts in the Grand Hall, which is empty. The map will not be rerolled.", false);
+    return { ok: true, state: next };
+  }
+
+  if (command.type === "play_again") {
+    if (!actor.isHost) return fail("not_host", "Only the host can start the adventure again.");
+    if (next.status !== "completed") return fail("not_over", "The adventure is still going.");
+    const error = layCastle(next, catalogs);
+    if (error) return fail("spawn", error);
+    pushLog(next, actor, "The party plays again. A new castle is generated, and everyone starts in the Grand Hall.", false);
     return { ok: true, state: next };
   }
 
@@ -506,12 +566,15 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     if (error) return fail("invalid_resource", error);
     checkRoomLoss(next, target);
     pushLog(next, actor, `Updated ${characterById(target.characterId)?.name ?? "a player"}.`, true, undo);
+    finishIfWiped(next, actor);
     return { ok: true, state: next };
   }
 
   if (command.type === "adjust_enemy") {
     const enemy = next.enemies.find((entry) => entry.id === command.enemyId);
     if (!enemy) return fail("missing_enemy", "That enemy is not in the fight.");
+    const blocked = damageFromAnotherRoom(next, actor, enemy, command.delta);
+    if (blocked) return fail("wrong_room", blocked);
     const before = enemy.hp;
     const error = applyEnemyDelta(enemy, command.delta);
     if (error) return fail("invalid_resource", error);
@@ -528,6 +591,7 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     if (error) return fail("invalid_resource", error);
     recheckIntentions(next);
     pushLog(next, actor, `Applied a batch of ${command.ops.length} manual edits.`, true, undo);
+    finishIfWiped(next, actor);
     return { ok: true, state: next };
   }
 
@@ -642,6 +706,7 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     }
     treasure.claimed = true;
     pushLog(next, actor, `Claimed ${treasure.name}. ${treasure.instruction}`, true, undo);
+    finishIfWiped(next, actor);
     return { ok: true, state: next };
   }
 
@@ -716,6 +781,7 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
       if (error) return fail("invalid_resource", error);
     }
     pushLog(next, actor, `Correction: ${command.note.trim()}`, true, undo);
+    finishIfWiped(next, actor);
     return { ok: true, state: next };
   }
 

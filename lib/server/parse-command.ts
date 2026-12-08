@@ -109,6 +109,8 @@ export function parseCommand(input: unknown): GameCommand | { error: string } {
     }
     case "spawn_confirmed":
       return typeof input.definitionId === "string" ? { type: "spawn_confirmed", definitionId: input.definitionId } : { error: "Choose a minor enemy." };
+    case "play_again":
+      return { type: "play_again" };
     case "declare_defeat":
       if ("value" in input) return { error: "Do not enter the physical Fading tracker's value." };
       return input.kind === "fading" || input.kind === "table" ? { type: "declare_defeat", kind: input.kind } : { error: "Choose how the table is declaring defeat." };

@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200" role="img" aria-label="Hollow Apparition placeholder portrait">
-  <rect width="160" height="200" fill="#f7f1e2"/>
-  <rect x="6" y="6" width="148" height="188" fill="none" stroke="#b49b63" stroke-width="4"/>
-  <circle cx="80" cy="78" r="38" fill="#7d7594"/>
-  <circle cx="80" cy="78" r="20" fill="#e1d1ad"/>
-  <path d="M80 48 C100 62 98 86 80 104 C62 86 60 62 80 48 Z" fill="#7d7594"/>
-  <text x="80" y="168" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#263A30">Hollow Apparition</text>
-  <text x="80" y="186" text-anchor="middle" font-family="Georgia, serif" font-size="10" fill="#65536F">Placeholder</text>
+  <defs>
+    <radialGradient id="g" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#b3a6d9" stop-opacity=".55"/><stop offset="1" stop-color="#18142a" stop-opacity="1"/></radialGradient>
+  </defs>
+  <rect width="160" height="200" fill="#18142a"/>
+  <rect width="160" height="200" fill="url(#g)"/>
+  <circle cx="141.1" cy="112.1" r="0.42" fill="#fff" opacity="0.70"/><circle cx="127.9" cy="111.9" r="0.70" fill="#fff" opacity="0.74"/><circle cx="97.2" cy="53.7" r="1.05" fill="#fff" opacity="0.31"/><circle cx="64.0" cy="76.0" r="1.25" fill="#fff" opacity="0.68"/><circle cx="98.3" cy="67.5" r="0.87" fill="#fff" opacity="0.71"/><circle cx="138.4" cy="108.6" r="0.30" fill="#fff" opacity="0.70"/><circle cx="35.8" cy="55.2" r="1.21" fill="#fff" opacity="0.53"/><circle cx="81.4" cy="32.0" r="1.48" fill="#fff" opacity="0.39"/><circle cx="8.2" cy="14.9" r="0.64" fill="#fff" opacity="0.67"/><circle cx="29.4" cy="95.9" r="0.33" fill="#fff" opacity="0.22"/><circle cx="46.3" cy="0.5" r="1.41" fill="#fff" opacity="0.21"/><circle cx="138.8" cy="81.2" r="0.95" fill="#fff" opacity="0.57"/><circle cx="139.9" cy="47.7" r="1.65" fill="#fff" opacity="0.21"/><circle cx="67.2" cy="96.1" r="0.52" fill="#fff" opacity="0.25"/><circle cx="102.4" cy="37.6" r="1.67" fill="#fff" opacity="0.24"/><circle cx="150.3" cy="1.6" r="1.48" fill="#fff" opacity="0.21"/><circle cx="26.3" cy="103.4" r="0.66" fill="#fff" opacity="0.60"/><circle cx="64.6" cy="66.5" r="1.32" fill="#fff" opacity="0.65"/>
+  <path d="M14 200V70a66 66 0 0 1 132 0v130" fill="none" stroke="#c9a35a" stroke-width="2" opacity=".45"/>
+  <path d="M0 170c30-14 50-6 80-14s52 6 80-4v48H0z" fill="#000" opacity=".45"/>
+  <g transform="translate(80 110) scale(0.955663862475194)"><path d="M0-50c26 0 36 26 32 50-4 22 6 34 10 44-12-4-18-10-24-6-6 6-12 10-18 10s-12-4-18-10c-6-4-12 2-24 6 4-10 14-22 10-44C-36-24-26-50 0-50z" fill="#b3a6d9" opacity=".85"/>
+        <ellipse cx="-11" cy="-14" rx="6" ry="9" fill="#18142a"/><ellipse cx="11" cy="-14" rx="6" ry="9" fill="#18142a"/></g>
+  <text x="80" y="190" text-anchor="middle" font-family="Georgia, serif" font-size="9" letter-spacing="2" fill="#f2e5c6" opacity=".85">PLACEHOLDER</text>
 </svg>

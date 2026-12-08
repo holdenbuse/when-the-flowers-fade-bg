@@ -57,6 +57,50 @@ describe("resources and public projection", () => {
 });
 
 describe("lobby and castle", () => {
+  it("lets the host play on one device without giving the table a seat", async () => {
+    const store = new MemoryStore({ persist: false });
+    const created = await store.create("host", testSettings({ playerCount: 1 }), true);
+    expect(created.viewer?.role).toBe("player");
+    expect(created.viewer?.isHost).toBe(true);
+    expect(created.snapshot?.players).toHaveLength(1);
+    expect(created.snapshot?.seatedPlayers).toBe(1);
+    const sessionId = created.snapshot!.sessionId;
+    const claimed = await store.command(sessionId, "host", "claim", created.snapshot!.revision, {
+      type: "claim_character",
+      characterId: "orin",
+    });
+    expect(claimed.ok).toBe(true);
+    const readied = await store.command(sessionId, "host", "ready", claimed.snapshot!.revision, { type: "set_ready", ready: true });
+    const started = await store.command(sessionId, "host", "start", readied.snapshot!.revision, { type: "start_adventure" });
+    expect(started.snapshot?.phase).toBe("setup");
+    expect(started.snapshot?.players[0]?.essence).toBe(2);
+    const layout = started.snapshot!.rooms.map((room) => room.id);
+    let guard = 0;
+    while (guard < 24) {
+      const current = store.snapshot(sessionId, "host").snapshot!;
+      if (current.round >= 2 && current.phase === "preparation") break;
+      guard += 1;
+      if (current.phase === "enemy" && current.currentIntentionId) {
+        const confirmed = await store.command(sessionId, "host", `confirm-${guard}`, current.revision, {
+          type: "confirm_intention",
+          intentionId: current.currentIntentionId,
+        });
+        expect(confirmed.ok).toBe(true);
+        continue;
+      }
+      const ready = await store.command(sessionId, "host", `phase-${guard}`, current.revision, { type: "set_phase_ready", ready: true });
+      expect(ready.ok).toBe(true);
+    }
+    const next = store.snapshot(sessionId, "host").snapshot!;
+    expect(next.round).toBe(2);
+    expect(next.phase).toBe("preparation");
+    expect(next.players[0]?.essence).toBe(5);
+    expect(next.rooms.map((room) => room.id)).toEqual(layout);
+    const left = await store.command(sessionId, "host", "leave-prep", next.revision, { type: "set_phase_ready", ready: true });
+    expect(left.snapshot?.round).toBe(2);
+    expect(left.snapshot?.players[0]?.essence).toBe(5);
+  });
+
   it("keeps the opening device off the player seats", async () => {
     const store = new MemoryStore({ persist: false });
     const created = await store.create("table", testSettings({ playerCount: 3 }));

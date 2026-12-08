@@ -15,7 +15,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const user = await requireUser(request);
   if (user instanceof NextResponse) return user;
-  const body = (await request.json().catch(() => null)) as { settings?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { settings?: unknown; hostPlays?: unknown } | null;
   const settings = validateSettings(body?.settings);
   if (!settings) {
     return NextResponse.json({ error: { code: "settings", message: "Choose a valid difficulty, complexity, duration, and player count." } }, { status: 400 });
@@ -23,6 +23,6 @@ export async function POST(request: Request) {
   if (!store().allow(`create:${user}`, 10, 10 * 60 * 1000)) {
     return NextResponse.json({ error: { code: "rate", message: "Too many adventures were created just now." } }, { status: 429 });
   }
-  const result = await store().create(user, settings);
+  const result = await store().create(user, settings, body?.hostPlays === true);
   return fromStore(result, 201);
 }

@@ -45,10 +45,19 @@ export function Display({ snapshot }: { snapshot: PublicSnapshot }) {
         <Panel tone="forest" title="The Castle" icon="castle">
           <RestoreProgress snapshot={snapshot} />
           <CastleMap rooms={snapshot.rooms} currentRoomId={null} players={snapshot.players} enemies={snapshot.enemies} size="large" />
+          <div className="button-row">
+          <button type="button" className="secondary" onClick={() => {
+            if (document.fullscreenElement) void document.exitFullscreen();
+            else void document.documentElement.requestFullscreen();
+          }}>
+            <Icon name="eye" size={18} />
+            Fullscreen
+          </button>
           <button type="button" className="secondary" onClick={() => setExpanded(!expanded)} aria-pressed={expanded}>
             <Icon name="map" size={18} />
             {expanded ? "Compact map" : "Expand map"}
           </button>
+          </div>
         </Panel>
         <div className="stack display-side">
           {boss ? (

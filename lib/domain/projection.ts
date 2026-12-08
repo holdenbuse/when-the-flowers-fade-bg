@@ -96,7 +96,7 @@ function projectRoom(state: SessionState, room: RoomState): PublicRoom {
   return {
     id: room.id,
     templateId: room.templateId,
-    templateName: room.templateName,
+    templateName: room.templateName.replace(/^Placeholder — /, ""),
     theme: room.theme,
     x: room.x,
     y: room.y,
@@ -165,9 +165,9 @@ function phasePrompt(state: SessionState): string {
     case "preparation":
       return state.round <= 1
         ? `Draw an opening hand of ${hand} cards. Starting Essence is already on your mat. Do not take a second Essence grant.`
-        : `Draw ${hand} cards. Proposed refresh already set AP and Mana. Essence increased by the proposed grant. Correct the numbers if a physical effect says otherwise.`;
+        : `Draw ${hand} cards. AP and Mana were refreshed, and Essence was added once. Correct the numbers if a card changes them.`;
     case "intention":
-      return "Read the current intentions together. Action pools stay hidden.";
+      return "Read the current intentions together. Resolve them only when the enemy phase asks you to.";
     case "action":
       return "Play physical cards in any order. Enter the numbers you calculate. The app does not resolve card effects.";
     case "library":

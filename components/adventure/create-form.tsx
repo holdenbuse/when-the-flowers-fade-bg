@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { GateNav } from "@/components/shell/gate-nav";
 import { Icon, type IconName } from "@/components/ui/icons";
@@ -57,11 +57,15 @@ export function CreateForm() {
     durationRooms: 4,
     playerCount: 3,
   });
+  const [hostPlays, setHostPlays] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const creating = useRef(false);
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (creating.current) return;
+    creating.current = true;
     setPending(true);
     setError(null);
     try {
@@ -69,12 +73,13 @@ export function CreateForm() {
       const response = await fetch("/api/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settings }),
+        body: JSON.stringify({ settings, hostPlays }),
       });
       const body = await response.json();
       if (!response.ok) {
         setError(body.error?.message ?? "The adventure could not be created.");
         setPending(false);
+        creating.current = false;
         return;
       }
       if (body.recoveryCode) sessionStorage.setItem(`wtff-recovery-${body.snapshot.sessionId}`, body.recoveryCode);
@@ -82,6 +87,7 @@ export function CreateForm() {
     } catch {
       setError("The castle could not be reached. Check your connection and try again.");
       setPending(false);
+      creating.current = false;
     }
   }
 
@@ -101,7 +107,21 @@ export function CreateForm() {
         </div>
         <form onSubmit={onSubmit}>
           <Panel tone="parchment" vines as="div">
-            <p className="lede small">This device opens the table and does not take a seat. Only players who join with the code are counted.</p>
+            <p className="lede small">{hostPlays
+              ? "You take one seat on this device, so a solo adventure can be played here. Other players join with the code. A shared display never takes a seat."
+              : "This device is only the table and does not take a seat. Players join with the code."}</p>
+            <ChoiceGroup
+              legend="Your device"
+              icon="party"
+              name="host"
+              value={hostPlays ? "play" : "table"}
+              min={160}
+              options={[
+                { value: "play", label: "I am playing", detail: "Takes a seat" },
+                { value: "table", label: "Table only", detail: "No seat here" },
+              ]}
+              onChange={(value) => setHostPlays(value === "play")}
+            />
             <ChoiceGroup
               legend="Story"
               icon="book"
@@ -174,7 +194,7 @@ export function CreateForm() {
           <div><dt><Icon name="book" size={18} />Collections</dt><dd>{collectionsFor(settings.complexity).length}</dd></div>
         </dl>
         <p className="small muted">
-          Restore count is a proposed default and excludes the final chamber. Whether the entrance and Library count is still an open rule. Collections in play: {collectionsFor(settings.complexity).join(", ")}.
+          Restore goal before the final chamber: {proposedRestoreGoal(settings)}. Collections in play: {collectionsFor(settings.complexity).join(", ")}. Later story volumes are not available yet.
         </p>
         <p className="small muted">All seven characters stay available at every complexity. Settings lock when the adventure begins.</p>
       </Panel>

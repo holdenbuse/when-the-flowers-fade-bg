@@ -16,6 +16,7 @@ interface ListedSession {
   round: number;
   role: string;
   label: string;
+  lastSeen?: string;
 }
 
 export function Menu() {
@@ -73,7 +74,9 @@ export function Menu() {
       <Panel tone="parchment" title="Continue Adventure" icon="bookmark" className="continue-list">
         <div id="continue" />
         {sessions === null ? <p className="muted">Looking for adventures in this browser…</p> : null}
-        {sessions?.length === 0 ? <p className="muted">No adventure is open in this browser yet. Create one, or join with a game code.</p> : null}
+        {sessions?.length === 0 ? (
+          <p className="muted">No adventure is open in this browser yet. Create one, join with a game code, or <Link href="/join">recover a seat</Link> with the recovery code from this seat.</p>
+        ) : null}
         {sessions?.length ? (
           <ul>
             {sessions.map((session) => (
@@ -82,7 +85,7 @@ export function Menu() {
                   <span>
                     <strong>{session.label}</strong>
                     <br />
-                    <span className="small">{session.role === "display" ? "Shared display" : session.role === "table" ? "Table" : "Player"} · {session.round ? `Round ${session.round} · ` : ""}{phaseLabel(session.phase as Phase)}</span>
+                    <span className="small">{session.role === "display" ? "Shared display" : session.role === "table" ? "Table" : "Player"} · {session.status} · {session.round ? `Round ${session.round} · ` : ""}{phaseLabel(session.phase as Phase)}{session.lastSeen ? ` · last active ${new Date(session.lastSeen).toLocaleString()}` : ""}</span>
                   </span>
                   <span className="badge">{session.joinCode}</span>
                 </Link>

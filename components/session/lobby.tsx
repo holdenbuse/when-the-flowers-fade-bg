@@ -66,7 +66,7 @@ export function Lobby({
         <Icon name={copied === "link" ? "check" : "link"} size={18} />
         {copied === "link" ? "Invite link copied" : "Copy invite link"}
       </button>
-      {viewer.isHost ? <p className="small">This device is the table. It does not take a seat. Only players who join are counted.</p> : null}
+      {viewer.role === "table" ? <p className="small">This device is the table. It does not take a seat. Only players who join are counted.</p> : null}
       <PartyRoster snapshot={snapshot} viewerPlayerId={viewer.playerId} />
       {seatsOpen > 0 ? <p className="small muted">{seatsOpen} {seatsOpen === 1 ? "seat is" : "seats are"} still open. Share the code.</p> : null}
       {me ? (

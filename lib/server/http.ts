@@ -1,14 +1,10 @@
 import { NextResponse } from "next/server";
 import type { DomainError } from "@/lib/domain/public";
-import { authenticate } from "@/lib/server/auth";
+import { ensureSeat } from "@/lib/server/auth";
 import { getStore, type StoreResult } from "@/lib/server/store";
 
 export async function requireUser(request?: Request): Promise<string | NextResponse> {
-  const user = await authenticate(request);
-  if (!user) {
-    return NextResponse.json({ error: { code: "auth", message: "Sign in required." } }, { status: 401 });
-  }
-  return user;
+  return ensureSeat(request);
 }
 
 export function clientIp(request: Request): string {

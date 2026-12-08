@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { COMPLEXITIES, DIFFICULTIES, DURATIONS, proposedRestoreGoal } from "@/lib/domain/presets";
 import type { AdventureSettings } from "@/lib/domain/public";
 
-export function CreateForm() {
+export function CreateForm({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
   const [settings, setSettings] = useState<AdventureSettings>({
     adventureSource: "volume-1",
@@ -37,11 +37,10 @@ export function CreateForm() {
     router.push(`/session/${body.snapshot.sessionId}/lobby`);
   }
 
-  return (
-    <form className="page stack" onSubmit={onSubmit}>
-      <section className="panel stack">
+  const form = (
+    <form className={embedded ? "tome tome-create" : "tome"} onSubmit={onSubmit}>
         <h1>Create Adventure</h1>
-        <p>Difficulty, complexity, and duration are independent. They lock when the host starts. Proposed numbers are not final balance.</p>
+        <p className="lede">No account. Choose the table, then open the lobby. The game code is how everyone else arrives.</p>
         <div className="grid-2">
           <label>
             Story source
@@ -77,8 +76,9 @@ export function CreateForm() {
         </div>
         <p>Proposed rooms to restore, excluding the final chamber: {proposedRestoreGoal(settings)}. Whether the entrance and Library count is still an open rule.</p>
         {error ? <p className="error" role="alert">{error}</p> : null}
-        <button type="submit" disabled={pending}>{pending ? "Creating…" : "Create the lobby"}</button>
-      </section>
+        <button type="submit" disabled={pending}>{pending ? "Creating…" : "Create Adventure"}</button>
     </form>
   );
+  if (embedded) return form;
+  return <div className="gate gate-single">{form}</div>;
 }

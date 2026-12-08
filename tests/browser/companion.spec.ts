@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 async function createLobby(page: Page, players: string) {
   await page.goto("/adventure/new");
   await page.getByLabel("Player count").selectOption(players);
-  await page.getByRole("button", { name: "Create the lobby" }).click();
+  await page.getByRole("button", { name: "Create Adventure" }).click();
   await expect(page.getByRole("heading", { name: "Lobby" })).toBeVisible();
   return (await page.getByLabel("Game code").innerText()).trim();
 }
@@ -12,7 +12,7 @@ async function join(page: Page, code: string, role: "player" | "display") {
   await page.goto("/join");
   await page.getByLabel("Game code").fill(code);
   if (role === "display") await page.getByRole("button", { name: "Shared display" }).click();
-  await page.getByRole("button", { name: "Join the table" }).click();
+  await page.getByRole("button", { name: "Join Adventure" }).click();
   await expect(page.getByRole("heading", { name: "Lobby" })).toBeVisible();
 }
 
@@ -21,7 +21,7 @@ test("solo player creates a castle and edits Essence", async ({ page }) => {
   await createLobby(page, "1");
   await page.getByRole("button", { name: "Orin", exact: true }).click();
   await page.getByRole("button", { name: "Ready" }).click();
-  await page.getByRole("button", { name: "Start the adventure" }).click();
+  await page.getByRole("button", { name: "Begin Adventure" }).click();
   await expect(page.getByRole("heading", { name: "Setup guide" })).toBeVisible();
   await expect(page.getByText("physical Fading tracker", { exact: false }).first()).toBeVisible();
   const begin = page.getByRole("button", { name: "Begin round 1" });
@@ -58,7 +58,7 @@ test("three players and a display share one Essence edit", async ({ browser }) =
   await hostPage.getByRole("button", { name: "Ready" }).click();
   await secondPage.getByRole("button", { name: "Ready" }).click();
   await thirdPage.getByRole("button", { name: "Ready" }).click();
-  await hostPage.getByRole("button", { name: "Start the adventure" }).click();
+  await hostPage.getByRole("button", { name: "Begin Adventure" }).click();
   await expect(hostPage.getByRole("heading", { name: "Setup guide" })).toBeVisible();
   await expect(displayPage.getByRole("heading", { name: "Shared display" })).toBeVisible();
 

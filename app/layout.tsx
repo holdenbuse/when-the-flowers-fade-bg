@@ -17,7 +17,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <header className="site-header">
           <Link className="brand" href="/">When the Flowers Fade</Link>
           <nav className="nav-row" aria-label="Site">
-            <Link href="/rules">Rules</Link>
+            <Link href="/rules">Rulebook</Link>
             <Link href="/settings">Settings</Link>
           </nav>
         </header>

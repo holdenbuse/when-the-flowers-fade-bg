@@ -127,15 +127,19 @@ export class MemoryStore {
     if (this.timer) return;
     this.timer = setTimeout(() => {
       this.timer = null;
-      const directory = path.dirname(this.persistPath!);
-      mkdirSync(directory, { recursive: true });
-      writeFileSync(
-        this.persistPath!,
-        JSON.stringify({
-          sessions: [...this.sessions.entries()],
-          backups: [...this.backups.entries()],
-        }),
-      );
+      try {
+        const directory = path.dirname(this.persistPath!);
+        mkdirSync(directory, { recursive: true });
+        writeFileSync(
+          this.persistPath!,
+          JSON.stringify({
+            sessions: [...this.sessions.entries()],
+            backups: [...this.backups.entries()],
+          }),
+        );
+      } catch {
+        // A read-only host keeps the table in this process. Creating a game does not depend on the file.
+      }
     }, 40);
     this.remote = this.remote.then(() => this.commitRemote(), () => this.commitRemote());
   }

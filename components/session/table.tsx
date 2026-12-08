@@ -75,50 +75,59 @@ function Lobby({
   }, [sessionId]);
   const me = snapshot.players.find((player) => player.id === viewer.playerId);
   return (
-    <section className="panel stack">
-      <h1>Lobby</h1>
-      <p>Game code <strong aria-label="Game code">{snapshot.joinCode}</strong>. A shared display does not use a player seat.</p>
-      {qr ? (
-        // Session QR codes are data URLs. They stay as a plain image so Vercel does not optimize them.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={qr} alt={`QR code for game ${snapshot.joinCode}`} width={180} height={180} />
-      ) : null}
-      {recoveryCode ? <p>Recovery code for this seat, shown once: <strong>{recoveryCode}</strong>. A join code alone cannot take your seat.</p> : null}
-      {settings && viewer.isHost ? (
-        <div className="grid-2">
-          <label>Players
-            <select value={settings.playerCount} onChange={(event) => setSettings({ ...settings, playerCount: Number(event.target.value) })}>
-              {[1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{count}</option>)}
-            </select>
-          </label>
-          <button type="button" disabled={pending} onClick={() => void send("update_settings", { settings })}>Save settings</button>
+    <div className="lobby-board">
+      <nav className="tome lobby-side" aria-label="Lobby">
+        <Link href="/">Main Menu</Link>
+        <p>Adventure code <strong aria-label="Game code">{snapshot.joinCode}</strong></p>
+        <p>A shared display does not use a player seat.</p>
+      </nav>
+      <section className="tome stack">
+        <h1>Adventure Lobby</h1>
+        <p>{snapshot.settings?.difficultyName} · {snapshot.settings?.complexityName} · {snapshot.settings?.durationLabel}. Seats {snapshot.seatedPlayers}/{snapshot.settings?.playerCount}.</p>
+        {settings && viewer.isHost ? (
+          <div className="grid-2">
+            <label>Party size
+              <select value={settings.playerCount} onChange={(event) => setSettings({ ...settings, playerCount: Number(event.target.value) })}>
+                {[1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{count}</option>)}
+              </select>
+            </label>
+            <button type="button" className="secondary" disabled={pending} onClick={() => void send("update_settings", { settings })}>Save settings</button>
+          </div>
+        ) : null}
+        <p>{me?.characterId ? CHARACTERS.find((character) => character.id === me.characterId)?.summary : "Claim one of the seven characters. All seven are available at every complexity."}</p>
+        <div className="button-row">
+          <button type="button" className="secondary" disabled={pending || !me?.characterId} onClick={() => void send("set_ready", { ready: !me?.ready })}>
+            {me?.ready ? "Not ready" : "Ready"}
+          </button>
+          {viewer.isHost ? <button type="button" disabled={pending} onClick={() => void send("start_adventure")}>Begin Adventure</button> : null}
         </div>
-      ) : null}
-      <p>{snapshot.settings?.difficultyName} · {snapshot.settings?.complexityName} · {snapshot.settings?.durationLabel}. Seats {snapshot.seatedPlayers}/{snapshot.settings?.playerCount}. Displays {snapshot.displayCount}.</p>
-      <div className="button-row">
-        {CHARACTERS.map((character) => {
-          const taken = snapshot.players.some((player) => player.characterId === character.id);
-          const mine = me?.characterId === character.id;
-          return (
-            <button key={character.id} type="button" className={mine ? "chosen" : "secondary"} disabled={pending || (taken && !mine)} onClick={() => void send("claim_character", { characterId: character.id })}>
-              {character.name}{taken && !mine ? " claimed" : ""}
-            </button>
-          );
-        })}
-      </div>
-      <p>{me?.characterId ? CHARACTERS.find((character) => character.id === me.characterId)?.summary : "Claim one of the seven characters. All seven are available at every complexity."}</p>
-      <div className="button-row">
-        <button type="button" disabled={pending || !me?.characterId} onClick={() => void send("set_ready", { ready: !me?.ready })}>
-          {me?.ready ? "Not ready" : "Ready"}
-        </button>
-        {viewer.isHost ? <button type="button" disabled={pending} onClick={() => void send("start_adventure")}>Start the adventure</button> : null}
-      </div>
-      <ul>
-        {snapshot.players.map((player) => (
-          <li key={player.id}>{player.characterName ?? `Seat ${player.seat}`}{player.isHost ? " · host" : ""} · {player.ready ? "ready" : "not ready"} · {player.connected}</li>
-        ))}
-      </ul>
-    </section>
+        {recoveryCode ? <p>Recovery code for this seat, shown once: <strong>{recoveryCode}</strong>. A game code alone cannot take your seat.</p> : null}
+      </section>
+      <aside className="tome stack">
+        <h2>Party ({snapshot.seatedPlayers}/{snapshot.settings?.playerCount ?? "—"})</h2>
+        <div className="button-row">
+          {CHARACTERS.map((character) => {
+            const taken = snapshot.players.some((player) => player.characterId === character.id);
+            const mine = me?.characterId === character.id;
+            return (
+              <button key={character.id} type="button" className={mine ? "chosen" : "secondary"} disabled={pending || (taken && !mine)} onClick={() => void send("claim_character", { characterId: character.id })}>
+                {character.name}{taken && !mine ? " claimed" : ""}
+              </button>
+            );
+          })}
+        </div>
+        <ul className="party-list">
+          {snapshot.players.map((player) => (
+            <li key={player.id}>{player.characterName ?? `Seat ${player.seat}`}{player.isHost ? " · host" : ""} · {player.ready ? "ready" : "not ready"} · {player.connected}</li>
+          ))}
+        </ul>
+        {qr ? (
+          // Session QR codes are data URLs. They stay as a plain image so Vercel does not optimize them.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={qr} alt={`QR code for game ${snapshot.joinCode}`} width={160} height={160} />
+        ) : null}
+      </aside>
+    </div>
   );
 }
 

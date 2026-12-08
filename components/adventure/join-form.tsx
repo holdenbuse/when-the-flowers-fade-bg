@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function JoinForm({ initialCode = "" }: { initialCode?: string }) {
+export function JoinForm({ initialCode = "", embedded = false }: { initialCode?: string; embedded?: boolean }) {
   const router = useRouter();
   const [code, setCode] = useState(initialCode);
   const [role, setRole] = useState<"player" | "display">("player");
@@ -40,13 +40,13 @@ export function JoinForm({ initialCode = "" }: { initialCode?: string }) {
     else router.push(viewerRole === "display" ? `/session/${id}/display` : `/session/${id}/play`);
   }
 
-  return (
-    <form className="page stack" onSubmit={submit}>
-      <section className="panel stack">
+  const form = (
+    <form className={embedded ? "tome tome-join" : "tome"} onSubmit={submit}>
         <h1>Join Adventure</h1>
+        <p className="lede">Enter an adventure code to join your party’s session.</p>
         <label>
           Game code
-          <input value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} aria-label="Game code" autoComplete="off" required />
+          <input className="code-input" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} aria-label="Game code" autoComplete="off" placeholder="CODE" required />
         </label>
         <fieldset>
           <legend>Role</legend>
@@ -60,8 +60,9 @@ export function JoinForm({ initialCode = "" }: { initialCode?: string }) {
           <input value={recoveryCode} onChange={(event) => setRecoveryCode(event.target.value.toUpperCase())} aria-label="Recovery code" autoComplete="off" />
         </label>
         {error ? <p className="error" role="alert">{error}</p> : null}
-        <button type="submit" disabled={pending}>{pending ? "Joining…" : "Join the table"}</button>
-      </section>
+        <button type="submit" disabled={pending}>{pending ? "Joining…" : "Join Adventure"}</button>
     </form>
   );
+  if (embedded) return form;
+  return <div className="gate gate-single">{form}</div>;
 }

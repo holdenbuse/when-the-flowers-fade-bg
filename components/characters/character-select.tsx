@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { proposedConfig } from "@/content/config/defaults";
 import { Portrait } from "@/components/portrait";
 import { Icon } from "@/components/ui/icons";
 import { Panel, ScreenTitle } from "@/components/ui/frame";
@@ -53,7 +52,7 @@ export function CharacterSelect({
               <Portrait artKey={character.id} name={character.name} size="fill" />
               <span className="char-plate" aria-hidden>
                 <span className="char-name">{character.name}</span>
-                <span className="char-meta">{complexityText(character)}</span>
+                {character.complexity === "most-complex" ? <span className="char-meta">Most complex</span> : null}
               </span>
             </button>
           );
@@ -77,7 +76,6 @@ export function CharacterSelect({
 }
 
 export function CharacterDetail({ character, children }: { character: CharacterDef; children?: React.ReactNode }) {
-  const config = proposedConfig();
   return (
     <Panel tone="parchment" vines className="char-detail" as="article" label={`${character.name} details`}>
       <div className="char-detail-head">
@@ -103,9 +101,9 @@ export function CharacterDetail({ character, children }: { character: CharacterD
         <li className="trait">
           <Icon name="heart" />
           <span>
-            <strong>Starting statistics (proposed defaults)</strong>
+            <strong>Starting statistics</strong>
             <br />
-            HP {config.startingHp} · Ward {config.startingWard} · AP {config.startingAp} · Mana {config.startingMana} · Essence {config.startingEssence}
+            Set on your mat from the proposed defaults when the adventure begins. Correct them if a card says otherwise.
           </span>
         </li>
         <li className="trait">

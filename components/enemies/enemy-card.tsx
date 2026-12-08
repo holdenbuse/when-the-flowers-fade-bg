@@ -69,7 +69,6 @@ function EnemyDetails({ enemy, intention, onClose }: { enemy: PublicEnemy; inten
   useEffect(() => {
     const node = dialog.current;
     if (node && !node.open) node.showModal();
-    return () => node?.close();
   }, []);
   return (
     <dialog ref={dialog} className="sheet" aria-label={`${enemy.name} details`} onClose={onClose} onClick={(event) => event.target === dialog.current && onClose()}>

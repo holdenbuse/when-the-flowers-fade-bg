@@ -100,6 +100,7 @@ function projectRoom(state: SessionState, room: RoomState): PublicRoom {
     isEntrance: room.isEntrance,
     isLibrary: room.isLibrary,
     isFinal: room.isFinal,
+    countsTowardRestore: isEligibleRoom(state, room),
     adjacentIds: adjacentIds(state, room.id),
     enemyIds: discovered ? state.enemies.filter((enemy) => enemy.roomId === room.id).map((enemy) => enemy.id) : [],
     treasure: projectTreasure(treasure, discovered),
@@ -151,21 +152,20 @@ function phasePrompt(state: SessionState): string {
     case "lobby":
       return "Choose characters and ready the table. Nothing is generated until the host starts.";
     case "setup":
-      return "Lay out the physical room cards from this guide. Hidden enemies and rewards stay off this screen until you enter a room.";
+      return "Lay out the physical room cards from this guide. Everyone starts in the Grand Hall. It has no enemies. Hidden enemies stay off this screen until you enter their room.";
     case "preparation":
       return state.round <= 1
-        ? `Draw an opening hand of ${hand} cards. Starting Essence is already on your mat. Do not take a second Essence grant.`
-        : `Draw ${hand} cards. AP and Mana were refreshed, and Essence was added once. Correct the numbers if a card changes them.`;
+        ? `Draw an opening hand of ${hand} cards. You are in the Grand Hall. When everyone is ready, your turn begins. Moving spends AP and does not require the room to be restored.`
+        : `Draw ${hand} cards. AP and Mana were refreshed, and Essence was added once. Living enemies already show this round's intention. Correct the numbers if a card changes them.`;
     case "intention":
-      return "Read the current intentions together. Resolve them only when the enemy phase asks you to.";
     case "action":
-      return "Play physical cards in any order. Enter the numbers you calculate. The app does not resolve card effects.";
+      return "Your turn. Play cards in any order, move to a neighboring room, or restore the room you are in once its enemies are defeated. Each move spends AP automatically. A cleared room stays cleared.";
     case "library":
-      return "Track Essence only. Purchases, equipment, and card names stay on the table.";
+      return "Track Essence only. Purchases, equipment, and card names stay on the table. You can still move; each move spends AP.";
     case "enemy":
-      return "Resolve the shown intention yourselves, enter any number changes, then confirm. Confirming does not change stats.";
+      return "Resolve each intention at the table, change the numbers yourselves, then confirm. Confirming does not change stats. You can still move to a neighboring room.";
     case "cleanup":
-      return "Discard your hand and played cards unless a physical effect lets you keep them. Move the Fading tracker only if an instruction told you to.";
+      return "Discard your hand and played cards unless a physical effect lets you keep them. Ready to start the next round. The Fading tracker moves only if an instruction told you to.";
     case "results":
       return "The table can confirm how the adventure ended. The physical Fading tracker was never stored here.";
     default:

@@ -9,7 +9,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (user instanceof NextResponse) return user;
   const { id } = await context.params;
   const sessions = store();
-  await sessions.ready();
+  await sessions.absorb(id);
   const current = sessions.snapshot(id, user);
   if (!current.ok || !current.snapshot) {
     return NextResponse.json({ error: current.error }, { status: 403 });

@@ -28,6 +28,7 @@ test("solo play works on the device that creates the adventure", async ({ page }
   await page.setViewportSize({ width: 390, height: 844 });
   await createLobby(page, "1", "play");
   await claim(page, "Orin");
+  await expect(page.getByRole("img", { name: /QR code for game/ })).toBeVisible();
   await page.getByRole("button", { name: "Ready", exact: true }).click();
   await page.getByRole("button", { name: "Begin Adventure" }).click();
   await expect(page.getByRole("heading", { name: "Setup guide" })).toBeVisible();
@@ -36,6 +37,11 @@ test("solo play works on the device that creates the adventure", async ({ page }
   const essence = page.getByRole("group", { name: "Essence", exact: true });
   await essence.getByRole("button", { name: "Essence plus 1" }).click();
   await expect(essence.getByLabel("Essence value")).toHaveText("3");
+  await page.getByRole("tab", { name: "Castle" }).click();
+  await expect(page.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
+  await expect(page.getByText("To restore this room")).toBeVisible();
+  await expect(page.getByText("Defeat every enemy here.")).toBeVisible();
+  await expect(page.getByText(/The move spends 1 AP/)).toBeVisible();
 });
 
 test("a joining player takes the only seat and edits Essence", async ({ browser }) => {

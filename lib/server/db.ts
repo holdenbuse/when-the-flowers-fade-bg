@@ -63,40 +63,86 @@ export async function loadStore(): Promise<PersistedStore> {
   };
 }
 
-export async function commitStore(data: PersistedStore): Promise<void> {
+async function bucketFrom(sql: Sql, state: SessionState): Promise<StoredBucket> {
+  const commands = await sql<{ command_id: string; payload_hash: string; revision: number }[]>`
+    select command_id, payload_hash, revision from public.applied_commands where session_id = ${state.id}
+  `;
+  const bucket: StoredBucket = { state, commands: {} };
+  for (const row of commands) bucket.commands[row.command_id] = { hash: row.payload_hash, revision: row.revision };
+  return bucket;
+}
+
+export async function loadSession(id: string): Promise<StoredBucket | null> {
   const sql = db();
-  const ids = data.sessions.map(([id]) => id);
+  const sessions = await sql<{ private_state: SessionState }[]>`
+    select private_state from public.sessions where id = ${id}
+  `;
+  const state = sessions[0]?.private_state;
+  if (!state) return null;
+  return bucketFrom(sql, state);
+}
+
+export async function loadSessionByJoinCode(joinCode: string): Promise<StoredBucket | null> {
+  const sql = db();
+  const sessions = await sql<{ private_state: SessionState }[]>`
+    select private_state from public.sessions where join_code = ${joinCode}
+  `;
+  const state = sessions[0]?.private_state;
+  if (!state) return null;
+  return bucketFrom(sql, state);
+}
+
+/** Writes one session. A newer row already stored by another process is left alone. */
+export async function commitSession(bucket: StoredBucket): Promise<"ok" | "stale"> {
+  const sql = db();
+  let outcome: "ok" | "stale" = "ok";
   await sql.begin(async (tx) => {
-    if (ids.length === 0) {
-      await tx`delete from public.sessions`;
-    } else {
-      await tx`delete from public.sessions where id not in ${tx(ids)}`;
+    const rows = await tx<{ revision: number }[]>`
+      select revision from public.sessions where id = ${bucket.state.id} for update
+    `;
+    const current = rows[0]?.revision;
+    if (current !== undefined && current > bucket.state.revision) {
+      outcome = "stale";
+      return;
     }
-    for (const [, bucket] of data.sessions) {
-      const patch = {
-        state: bucket.state,
-        snapshot: projectSession(bucket.state),
-        expectedRevision: bucket.state.revision,
-      };
-      await tx`select private.save_bucket(${tx.json(patch)})`;
-      for (const [commandId, record] of Object.entries(bucket.commands)) {
-        await tx`
-          insert into public.applied_commands (session_id, command_id, payload_hash, revision)
-          values (${bucket.state.id}, ${commandId}, ${record.hash}, ${record.revision})
-          on conflict (session_id, command_id) do nothing
-        `;
-      }
-    }
-    await tx`delete from public.session_backups`;
-    if (data.backups.length > 0) {
+    const patch = {
+      state: bucket.state,
+      snapshot: projectSession(bucket.state),
+      expectedRevision: bucket.state.revision,
+    };
+    await tx`select private.save_bucket(${tx.json(patch)})`;
+    for (const [commandId, record] of Object.entries(bucket.commands)) {
       await tx`
-        insert into public.session_backups ${tx(data.backups.map(([, backup]) => ({
-          id: backup.id,
-          session_id: backup.sessionId,
-          host_auth_user_id: backup.hostAuthUserId,
-          state: backup.state,
-        })))}
+        insert into public.applied_commands (session_id, command_id, payload_hash, revision)
+        values (${bucket.state.id}, ${commandId}, ${record.hash}, ${record.revision})
+        on conflict (session_id, command_id) do nothing
       `;
     }
+  });
+  return outcome;
+}
+
+export async function deleteSession(id: string): Promise<void> {
+  const sql = db();
+  await sql`delete from public.sessions where id = ${id}`;
+}
+
+export async function commitStore(data: PersistedStore): Promise<void> {
+  for (const [, bucket] of data.sessions) await commitSession(bucket);
+  if (data.backups.length === 0) return;
+  const sql = db();
+  await sql.begin(async (tx) => {
+    await tx`
+      insert into public.session_backups ${tx(data.backups.map(([, backup]) => ({
+        id: backup.id,
+        session_id: backup.sessionId,
+        host_auth_user_id: backup.hostAuthUserId,
+        state: backup.state,
+      })))}
+      on conflict (id) do update set
+        session_id = excluded.session_id,
+        host_auth_user_id = excluded.host_auth_user_id,
+        state = excluded.state
+    `;
   });
 }

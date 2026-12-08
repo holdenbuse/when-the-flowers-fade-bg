@@ -108,7 +108,7 @@ export function Play({
           </div>
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="stack">
             {tab === "character" ? <CharacterTab me={me} pending={pending} deltaFor={deltaFor} /> : null}
-            {tab === "combat" ? <CombatTab snapshot={snapshot} pending={pending} send={send} /> : null}
+            {tab === "combat" ? <CombatTab snapshot={snapshot} roomId={me?.roomId ?? null} pending={pending} send={send} /> : null}
             {tab === "castle" ? <CastleTab snapshot={snapshot} me={me} pending={pending} send={send} /> : null}
             {tab === "library" ? <LibraryTab snapshot={snapshot} me={me} pending={pending} send={send} deltaFor={deltaFor} /> : null}
             {tab === "log" ? <PartyTab snapshot={snapshot} viewer={viewer} pending={pending} send={send} deltaFor={deltaFor} /> : null}
@@ -148,8 +148,11 @@ function PhaseControls({ snapshot, me, pending, send }: { snapshot: PublicSnapsh
   return (
     <Panel tone="forest" title={`${phaseLabel(snapshot.phase)} Phase`} icon="hourglass" kicker={`Round ${snapshot.round}`}>
       <p>{snapshot.phasePrompt}</p>
-      {snapshot.phase === "action" ? <p className="small muted">There is no turn order. Act together in any sequence the table agrees on.</p> : null}
-      {waitingOnIntentions ? <p className="small note">The phase advances after every intention is confirmed and everyone is ready.</p> : null}
+      {snapshot.phase === "action" || snapshot.phase === "preparation" ? (
+        <p className="small muted">There is no turn order. Move whenever you are in a round: each move spends AP, and a room does not have to be restored first.</p>
+      ) : null}
+      {waitingOnIntentions ? <p className="small note">The round advances after every intention is confirmed and everyone is ready.</p> : null}
+      {snapshot.phase === "enemy" && !snapshot.currentIntentionId ? <p className="small muted">No intention is waiting. Ready when the table has discarded and wants the next round.</p> : null}
       {snapshot.paused ? <p className="badge badge-plum">Paused by the host</p> : null}
       <div className="ready-bar">
         {me?.phaseReady ? (
@@ -189,10 +192,12 @@ function CharacterTab({ me, pending, deltaFor }: { me: PublicPlayer | null; pend
   );
 }
 
-function CombatTab({ snapshot, pending, send }: { snapshot: PublicSnapshot; pending: boolean; send: Send }) {
-  const active = snapshot.enemies.filter((entry) => !entry.defeated);
-  const [enemyId, setEnemyId] = useState(active[0]?.id ?? snapshot.enemies[0]?.id ?? "");
-  const enemy = snapshot.enemies.find((entry) => entry.id === enemyId) ?? active[0] ?? null;
+function CombatTab({ snapshot, roomId, pending, send }: { snapshot: PublicSnapshot; roomId: string | null; pending: boolean; send: Send }) {
+  const inRoom = snapshot.enemies.filter((entry) => entry.roomId === roomId);
+  const active = inRoom.filter((entry) => !entry.defeated);
+  const defeated = inRoom.filter((entry) => entry.defeated);
+  const [enemyId, setEnemyId] = useState(active[0]?.id ?? "");
+  const enemy = active.find((entry) => entry.id === enemyId) ?? active[0] ?? null;
   const current = snapshot.intentions.find((entry) => entry.id === snapshot.currentIntentionId) ?? null;
   const adjust = (key: string, amount: number) =>
     enemy && void send("adjust_enemy", { enemyId: enemy.id, delta: { mode: "delta", [key]: amount } });
@@ -201,10 +206,11 @@ function CombatTab({ snapshot, pending, send }: { snapshot: PublicSnapshot; pend
     <>
       <Panel tone="night" title="Enemy Intentions" icon="swords" kicker={`Round ${snapshot.round}`}>
         <IntentionList snapshot={snapshot} />
-        <p className="small muted">Only this round’s locked intentions are shown. Action pools and future plans stay hidden.</p>
+        <p className="small muted">Every living enemy shows one intention for this round. Pools and future plans stay hidden. Defeated enemies do not take another turn.</p>
       </Panel>
-      <Panel tone="forest" title="Active Enemies" icon="swords">
-        {active.length === 0 ? <p className="muted">No enemies are in the fight.</p> : (
+      <Panel tone="forest" title="This Room" icon="swords">
+        {defeated.length > 0 ? <p className="small">Defeated here: {defeated.map((entry) => entry.name).join(", ")}. This room stays cleared if you leave and come back.</p> : null}
+        {active.length === 0 ? <p className="muted">{defeated.length > 0 ? "No enemies are still standing in this room." : "No enemies are in this room. The Grand Hall starts empty."}</p> : (
           <div className="enemy-row">
             {active.map((entry) => (
               <EnemyCard
@@ -217,7 +223,7 @@ function CombatTab({ snapshot, pending, send }: { snapshot: PublicSnapshot; pend
             ))}
           </div>
         )}
-        <p className="small muted">Every active enemy is listed. Targets are not limited to your room.</p>
+        <p className="small muted">Only this room is shown. Other rooms keep the enemies you left there.</p>
       </Panel>
       {enemy && !enemy.defeated ? (
         <Panel tone="parchment" title={enemy.name} icon={enemy.boss ? "crown" : "swords"} kicker={enemy.boss ? "Boss" : "Enemy"}>
@@ -254,9 +260,10 @@ function CombatTab({ snapshot, pending, send }: { snapshot: PublicSnapshot; pend
 }
 
 function CastleTab({ snapshot, me, pending, send }: { snapshot: PublicSnapshot; me: PublicPlayer | null; pending: boolean; send: Send }) {
-  const [payCost, setPayCost] = useState(true);
+  const [moveNote, setMoveNote] = useState<string | null>(null);
   const room = snapshot.rooms.find((entry) => entry.id === me?.roomId) ?? null;
   const proposals = snapshot.proposals;
+  const moveCost = proposals?.movementAp ?? 1;
   return (
     <>
       <Panel tone="forest" title="Castle" icon="castle">
@@ -266,27 +273,36 @@ function CastleTab({ snapshot, me, pending, send }: { snapshot: PublicSnapshot; 
           currentRoomId={me?.roomId ?? null}
           players={snapshot.players}
           enemies={snapshot.enemies}
-          disabled={pending}
+          disabled={pending || !me}
           onMove={(roomId) => {
-            if (roomId === me?.roomId) return;
-            void send("move", { roomId, payCost });
+            if (!me || roomId === me.roomId) return;
+            const destination = snapshot.rooms.find((entry) => entry.id === roomId);
+            if (destination?.locked) {
+              setMoveNote(`The final chamber stays locked until ${snapshot.restoredCount} of ${snapshot.restoreGoal ?? "the goal"} rooms are restored. Every other room can be entered and left.`);
+              return;
+            }
+            if (me.ap < moveCost) {
+              setMoveNote(`Moving costs ${moveCost} AP. You have ${me.ap}, so wait for the next round to refresh AP. You do not have to restore a room before leaving it.`);
+              return;
+            }
+            setMoveNote(null);
+            void send("move", { roomId });
           }}
         />
-        <label className="check-row">
-          <input type="checkbox" checked={payCost} onChange={(event) => setPayCost(event.target.checked)} />
-          <span>Apply the proposed cost{proposals ? ` (move ${proposals.movementAp} AP, restore ${proposals.restoreAp} AP and ${proposals.restoreMana} Mana)` : ""}. Untick when a physical card changes it.</span>
-        </label>
-        <p className="small muted">Tap a room next to yours to move there. {snapshot.libraryDiscovered ? "The Library is discovered. You can spend Essence from anywhere." : "The Library room has not been entered."}</p>
+        <p className="small">Tap a neighboring room to move there. The move spends {moveCost} AP{me ? ` (you have ${me.ap})` : ""}. You can leave before the room is restored. A cleared room stays cleared.</p>
+        {moveNote ? <p className="note" role="status">{moveNote}</p> : null}
+        <p className="small muted">{snapshot.libraryDiscovered ? "The Library is discovered. You can spend Essence from anywhere." : "The Library room has not been entered. Essence purchases stay on the table."}</p>
       </Panel>
       {room ? (
         <Panel tone="parchment" title={roomLabel(room.templateName)} icon="map" kicker="Your room">
           <p>
-            {room.restoreStatus === "restored" ? "Restored." : room.restoreStatus === "lost" ? "Lost. It stays on the map so the castle remains connected." : "Not yet restored."}
-            {room.locked ? " The final chamber is locked." : ""}
-            {room.isEntrance ? " This is the entrance." : ""}
+            {room.restoreStatus === "restored" ? "Restored." : room.restoreStatus === "lost" ? "Lost. It stays on the map so the castle remains connected, and it cannot be restored again." : "Not yet restored."}
+            {room.locked ? " The final chamber is locked until the restore goal is met." : ""}
+            {room.isEntrance ? " This is the Grand Hall. It starts empty, and you begin here." : ""}
             {room.isLibrary ? " This is the Library." : ""}
+            {room.isFinal ? " This is the final chamber." : ""}
           </p>
-          {room.enemyIds.length > 0 ? <p className="small">Enemies from this room are in the global fight.</p> : null}
+          <RestoreGuide snapshot={snapshot} room={room} me={me} />
           {room.treasure ? (
             <div className={`treasure-card${room.treasure.claimed ? " claimed" : ""}`}>
               <span className="chest"><Icon name="chest" size={28} /></span>
@@ -304,7 +320,7 @@ function CastleTab({ snapshot, me, pending, send }: { snapshot: PublicSnapshot; 
             </div>
           ) : null}
           {room.discovery === "discovered" && room.restoreStatus === "unrestored" && !room.locked ? (
-            <button type="button" className="btn-primary btn-lg" disabled={pending} onClick={() => void send("restore", { roomId: room.id, payCost })}>
+            <button type="button" className="btn-primary btn-lg" disabled={pending || !me || standingIn(snapshot, room.id).length > 0} onClick={() => void send("restore", { roomId: room.id })}>
               <Icon name="lily" />
               Restore room
             </button>
@@ -312,6 +328,48 @@ function CastleTab({ snapshot, me, pending, send }: { snapshot: PublicSnapshot; 
         </Panel>
       ) : null}
     </>
+  );
+}
+
+function standingIn(snapshot: PublicSnapshot, roomId: string) {
+  return snapshot.enemies.filter((enemy) => enemy.roomId === roomId && !enemy.defeated);
+}
+
+function RestoreGuide({ snapshot, room, me }: { snapshot: PublicSnapshot; room: PublicSnapshot["rooms"][number]; me: PublicPlayer | null }) {
+  const proposals = snapshot.proposals;
+  const standing = standingIn(snapshot, room.id);
+  const ap = proposals?.restoreAp ?? 1;
+  const mana = proposals?.restoreMana ?? 3;
+  if (room.restoreStatus === "restored") {
+    return <p className="small">This room is already restored.{room.countsTowardRestore ? " It counts toward the goal." : ""}</p>;
+  }
+  if (room.restoreStatus === "lost") {
+    return <p className="small">A lost room cannot be restored. It stays on the map so you can still walk through it.</p>;
+  }
+  return (
+    <div className="stack-sm">
+      <p><strong>To restore this room</strong></p>
+      <ol className="phase-list">
+        <li><span>Stand in the room. You are {me ? "here" : "not seated"}.</span></li>
+        <li>
+          <span>
+            Defeat every enemy here.
+            {standing.length === 0 ? " None are standing, so this room is clear and it stays that way." : ` Still standing: ${standing.map((enemy) => enemy.name).join(", ")}.`}
+          </span>
+        </li>
+        <li>
+          <span>
+            Spend {ap} AP and {mana} Mana. You have {me ? `${me.ap} AP and ${me.mana} Mana` : "no seat"}.
+            The button takes that cost. If a physical card changes it, fix AP and Mana on your character mat first.
+          </span>
+        </li>
+      </ol>
+      <p className="small muted">
+        {room.countsTowardRestore ? "This room counts toward the restore goal." : room.isFinal ? "The final chamber does not count toward the goal that unlocks it." : "This room does not count toward the restore goal."}
+        {" "}Goal: {snapshot.restoredCount} of {snapshot.restoreGoal ?? "—"}.
+        {snapshot.finalChamberUnlocked ? " The final chamber is unlocked." : " The final chamber unlocks when the goal is met."}
+      </p>
+    </div>
   );
 }
 

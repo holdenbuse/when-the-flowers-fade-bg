@@ -62,10 +62,20 @@ export function Lobby({
           </button>
         </span>
       </div>
-      <button type="button" className="secondary" onClick={() => void copy("link")}>
-        <Icon name={copied === "link" ? "check" : "link"} size={18} />
-        {copied === "link" ? "Invite link copied" : "Copy invite link"}
-      </button>
+          <button type="button" className="secondary" onClick={() => void copy("link")}>
+            <Icon name={copied === "link" ? "check" : "link"} size={18} />
+            {copied === "link" ? "Invite link copied" : "Copy invite link"}
+          </button>
+          {qr ? (
+            <span className="qr-frame">
+              {/* Session QR codes are data URLs. They stay as a plain image so the host does not optimize them. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={qr} alt={`QR code for game ${snapshot.joinCode}`} width={168} height={168} />
+            </span>
+          ) : (
+            <p className="small muted">The join code is loading.</p>
+          )}
+          <p className="small">Scan this code to join. A shared display uses the same code and stays off the player seats.</p>
       {viewer.role === "table" ? <p className="small">This device is the table. It does not take a seat. Only players who join are counted.</p> : null}
       <PartyRoster snapshot={snapshot} viewerPlayerId={viewer.playerId} />
       {seatsOpen > 0 ? <p className="small muted">{seatsOpen} {seatsOpen === 1 ? "seat is" : "seats are"} still open. Share the code.</p> : null}

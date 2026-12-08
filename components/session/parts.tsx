@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/icons";
 import { Lily } from "@/components/ui/ornaments";
 import { Meter, StatPill } from "@/components/ui/frame";
 import type { Phase, PublicPlayer, PublicSnapshot } from "@/lib/domain/public";
-import { phaseLabel, playerLabel, readiness, roomLabel, ROUND_PHASES } from "@/lib/ui/display";
+import { phaseLabel, phaseTrackIndex, playerLabel, readiness, roomLabel, ROUND_PHASES } from "@/lib/ui/display";
 
 export function StatusRibbon({ snapshot, connected }: { snapshot: PublicSnapshot; connected: boolean }) {
   const ready = readiness(snapshot);
@@ -24,7 +24,7 @@ export function StatusRibbon({ snapshot, connected }: { snapshot: PublicSnapshot
 }
 
 export function PhaseTrack({ phase }: { phase: Phase }) {
-  const index = ROUND_PHASES.findIndex((entry) => entry.id === phase);
+  const index = phaseTrackIndex(phase);
   return (
     <div className="phase-track" role="img" aria-label={`Round phases. Current phase: ${phaseLabel(phase)}.`}>
       {ROUND_PHASES.map((entry, position) => (

@@ -197,8 +197,8 @@ function assemble(
     const base = catalogs.config.encounterBudget[settings.difficulty] ?? 6;
     const isFinal = index === finalIndex;
     const isEntrance = index === 0;
-    const roomBudget = isFinal ? 0 : Math.max(0, Math.round(base * partyScale * depthScale));
-    const picked = isFinal ? { ids: [] as string[], rng: state } : pickEnemies(state, catalogs, template.theme, roomBudget);
+    const roomBudget = isFinal || isEntrance ? 0 : Math.max(0, Math.round(base * partyScale * depthScale));
+    const picked = isFinal || isEntrance ? { ids: [] as string[], rng: state } : pickEnemies(state, catalogs, template.theme, roomBudget);
     state = picked.rng;
     let treasure: RoomState["hidden"]["treasure"] = null;
     const treasurePool = eligibleTreasure(catalogs, settings.complexity);
@@ -214,9 +214,9 @@ function assemble(
     }
     return {
       id: `room-${index + 1}`,
-      templateId: template.id,
-      templateName: template.name,
-      theme: template.theme,
+      templateId: isEntrance ? "grand-hall" : template.id,
+      templateName: isEntrance ? "Grand Hall" : template.name,
+      theme: isEntrance ? "royal" : template.theme,
       x: cell.x,
       y: cell.y,
       discovery: "undiscovered",

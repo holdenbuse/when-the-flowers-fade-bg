@@ -36,15 +36,23 @@ export function useSession(sessionId: string) {
   }, [sessionId]);
 
   const refresh = useCallback(async () => {
-    const response = await fetch(`/api/sessions/${sessionId}/snapshot`);
-    const body = (await response.json()) as SessionBody;
-    if (!response.ok) {
-      setError(body.error?.message ?? "The adventure could not be loaded.");
-      setConnected(false);
-      return;
+    let lastMessage = "The adventure could not be loaded.";
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const response = await fetch(`/api/sessions/${sessionId}/snapshot`);
+      const body = (await response.json()) as SessionBody;
+      if (response.ok) {
+        apply(body);
+        setConnected(true);
+        setError(null);
+        return;
+      }
+      lastMessage = body.error?.message ?? lastMessage;
+      const missing = body.error?.code === "invalid";
+      if (!missing || attempt === 2) break;
+      await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
     }
-    apply(body);
-    setConnected(true);
+    setError(lastMessage);
+    setConnected(false);
   }, [apply, sessionId]);
 
   useEffect(() => {

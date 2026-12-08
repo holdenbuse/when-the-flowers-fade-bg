@@ -183,14 +183,16 @@ function personalityOf(enemy: EnemyInstance, catalogs: Catalogs): ActionTag[] {
   return catalogs.enemies.find((entry) => entry.id === enemy.definitionId)?.personality ?? [];
 }
 
-export function planRound(state: SessionState, catalogs: Catalogs): PlanResult {
+export function planRound(state: SessionState, catalogs: Catalogs, onlyEnemyIds?: ReadonlySet<string>): PlanResult {
   const difficulty = state.settings?.difficulty ?? 1;
   const chance = catalogs.config.coordinationChance[difficulty] ?? 0;
   const chainLimit = catalogs.config.maxChain[difficulty] ?? 1;
   const chanceRoll = nextFloat(state.rng);
   const allowAlly = chanceRoll.n < chance && chainLimit > 1;
   let rng = chanceRoll.state;
-  const enemies = living(state).sort((a, b) => a.id.localeCompare(b.id));
+  const enemies = living(state)
+    .filter((enemy) => !onlyEnemyIds || onlyEnemyIds.has(enemy.id))
+    .sort((a, b) => a.id.localeCompare(b.id));
   const drafts: Draft[] = [];
   const lastActions: Record<string, string> = {};
 

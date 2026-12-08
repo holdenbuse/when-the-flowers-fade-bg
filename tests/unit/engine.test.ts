@@ -1,0 +1,304 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { ACTIONS } from "@/content/actions/catalog";
+import { ENEMIES, FIXTURE_ENEMY_IDS } from "@/content/enemies/catalog";
+import { loadCatalogs } from "@/content/index";
+import { castleValid, generateCastle } from "@/lib/domain/generator";
+import { planRound } from "@/lib/domain/planner";
+import { forbiddenKeysIn } from "@/lib/domain/public";
+import { makeRng } from "@/lib/domain/rng";
+import type { SessionState } from "@/lib/domain/types";
+import { startTable } from "@/tests/helpers";
+
+const catalogs = loadCatalogs();
+
+describe("resources and public projection", () => {
+  it("rejects negative resources, allows AP above the start, and keeps batches atomic", async () => {
+    const { store, sessionId, started } = await startTable(1);
+    expect(started.ok).toBe(true);
+    const revision = started.snapshot!.revision;
+    const playerId = started.snapshot!.players[0]!.id;
+    const negative = await store.command(sessionId, "user-1", "neg", revision, {
+      type: "adjust_player",
+      playerId,
+      delta: { mode: "delta", ap: -100 },
+    });
+    expect(negative.ok).toBe(false);
+    expect(negative.snapshot!.players[0]!.ap).toBe(4);
+    const raised = await store.command(sessionId, "user-1", "up", revision, {
+      type: "adjust_player",
+      playerId,
+      delta: { mode: "delta", ap: 5 },
+    });
+    expect(raised.snapshot!.players[0]!.ap).toBe(9);
+    const batch = await store.command(sessionId, "user-1", "batch", raised.snapshot!.revision, {
+      type: "submit_batch",
+      ops: [
+        { kind: "player", playerId, delta: { mode: "delta", essence: 1 } },
+        { kind: "player", playerId, delta: { mode: "delta", hp: -100 } },
+      ],
+    });
+    expect(batch.ok).toBe(false);
+    expect(batch.snapshot!.players[0]!.essence).toBe(2);
+  });
+
+  it("omits hidden fields from the public snapshot", async () => {
+    const { started } = await startTable(1, { difficulty: 3, complexity: 5, durationRooms: 6 });
+    const keys = forbiddenKeysIn(started.snapshot);
+    expect(keys).toEqual([]);
+    expect(JSON.stringify(started.snapshot)).not.toContain("fadingValue");
+    expect(JSON.stringify(started.snapshot)).not.toContain("actionPool");
+    const hidden = started.snapshot!.rooms.filter((room) => room.discovery === "undiscovered");
+    expect(hidden.every((room) => room.enemyIds.length === 0 && room.treasure === null)).toBe(true);
+    expect(started.snapshot!.rooms.some((room) => room.templateName.length > 0)).toBe(true);
+  });
+});
+
+describe("lobby and castle", () => {
+  it("gives one character to one player and starts once", async () => {
+    const { store, sessionId } = await startTable(3);
+    const second = await store.command(sessionId, "user-2", "steal", store.snapshot(sessionId, "user-2").snapshot!.revision, {
+      type: "claim_character",
+      characterId: "orin",
+    });
+    expect(second.ok).toBe(false);
+    const again = await store.command(sessionId, "user-1", "start-again", store.snapshot(sessionId, "user-1").snapshot!.revision, { type: "start_adventure" });
+    expect(again.ok).toBe(true);
+    expect(again.snapshot!.rooms.map((room) => room.id)).toEqual(store.snapshot(sessionId, "user-1").snapshot!.rooms.map((room) => room.id));
+    const display = await store.join("display-1", again.snapshot!.joinCode, "display");
+    expect(display.ok).toBe(true);
+    const denied = await store.command(sessionId, "display-1", "nope", display.snapshot!.revision, {
+      type: "adjust_player",
+      playerId: "p1",
+      delta: { mode: "delta", hp: -1 },
+    });
+    expect(denied.error?.code).toBe("display_readonly");
+  });
+
+  it("builds a valid castle for many seeds", () => {
+    for (const rooms of [4, 6, 10, 15, 20] as const) {
+      for (const difficulty of [1, 2, 3, 4, 5] as const) {
+        for (let seed = 0; seed < 100; seed += 1) {
+          const settings = { adventureSource: "volume-1" as const, difficulty, complexity: 3 as const, durationRooms: rooms, playerCount: 3 };
+          const first = generateCastle(makeRng(`seed-${seed}-${difficulty}-${rooms}`), catalogs, settings);
+          const second = generateCastle(makeRng(`seed-${seed}-${difficulty}-${rooms}`), catalogs, settings);
+          expect(castleValid(first, settings, catalogs)).toBe(true);
+          expect(first.rooms.map((room) => [room.id, room.x, room.y, room.templateId, room.isFinal, room.hidden.enemyDefIds])).toEqual(
+            second.rooms.map((room) => [room.id, room.x, room.y, room.templateId, room.isFinal, room.hidden.enemyDefIds]),
+          );
+        }
+      }
+    }
+  });
+});
+
+describe("manual enemy resolution", () => {
+  it("does not change stats when an intention is confirmed", async () => {
+    const table = await startTable(3, { difficulty: 2, durationRooms: 4 });
+    const sessionId = table.sessionId;
+    await readyAll(table.store, sessionId, 3);
+    let snapshot = table.store.snapshot(sessionId, "user-1").snapshot!;
+    expect(snapshot.phase).toBe("preparation");
+    const before = snapshot.players.map((player) => player.hp);
+    await readyAll(table.store, sessionId, 3);
+    snapshot = table.store.snapshot(sessionId, "user-1").snapshot!;
+    expect(snapshot.phase).toBe("intention");
+    expect(snapshot.players.map((player) => player.hp)).toEqual(before);
+    await readyAll(table.store, sessionId, 3);
+    await readyAll(table.store, sessionId, 3);
+    await readyAll(table.store, sessionId, 3);
+    snapshot = table.store.snapshot(sessionId, "user-1").snapshot!;
+    expect(snapshot.phase).toBe("enemy");
+    const hpBefore = snapshot.players.map((player) => [player.hp, player.ward]);
+    if (snapshot.currentIntentionId) {
+      for (const user of ["user-1", "user-2", "user-3"]) {
+        const current = table.store.snapshot(sessionId, user).snapshot!;
+        await table.store.command(sessionId, user, `confirm-${user}`, current.revision, {
+          type: "confirm_intention",
+          intentionId: snapshot.currentIntentionId,
+        });
+      }
+      const duplicate = await table.store.command(sessionId, "user-1", "confirm-user-1", table.store.snapshot(sessionId, "user-1").snapshot!.revision, {
+        type: "confirm_intention",
+        intentionId: snapshot.currentIntentionId,
+      });
+      expect(duplicate.ok).toBe(true);
+    }
+    const after = table.store.snapshot(sessionId, "user-1").snapshot!;
+    expect(after.players.map((player) => [player.hp, player.ward])).toEqual(hpBefore);
+    const players = after.players;
+    const edited = await table.store.command(sessionId, "user-1", "manual-batch", after.revision, {
+      type: "submit_batch",
+      ops: [
+        { kind: "player", playerId: players[0]!.id, delta: { mode: "set", hp: 10, ward: 0 } },
+        { kind: "player", playerId: players[1]!.id, cooperative: true, delta: { mode: "set", hp: 11, ward: 0 } },
+        { kind: "player", playerId: players[2]!.id, cooperative: true, delta: { mode: "set", hp: 7, ward: 0 } },
+      ],
+    });
+    expect(edited.ok).toBe(true);
+    expect(edited.snapshot!.players.map((player) => player.hp)).toEqual([10, 11, 7]);
+    expect(edited.snapshot!.players.every((player) => player.ward === 0)).toBe(true);
+    expect(JSON.stringify(edited.snapshot)).not.toContain("fadingValue");
+  });
+});
+
+describe("planner and catalog", () => {
+  it("keeps plans deterministic, varied, and free of hidden pools", async () => {
+    const table = await startTable(3, { difficulty: 4, durationRooms: 6, complexity: 3 });
+    await readyAll(table.store, table.sessionId, 3);
+    await readyAll(table.store, table.sessionId, 3);
+    const snapshot = table.store.snapshot(table.sessionId, "user-1").snapshot!;
+    expect(snapshot.phase).toBe("intention");
+    expect(forbiddenKeysIn(snapshot)).toEqual([]);
+    expect(snapshot.intentions.every((intention) => !("actionId" in intention))).toBe(true);
+    const privateState = (table.store as unknown as { sessions: Map<string, { state: SessionState }> }).sessions.get(table.sessionId)!.state;
+    const again = planRound(privateState, catalogs);
+    const repeat = planRound(privateState, catalogs);
+    expect(again.intentions.map((intention) => intention.text)).toEqual(repeat.intentions.map((intention) => intention.text));
+  });
+
+  it("excludes heals for healthy allies and caps chains", () => {
+    const healthy = synthetic();
+    healthy.enemies.forEach((enemy) => {
+      enemy.hp = enemy.maxHp;
+    });
+    const plan = planRound(healthy, catalogs);
+    expect(plan.intentions.some((intention) => intention.text.includes("Restore 3 HP"))).toBe(false);
+    const wounded = synthetic();
+    wounded.settings = { ...wounded.settings!, difficulty: 4 };
+    wounded.enemies[0]!.hp = 4;
+    const config = structuredClone(catalogs.config);
+    config.coordinationChance[4] = 1;
+    config.maxChain[4] = 2;
+    const coordinated = planRound(wounded, { ...catalogs, config });
+    const buffs = coordinated.intentions.filter((intention) => intention.dependencyNote);
+    expect(buffs.length).toBeLessThanOrEqual(1);
+  });
+
+  it("lists 50 enemies and 46 actions, with a difficulty I fallback", () => {
+    expect(ENEMIES).toHaveLength(50);
+    expect(ACTIONS).toHaveLength(46);
+    expect(new Set(ENEMIES.map((enemy) => enemy.id)).size).toBe(50);
+    expect(new Set(ACTIONS.map((action) => action.id)).size).toBe(46);
+    for (const enemy of ENEMIES) {
+      const basics = enemy.actions.filter((id) => ACTIONS.find((action) => action.id === id)?.gate === 1);
+      expect(basics.length).toBeGreaterThan(0);
+    }
+    for (const id of FIXTURE_ENEMY_IDS) expect(ENEMIES.some((enemy) => enemy.id === id && enemy.mappingStatus === "specified")).toBe(true);
+    expect(ENEMIES.filter((enemy) => enemy.mappingStatus === "proposed")).toHaveLength(44);
+  });
+});
+
+describe("client boundary", () => {
+  it("keeps private catalogs out of interface files", () => {
+    const roots = ["app", "components"];
+    const offenders: string[] = [];
+    for (const root of roots) walk(path.join(process.cwd(), root), offenders);
+    expect(offenders).toEqual([]);
+  });
+});
+
+function walk(directory: string, offenders: string[]) {
+  for (const entry of readdirSync(directory)) {
+    const full = path.join(directory, entry);
+    if (statSync(full).isDirectory()) {
+      if (full.includes(`${path.sep}api`)) continue;
+      walk(full, offenders);
+      continue;
+    }
+    if (!full.endsWith(".ts") && !full.endsWith(".tsx")) continue;
+    const source = readFileSync(full, "utf8");
+    if (source.includes("@/content") || source.includes("@/lib/server") || source.includes("actionPool")) offenders.push(full);
+  }
+}
+
+async function readyAll(store: Awaited<ReturnType<typeof startTable>>["store"], sessionId: string, count: number) {
+  await Promise.all(Array.from({ length: count }, async (_, index) => {
+    const user = `user-${index + 1}`;
+    const revision = store.snapshot(sessionId, user).snapshot!.revision;
+    return store.command(sessionId, user, `phase-${user}-${revision}-${Math.random()}`, revision, { type: "set_phase_ready", ready: true });
+  }));
+}
+
+function synthetic(): SessionState {
+  const { enemies } = catalogs;
+  const picked = ["C03", "S07", "R06"].map((id, index) => {
+    const definition = enemies.find((enemy) => enemy.id === id)!;
+    return {
+      id: `en-${index}`,
+      definitionId: definition.id,
+      name: definition.name,
+      family: definition.family,
+      artKey: definition.artKey,
+      blurb: definition.publicBlurb,
+      roomId: "room-1",
+      hp: definition.baseHp,
+      maxHp: definition.baseHp,
+      ward: 0,
+      marks: 0,
+      growth: 0,
+      resonance: 0,
+      radiance: 0,
+      effects: [],
+      defeated: false,
+      boss: false,
+      phaseId: null,
+      phaseLabel: null,
+      passiveText: null,
+      transitionNote: null,
+      lastActionId: null,
+    };
+  });
+  return {
+    id: "synthetic",
+    joinCode: "TEST01",
+    seed: "synthetic",
+    rng: makeRng("synthetic-plan"),
+    settings: { adventureSource: "volume-1", difficulty: 2, complexity: 1, durationRooms: 4, playerCount: 3 },
+    status: "active",
+    paused: false,
+    round: 1,
+    phase: "intention",
+    revision: 1,
+    contentVersion: 1,
+    generatorVersion: 1,
+    createdAt: new Date().toISOString(),
+    config: catalogs.config,
+    memberships: [],
+    players: [
+      player("p1", "orin", 10),
+      player("p2", "rowan", 12),
+      player("p3", "mira", 8),
+    ],
+    rooms: [],
+    edges: [],
+    enemies: picked,
+    intentions: [],
+    treasures: [],
+    log: [],
+    pendingRoomLoss: null,
+    outcome: null,
+    summonsThisRound: 0,
+    damageCredits: [],
+  };
+}
+
+function player(id: string, characterId: string, hp: number): SessionState["players"][number] {
+  return {
+    id,
+    characterId,
+    ready: true,
+    phaseReady: false,
+    hp,
+    maxHp: 12,
+    ward: 2,
+    ap: 4,
+    mana: 2,
+    essence: 2,
+    counters: {},
+    notes: "",
+    roomId: "room-1",
+    downed: false,
+  };
+}

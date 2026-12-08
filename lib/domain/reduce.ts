@@ -28,6 +28,7 @@ function fail(code: string, message: string): ReduceResult {
 
 function actorName(state: SessionState, actor: Actor): string {
   if (actor.role === "display") return "Shared display";
+  if (actor.role === "table") return "Table";
   const player = state.players.find((entry) => entry.id === actor.playerId);
   return characterById(player?.characterId)?.name ?? "Player";
 }
@@ -62,6 +63,7 @@ function undoSlice(state: SessionState): UndoSlice {
 }
 
 function requirePlayer(state: SessionState, actor: Actor): PlayerState | ReduceResult {
+  if (actor.role === "table") return fail("not_a_seat", "This device runs the table and does not take a seat.");
   if (actor.role === "display" || !actor.playerId) return fail("display_readonly", "The shared display cannot change the adventure.");
   const player = state.players.find((entry) => entry.id === actor.playerId);
   if (!player) return fail("not_seated", "You do not have a seat at this table.");

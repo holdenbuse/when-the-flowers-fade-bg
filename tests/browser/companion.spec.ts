@@ -5,6 +5,7 @@ async function createLobby(page: Page, players: string) {
   await page.getByLabel("Player count").selectOption(players);
   await page.getByRole("button", { name: "Create Adventure" }).click();
   await expect(page.getByRole("heading", { name: "Lobby" })).toBeVisible();
+  await expect(page.getByText("does not take a seat")).toBeVisible();
   return (await page.getByLabel("Game code").innerText()).trim();
 }
 
@@ -16,60 +17,73 @@ async function join(page: Page, code: string, role: "player" | "display") {
   await expect(page.getByRole("heading", { name: "Lobby" })).toBeVisible();
 }
 
-test("solo player creates a castle and edits Essence", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await createLobby(page, "1");
-  await page.getByRole("button", { name: "Orin", exact: true }).click();
-  await page.getByRole("button", { name: "Ready" }).click();
-  await page.getByRole("button", { name: "Begin Adventure" }).click();
-  await expect(page.getByRole("heading", { name: "Setup guide" })).toBeVisible();
-  await expect(page.getByText("physical Fading tracker", { exact: false }).first()).toBeVisible();
-  const begin = page.getByRole("button", { name: "Begin round 1" });
+test("a joining player takes the only seat and edits Essence", async ({ browser }) => {
+  const table = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const player = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const tablePage = await table.newPage();
+  const playerPage = await player.newPage();
+  const code = await createLobby(tablePage, "1");
+  await expect(tablePage.getByRole("button", { name: "Orin", exact: true })).toHaveCount(0);
+  await join(playerPage, code, "player");
+  await playerPage.getByRole("button", { name: "Orin", exact: true }).click();
+  await playerPage.getByRole("button", { name: "Ready" }).click();
+  await tablePage.getByRole("button", { name: "Begin Adventure" }).click();
+  await expect(tablePage.getByRole("heading", { name: "Setup guide" })).toBeVisible();
+  await expect(tablePage.getByText("physical Fading tracker", { exact: false }).first()).toBeVisible();
+  await expect(tablePage.getByRole("button", { name: "Begin round 1" })).toHaveCount(0);
+  const begin = playerPage.getByRole("button", { name: "Begin round 1" });
   const box = await begin.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
   await begin.click();
-  await expect(page.getByRole("heading", { name: "Orin" })).toBeVisible();
-  await page.getByLabel("Quick resources").getByRole("button", { name: "essence plus 1" }).click();
-  await expect(page.getByLabel("Quick resources").getByText("ESSENCE 3", { exact: true })).toBeVisible();
+  await expect(playerPage.getByRole("heading", { name: "Orin" })).toBeVisible();
+  await playerPage.getByLabel("Quick resources").getByRole("button", { name: "essence plus 1" }).click();
+  await expect(playerPage.getByLabel("Quick resources").getByText("ESSENCE 3", { exact: true })).toBeVisible();
+  await table.close();
+  await player.close();
 });
 
-test("three players and a display share one Essence edit", async ({ browser }) => {
+test("three joining players and a display share one Essence edit", async ({ browser }) => {
   const host = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  const second = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const third = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const first = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const second = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const third = await browser.newContext({ viewport: { width: 1100, height: 800 } });
   const display = await browser.newContext({ viewport: { width: 1600, height: 900 } });
   const hostPage = await host.newPage();
+  const firstPage = await first.newPage();
   const secondPage = await second.newPage();
   const thirdPage = await third.newPage();
   const displayPage = await display.newPage();
 
   const code = await createLobby(hostPage, "3");
+  await join(firstPage, code, "player");
   await join(secondPage, code, "player");
   await join(thirdPage, code, "player");
   await join(displayPage, code, "display");
 
-  await hostPage.getByRole("button", { name: "Orin", exact: true }).click();
+  await firstPage.getByRole("button", { name: "Orin", exact: true }).click();
   await secondPage.getByRole("button", { name: "Rowan", exact: true }).click();
   await thirdPage.getByRole("button", { name: "Mira", exact: true }).click();
-  await expect(displayPage.locator("li", { hasText: "Orin · host" })).toBeVisible();
+  await expect(displayPage.locator("li", { hasText: "Orin" })).toBeVisible();
   await expect(displayPage.locator("li", { hasText: "Rowan" })).toBeVisible();
   await expect(displayPage.locator("li", { hasText: "Mira" })).toBeVisible();
+  await expect(hostPage.locator("li")).toHaveCount(3);
 
-  await hostPage.getByRole("button", { name: "Ready" }).click();
+  await firstPage.getByRole("button", { name: "Ready" }).click();
   await secondPage.getByRole("button", { name: "Ready" }).click();
   await thirdPage.getByRole("button", { name: "Ready" }).click();
   await hostPage.getByRole("button", { name: "Begin Adventure" }).click();
   await expect(hostPage.getByRole("heading", { name: "Setup guide" })).toBeVisible();
   await expect(displayPage.getByRole("heading", { name: "Shared display" })).toBeVisible();
 
-  await hostPage.getByRole("button", { name: "Begin round 1" }).click();
+  await firstPage.getByRole("button", { name: "Begin round 1" }).click();
   await secondPage.getByRole("button", { name: "Begin round 1" }).click();
   await thirdPage.getByRole("button", { name: "Begin round 1" }).click();
-  await expect(hostPage.getByRole("heading", { name: "Orin" })).toBeVisible();
-  await hostPage.getByLabel("Quick resources").getByRole("button", { name: "essence plus 1" }).click();
+  await expect(firstPage.getByRole("heading", { name: "Orin" })).toBeVisible();
+  await firstPage.getByLabel("Quick resources").getByRole("button", { name: "essence plus 1" }).click();
   await expect(displayPage.locator("li", { hasText: "Orin" }).filter({ hasText: "Essence 3" })).toBeVisible();
 
   await host.close();
+  await first.close();
   await second.close();
   await third.close();
   await display.close();

@@ -57,9 +57,11 @@ export function Menu() {
 
 function hrefFor(session: ListedSession): string {
   if (session.status === "lobby") return `/session/${session.id}/lobby`;
-  if (session.status === "setup") return `/session/${session.id}/setup`;
   if (session.status === "completed") return `/session/${session.id}/results`;
-  return session.role === "display" ? `/session/${session.id}/display` : `/session/${session.id}/play`;
+  if (session.role === "display") return `/session/${session.id}/display`;
+  if (session.role === "table") return session.status === "setup" ? `/session/${session.id}/setup` : `/session/${session.id}/display`;
+  if (session.status === "setup") return `/session/${session.id}/setup`;
+  return `/session/${session.id}/play`;
 }
 
 function MenuIcon({ kind }: { kind: "create" | "join" | "book" | "gear" }) {

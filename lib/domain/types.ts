@@ -140,7 +140,7 @@ export interface Catalogs {
 export interface Membership {
   authUserId: string;
   playerId: string | null;
-  role: "player" | "display";
+  role: "player" | "display" | "table";
   isHost: boolean;
   recoveryHash: string;
   lastSeen: string;
@@ -306,7 +306,7 @@ export interface SessionState {
 export interface Actor {
   authUserId: string;
   playerId: string | null;
-  role: "player" | "display";
+  role: "player" | "display" | "table";
   isHost: boolean;
 }
 

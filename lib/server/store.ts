@@ -219,15 +219,14 @@ export class MemoryStore {
     return this.enqueue(() => {
       const recoveryCode = code(10);
       const now = new Date().toISOString();
-      const playerId = "p1";
       const membership: Membership = {
         authUserId,
-        playerId,
-        role: "player",
+        playerId: null,
+        role: "table",
         isHost: true,
         recoveryHash: digest(recoveryCode),
         lastSeen: now,
-        displayName: "Host",
+        displayName: "Table",
         skipUntilSeen: false,
       };
       const state: SessionState = {
@@ -246,7 +245,7 @@ export class MemoryStore {
         createdAt: now,
         config: null,
         memberships: [membership],
-        players: [blankPlayer(playerId)],
+        players: [],
         rooms: [],
         edges: [],
         enemies: [],
@@ -420,7 +419,7 @@ export class MemoryStore {
           phase: bucket.state.phase,
           round: bucket.state.round,
           role: membership.role,
-          label: characterById(player?.characterId)?.name ?? (membership.role === "display" ? "Shared display" : "Open seat"),
+          label: characterById(player?.characterId)?.name ?? (membership.role === "display" ? "Shared display" : membership.role === "table" ? "Table" : "Open seat"),
         };
       });
   }

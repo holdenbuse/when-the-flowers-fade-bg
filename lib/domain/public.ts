@@ -177,7 +177,7 @@ export interface PublicSnapshot {
 
 export interface Viewer {
   playerId: string | null;
-  role: "player" | "display";
+  role: "player" | "display" | "table";
   isHost: boolean;
 }
 

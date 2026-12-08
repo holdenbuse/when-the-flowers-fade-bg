@@ -9,7 +9,8 @@ import { planRound } from "@/lib/domain/planner";
 import { forbiddenKeysIn } from "@/lib/domain/public";
 import { makeRng } from "@/lib/domain/rng";
 import type { SessionState } from "@/lib/domain/types";
-import { startTable } from "@/tests/helpers";
+import { MemoryStore } from "@/lib/server/store";
+import { startTable, testSettings } from "@/tests/helpers";
 
 const catalogs = loadCatalogs();
 
@@ -56,6 +57,26 @@ describe("resources and public projection", () => {
 });
 
 describe("lobby and castle", () => {
+  it("keeps the opening device off the player seats", async () => {
+    const store = new MemoryStore({ persist: false });
+    const created = await store.create("table", testSettings({ playerCount: 3 }));
+    expect(created.viewer?.role).toBe("table");
+    expect(created.viewer?.isHost).toBe(true);
+    expect(created.viewer?.playerId).toBeNull();
+    expect(created.snapshot?.players).toEqual([]);
+    expect(created.snapshot?.seatedPlayers).toBe(0);
+    const joined = await store.join("user-1", created.snapshot!.joinCode, "player");
+    expect(joined.snapshot?.players).toHaveLength(1);
+    expect(joined.snapshot?.players[0]?.isHost).toBe(false);
+    expect(joined.snapshot?.seatedPlayers).toBe(1);
+    const claim = await store.command(created.snapshot!.sessionId, "table", "claim-table", joined.snapshot!.revision, {
+      type: "claim_character",
+      characterId: "orin",
+    });
+    expect(claim.ok).toBe(false);
+    expect(claim.error?.code).toBe("not_a_seat");
+  });
+
   it("gives one character to one player and starts once", async () => {
     const { store, sessionId } = await startTable(3);
     const second = await store.command(sessionId, "user-2", "steal", store.snapshot(sessionId, "user-2").snapshot!.revision, {
@@ -63,7 +84,7 @@ describe("lobby and castle", () => {
       characterId: "orin",
     });
     expect(second.ok).toBe(false);
-    const again = await store.command(sessionId, "user-1", "start-again", store.snapshot(sessionId, "user-1").snapshot!.revision, { type: "start_adventure" });
+    const again = await store.command(sessionId, "table", "start-again", store.snapshot(sessionId, "table").snapshot!.revision, { type: "start_adventure" });
     expect(again.ok).toBe(true);
     expect(again.snapshot!.rooms.map((room) => room.id)).toEqual(store.snapshot(sessionId, "user-1").snapshot!.rooms.map((room) => room.id));
     const display = await store.join("display-1", again.snapshot!.joinCode, "display");

@@ -33,7 +33,7 @@ export function Table({ sessionId, view }: { sessionId: string; view: View }) {
       {session.error ? <p className="error" role="alert">{session.error}</p> : null}
       {snapshot.paused ? <p className="note">The host has paused phase changes.</p> : null}
       {view === "lobby" ? <Lobby sessionId={sessionId} snapshot={snapshot} viewer={viewer} recoveryCode={session.recoveryCode} pending={session.pending} send={session.send} /> : null}
-      {view === "setup" ? <Setup snapshot={snapshot} pending={session.pending} send={session.send} /> : null}
+      {view === "setup" ? <Setup snapshot={snapshot} viewer={viewer} pending={session.pending} send={session.send} /> : null}
       {view === "play" ? <Play snapshot={snapshot} viewer={viewer} pending={session.pending} send={session.send} /> : null}
       {view === "display" ? <Display snapshot={snapshot} /> : null}
       {view === "results" ? <Results snapshot={snapshot} isHost={viewer.isHost} sessionId={sessionId} /> : null}
@@ -45,6 +45,7 @@ function destination(snapshot: PublicSnapshot, role: string, view: View): View {
   if (snapshot.status === "completed") return "results";
   if (snapshot.status === "lobby") return "lobby";
   if (role === "display") return "display";
+  if (role === "table") return snapshot.status === "setup" || snapshot.phase === "setup" ? "setup" : "display";
   if (snapshot.status === "setup" || snapshot.phase === "setup") return "setup";
   if (view === "lobby" || view === "setup" || view === "results") return "play";
   return view;
@@ -84,6 +85,7 @@ function Lobby({
       <section className="tome stack">
         <h1>Adventure Lobby</h1>
         <p>{snapshot.settings?.difficultyName} · {snapshot.settings?.complexityName} · {snapshot.settings?.durationLabel}. Seats {snapshot.seatedPlayers}/{snapshot.settings?.playerCount}.</p>
+        {viewer.isHost ? <p>This device is the table. It does not take a seat. Only players who join are counted.</p> : null}
         {settings && viewer.isHost ? (
           <div className="grid-2">
             <label>Party size
@@ -94,31 +96,31 @@ function Lobby({
             <button type="button" className="secondary" disabled={pending} onClick={() => void send("update_settings", { settings })}>Save settings</button>
           </div>
         ) : null}
-        <p>{me?.characterId ? CHARACTERS.find((character) => character.id === me.characterId)?.summary : "Claim one of the seven characters. All seven are available at every complexity."}</p>
+        {me ? <p>{CHARACTERS.find((character) => character.id === me.characterId)?.summary ?? "Claim one of the seven characters. All seven are available at every complexity."}</p> : null}
         <div className="button-row">
-          <button type="button" className="secondary" disabled={pending || !me?.characterId} onClick={() => void send("set_ready", { ready: !me?.ready })}>
-            {me?.ready ? "Not ready" : "Ready"}
-          </button>
+          {me ? <button type="button" className="secondary" disabled={pending || !me.characterId} onClick={() => void send("set_ready", { ready: !me.ready })}>
+            {me.ready ? "Not ready" : "Ready"}
+          </button> : null}
           {viewer.isHost ? <button type="button" disabled={pending} onClick={() => void send("start_adventure")}>Begin Adventure</button> : null}
         </div>
         {recoveryCode ? <p>Recovery code for this seat, shown once: <strong>{recoveryCode}</strong>. A game code alone cannot take your seat.</p> : null}
       </section>
       <aside className="tome stack">
         <h2>Party ({snapshot.seatedPlayers}/{snapshot.settings?.playerCount ?? "—"})</h2>
-        <div className="button-row">
+        {me ? <div className="button-row">
           {CHARACTERS.map((character) => {
             const taken = snapshot.players.some((player) => player.characterId === character.id);
-            const mine = me?.characterId === character.id;
+            const mine = me.characterId === character.id;
             return (
               <button key={character.id} type="button" className={mine ? "chosen" : "secondary"} disabled={pending || (taken && !mine)} onClick={() => void send("claim_character", { characterId: character.id })}>
                 {character.name}{taken && !mine ? " claimed" : ""}
               </button>
             );
           })}
-        </div>
+        </div> : <p>Players claim characters from their own devices.</p>}
         <ul className="party-list">
           {snapshot.players.map((player) => (
-            <li key={player.id}>{player.characterName ?? `Seat ${player.seat}`}{player.isHost ? " · host" : ""} · {player.ready ? "ready" : "not ready"} · {player.connected}</li>
+            <li key={player.id}>{player.characterName ?? `Seat ${player.seat}`} · {player.ready ? "ready" : "not ready"} · {player.connected}</li>
           ))}
         </ul>
         {qr ? (
@@ -131,7 +133,7 @@ function Lobby({
   );
 }
 
-function Setup({ snapshot, pending, send }: { snapshot: PublicSnapshot; pending: boolean; send: (type: string, payload?: Record<string, unknown>) => Promise<boolean> }) {
+function Setup({ snapshot, viewer, pending, send }: { snapshot: PublicSnapshot; viewer: { playerId: string | null }; pending: boolean; send: (type: string, payload?: Record<string, unknown>) => Promise<boolean> }) {
   const me = snapshot.players.find((player) => player.phaseReady);
   return (
     <section className="stack">
@@ -147,7 +149,7 @@ function Setup({ snapshot, pending, send }: { snapshot: PublicSnapshot; pending:
             <li key={room.id}>{room.templateName} at column {room.x + 1}, row {room.y + 1}. {room.isEntrance ? "Entrance." : ""} {room.isLibrary ? "Library." : ""} {room.isFinal ? "Final chamber." : ""}</li>
           ))}
         </ul>
-        <button type="button" disabled={pending} onClick={() => void send("set_phase_ready", { ready: true })}>Begin round 1</button>
+        {viewer.playerId ? <button type="button" disabled={pending} onClick={() => void send("set_phase_ready", { ready: true })}>Begin round 1</button> : <p>Players begin the round from their own seats.</p>}
         {me ? <p>Waiting for every seated player.</p> : null}
       </div>
     </section>

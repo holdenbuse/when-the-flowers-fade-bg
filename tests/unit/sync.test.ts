@@ -114,10 +114,10 @@ describe("synchronization and recovery", () => {
     });
     const undone = await table.store.command(table.sessionId, "user-1", "undo", edited.snapshot!.revision, { type: "undo_latest" });
     expect(undone.snapshot!.players[0]!.essence).toBe(2);
-    const backup = table.store.backup(table.sessionId, "user-1");
+    const backup = table.store.backup(table.sessionId, "table");
     expect(backup.backupId).toBeTruthy();
     expect(JSON.stringify(backup)).not.toContain("actionPool");
-    const restored = await table.store.restore(table.sessionId, "user-1", backup.backupId!);
+    const restored = await table.store.restore(table.sessionId, "table", backup.backupId!);
     expect(restored.ok).toBe(true);
     expect(forbiddenKeysIn(restored.snapshot)).toEqual([]);
   });

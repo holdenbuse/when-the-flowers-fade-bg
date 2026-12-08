@@ -40,7 +40,7 @@ export function CreateForm({ embedded = false }: { embedded?: boolean }) {
   const form = (
     <form className={embedded ? "tome tome-create" : "tome"} onSubmit={onSubmit}>
         <h1>Create Adventure</h1>
-        <p className="lede">No account. Choose the table, then open the lobby. The game code is how everyone else arrives.</p>
+        <p className="lede">This device opens the table and does not take a seat. Only players who join with the code are counted.</p>
         <div className="grid-2">
           <label>
             Story source

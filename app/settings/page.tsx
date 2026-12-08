@@ -25,11 +25,11 @@ export default function SettingsPage() {
       <Panel tone="forest" title="Pictures" icon="sparkle">
         <p>There is no upload button. Replace the picture file in the project, then redeploy. The app uses the first file it finds.</p>
         <ul className="bullet-list">
-          <li><span><strong>Characters.</strong> <code>public/art/characters/&lt;id&gt;.webp</code> — orin, bram, lys, sera, quill, mara, and ione.</span></li>
-          <li><span><strong>Enemies.</strong> <code>public/art/enemies/&lt;id&gt;.webp</code> — the enemy id, such as N01.</span></li>
-          <li><span><strong>Bosses.</strong> <code>public/art/bosses/&lt;id&gt;.webp</code> — the boss id, such as hollow-king.</span></li>
+          <li><span><strong>Characters.</strong> <code>public/art/characters/&lt;id&gt;.webp</code> — orin, rowan, mira, tilly, white-prince, old-stranger, and arthur. About 768 × 1024.</span></li>
+          <li><span><strong>Enemies.</strong> <code>public/art/enemies/&lt;id&gt;.webp</code> — the enemy id, such as N01. About 768 × 768.</span></li>
+          <li><span><strong>Bosses.</strong> <code>public/art/bosses/&lt;id&gt;.webp</code> — the boss id, such as hollow-king. About 1280 × 1280.</span></li>
         </ul>
-        <p className="small muted">A square webp works best. If the file is missing, the older svg or a silhouette is shown. The full list is in ARTWORK_GUIDE.md.</p>
+        <p className="small muted">Keep the filename exactly and replace the webp. If that file is missing, the older svg or a silhouette is shown. The full list is in ARTWORK_GUIDE.md.</p>
       </Panel>
     </div>
   );

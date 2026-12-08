@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200" role="img" aria-label="Glass Revenant placeholder portrait">
+  <rect width="160" height="200" fill="#f7f1e2"/>
+  <rect x="6" y="6" width="148" height="188" fill="none" stroke="#b49b63" stroke-width="4"/>
+  <circle cx="80" cy="78" r="41" fill="#2f6f78"/>
+  <circle cx="80" cy="78" r="25" fill="#e1d1ad"/>
+  <path d="M80 48 C97 62 98 86 80 104 C62 86 57 62 80 48 Z" fill="#2f6f78"/>
+  <text x="80" y="168" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#263A30">Glass Revenant</text>
+  <text x="80" y="186" text-anchor="middle" font-family="Georgia, serif" font-size="10" fill="#65536F">Placeholder</text>
+</svg>

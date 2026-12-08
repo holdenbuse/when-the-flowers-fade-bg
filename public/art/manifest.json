@@ -1,0 +1,362 @@
+{
+  "note": "Original geometric placeholders. Replace a file in public/art/enemies when final portrait art is supplied. Family color is not a Fading meter.",
+  "portraits": [
+    {
+      "artKey": "enemy-n01",
+      "name": "Withered Bloom",
+      "family": "nature",
+      "file": "/art/enemies/enemy-n01.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-n02",
+      "name": "Thornling",
+      "family": "nature",
+      "file": "/art/enemies/enemy-n02.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-n03",
+      "name": "Hollow Treant",
+      "family": "nature",
+      "file": "/art/enemies/enemy-n03.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-n04",
+      "name": "Briar Stalker",
+      "family": "nature",
+      "file": "/art/enemies/enemy-n04.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-n05",
+      "name": "Weeping Willow",
+      "family": "nature",
+      "file": "/art/enemies/enemy-n05.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-n06",
+      "name": "Rotcap",
+      "family": "nature",
+      "file": "/art/enemies/enemy-n06.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-n07",
+      "name": "Rootbound Knight",
+      "family": "nature",
+      "file": "/art/enemies/enemy-n07.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-n08",
+      "name": "Blossom Mimic",
+      "family": "nature",
+      "file": "/art/enemies/enemy-n08.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-n09",
+      "name": "Pale Dryad",
+      "family": "nature",
+      "file": "/art/enemies/enemy-n09.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-n10",
+      "name": "Heart of the Bramble",
+      "family": "nature",
+      "file": "/art/enemies/enemy-n10.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-c01",
+      "name": "Crystal Wisp",
+      "family": "crystal",
+      "file": "/art/enemies/enemy-c01.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-c02",
+      "name": "Shardling",
+      "family": "crystal",
+      "file": "/art/enemies/enemy-c02.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-c03",
+      "name": "Crystal Guardian",
+      "family": "crystal",
+      "file": "/art/enemies/enemy-c03.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-c04",
+      "name": "Fractured Sentinel",
+      "family": "crystal",
+      "file": "/art/enemies/enemy-c04.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-c05",
+      "name": "Prism Weaver",
+      "family": "crystal",
+      "file": "/art/enemies/enemy-c05.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-c06",
+      "name": "Mirror Construct",
+      "family": "crystal",
+      "file": "/art/enemies/enemy-c06.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-c07",
+      "name": "Amethyst Watcher",
+      "family": "crystal",
+      "file": "/art/enemies/enemy-c07.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-c08",
+      "name": "Resonant Colossus",
+      "family": "crystal",
+      "file": "/art/enemies/enemy-c08.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-c09",
+      "name": "Glass Revenant",
+      "family": "crystal",
+      "file": "/art/enemies/enemy-c09.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-c10",
+      "name": "The Crystalline Eye",
+      "family": "crystal",
+      "file": "/art/enemies/enemy-c10.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-s01",
+      "name": "Forgotten Spirit",
+      "family": "spirit",
+      "file": "/art/enemies/enemy-s01.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-s02",
+      "name": "Wandering Soul",
+      "family": "spirit",
+      "file": "/art/enemies/enemy-s02.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-s03",
+      "name": "Silent Mourner",
+      "family": "spirit",
+      "file": "/art/enemies/enemy-s03.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-s04",
+      "name": "Echo of Yesterday",
+      "family": "spirit",
+      "file": "/art/enemies/enemy-s04.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-s05",
+      "name": "Memory Thief",
+      "family": "spirit",
+      "file": "/art/enemies/enemy-s05.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-s06",
+      "name": "Hollow Apparition",
+      "family": "spirit",
+      "file": "/art/enemies/enemy-s06.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-s07",
+      "name": "Forgotten Scholar",
+      "family": "spirit",
+      "file": "/art/enemies/enemy-s07.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-s08",
+      "name": "The Faceless",
+      "family": "spirit",
+      "file": "/art/enemies/enemy-s08.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-s09",
+      "name": "Phantom Conductor",
+      "family": "spirit",
+      "file": "/art/enemies/enemy-s09.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-s10",
+      "name": "Keeper of Lost Memories",
+      "family": "spirit",
+      "file": "/art/enemies/enemy-s10.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-r01",
+      "name": "Fallen Squire",
+      "family": "royal",
+      "file": "/art/enemies/enemy-r01.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-r02",
+      "name": "Hollow Knight",
+      "family": "royal",
+      "file": "/art/enemies/enemy-r02.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-r03",
+      "name": "Royal Phantom",
+      "family": "royal",
+      "file": "/art/enemies/enemy-r03.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-r04",
+      "name": "Crownless Guard",
+      "family": "royal",
+      "file": "/art/enemies/enemy-r04.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-r05",
+      "name": "Forgotten Jester",
+      "family": "royal",
+      "file": "/art/enemies/enemy-r05.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-r06",
+      "name": "Palace Enchanter",
+      "family": "royal",
+      "file": "/art/enemies/enemy-r06.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-r07",
+      "name": "Withered Bishop",
+      "family": "royal",
+      "file": "/art/enemies/enemy-r07.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-r08",
+      "name": "Golden Executioner",
+      "family": "royal",
+      "file": "/art/enemies/enemy-r08.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-r09",
+      "name": "The False Prince",
+      "family": "royal",
+      "file": "/art/enemies/enemy-r09.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-r10",
+      "name": "Crown of the Forsaken",
+      "family": "royal",
+      "file": "/art/enemies/enemy-r10.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-f01",
+      "name": "Fading Fragment",
+      "family": "fading",
+      "file": "/art/enemies/enemy-f01.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-f02",
+      "name": "Colorless Flower",
+      "family": "fading",
+      "file": "/art/enemies/enemy-f02.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-f03",
+      "name": "Ashen Wanderer",
+      "family": "fading",
+      "file": "/art/enemies/enemy-f03.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-f04",
+      "name": "The Unwritten",
+      "family": "fading",
+      "file": "/art/enemies/enemy-f04.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-f05",
+      "name": "Petalless One",
+      "family": "fading",
+      "file": "/art/enemies/enemy-f05.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-f06",
+      "name": "Empty Vessel",
+      "family": "fading",
+      "file": "/art/enemies/enemy-f06.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-f07",
+      "name": "The Last Whisper",
+      "family": "fading",
+      "file": "/art/enemies/enemy-f07.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-f08",
+      "name": "Fractured Reality",
+      "family": "fading",
+      "file": "/art/enemies/enemy-f08.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-f09",
+      "name": "Herald of the End",
+      "family": "fading",
+      "file": "/art/enemies/enemy-f09.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "enemy-f10",
+      "name": "Embodiment of Silence",
+      "family": "fading",
+      "file": "/art/enemies/enemy-f10.svg",
+      "status": "placeholder"
+    },
+    {
+      "artKey": "boss-hollow-king",
+      "name": "Hollow King",
+      "family": "royal",
+      "file": "/art/enemies/boss-hollow-king.svg",
+      "status": "placeholder"
+    }
+  ]
+}

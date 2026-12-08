@@ -1,5 +1,49 @@
 {
-  "note": "Original geometric placeholders. Replace a file in public/art/enemies when final portrait art is supplied. Family color is not a Fading meter.",
+  "note": "Original placeholder illustrations. Replace a file at the same path when final artwork is supplied. Family color is not a Fading meter.",
+  "characters": [
+    {
+      "id": "orin",
+      "name": "Orin",
+      "file": "/art/characters/orin.svg",
+      "status": "placeholder"
+    },
+    {
+      "id": "rowan",
+      "name": "Rowan",
+      "file": "/art/characters/rowan.svg",
+      "status": "placeholder"
+    },
+    {
+      "id": "mira",
+      "name": "Mira",
+      "file": "/art/characters/mira.svg",
+      "status": "placeholder"
+    },
+    {
+      "id": "tilly",
+      "name": "Tilly",
+      "file": "/art/characters/tilly.svg",
+      "status": "placeholder"
+    },
+    {
+      "id": "white-prince",
+      "name": "White Prince",
+      "file": "/art/characters/white-prince.svg",
+      "status": "placeholder"
+    },
+    {
+      "id": "arthur",
+      "name": "Arthur",
+      "file": "/art/characters/arthur.svg",
+      "status": "placeholder"
+    },
+    {
+      "id": "old-stranger",
+      "name": "Old Stranger",
+      "file": "/art/characters/old-stranger.svg",
+      "status": "placeholder"
+    }
+  ],
   "portraits": [
     {
       "artKey": "enemy-n01",
@@ -356,6 +400,20 @@
       "name": "Hollow King",
       "family": "royal",
       "file": "/art/enemies/boss-hollow-king.svg",
+      "status": "placeholder"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "castle-night",
+      "use": "Menu, adventure creation, lobby, and setup backdrops",
+      "file": "/art/scenes/castle-night.svg",
+      "status": "placeholder"
+    },
+    {
+      "id": "archive",
+      "use": "Library phase",
+      "file": "/art/scenes/archive.svg",
       "status": "placeholder"
     }
   ]

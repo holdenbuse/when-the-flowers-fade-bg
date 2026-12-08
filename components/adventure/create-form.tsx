@@ -2,10 +2,53 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { COMPLEXITIES, DIFFICULTIES, DURATIONS, proposedRestoreGoal } from "@/lib/domain/presets";
+import { GateNav } from "@/components/shell/gate-nav";
+import { Icon, type IconName } from "@/components/ui/icons";
+import { Panel, Plaque, SceneArt } from "@/components/ui/frame";
+import { collectionsFor, COMPLEXITIES, DIFFICULTIES, DURATIONS, proposedRestoreGoal } from "@/lib/domain/presets";
 import type { AdventureSettings } from "@/lib/domain/public";
+import { roman } from "@/lib/ui/display";
 
-export function CreateForm({ embedded = false }: { embedded?: boolean }) {
+function ChoiceGroup<T extends string | number>({
+  legend,
+  icon,
+  name,
+  value,
+  options,
+  onChange,
+  min,
+  compact,
+}: {
+  legend: string;
+  icon: IconName;
+  name: string;
+  value: T;
+  options: { value: T; label: string; numeral?: string; detail?: string; icon?: IconName }[];
+  onChange: (value: T) => void;
+  min?: number;
+  compact?: boolean;
+}) {
+  return (
+    <fieldset className="choice-group">
+      <legend className="choice-legend"><Icon name={icon} />{legend}</legend>
+      <div className="choice-grid" style={min ? ({ "--choice-min": `${min}px` } as React.CSSProperties) : undefined}>
+        {options.map((option) => (
+          <label key={String(option.value)} className={`choice${compact ? " choice-compact" : ""}`}>
+            <input type="radio" name={name} value={String(option.value)} checked={option.value === value} onChange={() => onChange(option.value)} />
+            <span className="choice-face">
+              {option.icon ? <Icon name={option.icon} size={20} /> : null}
+              {option.numeral ? <span className="numeral">{option.numeral}</span> : null}
+              <span className="choice-name">{option.label}</span>
+              {option.detail ? <span className="choice-detail">{option.detail}</span> : null}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function CreateForm() {
   const router = useRouter();
   const [settings, setSettings] = useState<AdventureSettings>({
     adventureSource: "volume-1",
@@ -21,64 +64,120 @@ export function CreateForm({ embedded = false }: { embedded?: boolean }) {
     event.preventDefault();
     setPending(true);
     setError(null);
-    await fetch("/api/auth/anonymous", { method: "POST" });
-    const response = await fetch("/api/sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ settings }),
-    });
-    const body = await response.json();
-    setPending(false);
-    if (!response.ok) {
-      setError(body.error?.message ?? "The adventure could not be created.");
-      return;
+    try {
+      await fetch("/api/auth/anonymous", { method: "POST" });
+      const response = await fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settings }),
+      });
+      const body = await response.json();
+      if (!response.ok) {
+        setError(body.error?.message ?? "The adventure could not be created.");
+        setPending(false);
+        return;
+      }
+      if (body.recoveryCode) sessionStorage.setItem(`wtff-recovery-${body.snapshot.sessionId}`, body.recoveryCode);
+      router.push(`/session/${body.snapshot.sessionId}/lobby`);
+    } catch {
+      setError("The castle could not be reached. Check your connection and try again.");
+      setPending(false);
     }
-    if (body.recoveryCode) sessionStorage.setItem(`wtff-recovery-${body.snapshot.sessionId}`, body.recoveryCode);
-    router.push(`/session/${body.snapshot.sessionId}/lobby`);
   }
 
-  const form = (
-    <form className={embedded ? "tome tome-create" : "tome"} onSubmit={onSubmit}>
-        <h1>Create Adventure</h1>
-        <p className="lede">This device opens the table and does not take a seat. Only players who join with the code are counted.</p>
-        <div className="grid-2">
-          <label>
-            Story source
-            <select value={settings.adventureSource} onChange={(event) => setSettings({ ...settings, adventureSource: event.target.value as AdventureSettings["adventureSource"] })}>
-              <option value="volume-1">Volume I</option>
-              <option value="random">Random adventure</option>
-            </select>
-          </label>
-          <label>
-            Difficulty
-            <select value={settings.difficulty} onChange={(event) => setSettings({ ...settings, difficulty: Number(event.target.value) as AdventureSettings["difficulty"] })}>
-              {DIFFICULTIES.map((entry) => <option key={entry.level} value={entry.level}>{entry.level} {entry.name}</option>)}
-            </select>
-          </label>
-          <label>
-            Complexity
-            <select value={settings.complexity} onChange={(event) => setSettings({ ...settings, complexity: Number(event.target.value) as AdventureSettings["complexity"] })}>
-              {COMPLEXITIES.map((entry) => <option key={entry.level} value={entry.level}>{entry.name}</option>)}
-            </select>
-          </label>
-          <label>
-            Duration
-            <select value={settings.durationRooms} onChange={(event) => setSettings({ ...settings, durationRooms: Number(event.target.value) as AdventureSettings["durationRooms"] })}>
-              {DURATIONS.map((entry) => <option key={entry.rooms} value={entry.rooms}>{entry.name} · {entry.label}</option>)}
-            </select>
-          </label>
-          <label>
-            Player count
-            <select value={settings.playerCount} onChange={(event) => setSettings({ ...settings, playerCount: Number(event.target.value) })}>
-              {[1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{count}</option>)}
-            </select>
-          </label>
+  const difficulty = DIFFICULTIES.find((entry) => entry.level === settings.difficulty)!;
+  const complexity = COMPLEXITIES.find((entry) => entry.level === settings.complexity)!;
+  const duration = DURATIONS.find((entry) => entry.rooms === settings.durationRooms)!;
+  const [minutes] = duration.label.split(" / ");
+
+  return (
+    <div className="gate-layout with-summary">
+      <GateNav />
+      <div className="gate-main">
+        <div className="center">
+          <Plaque sub="Set up a new journey through the castle">
+            <h1>Create Adventure</h1>
+          </Plaque>
         </div>
-        <p>Proposed rooms to restore, excluding the final chamber: {proposedRestoreGoal(settings)}. Whether the entrance and Library count is still an open rule.</p>
-        {error ? <p className="error" role="alert">{error}</p> : null}
-        <button type="submit" disabled={pending}>{pending ? "Creating…" : "Create Adventure"}</button>
-    </form>
+        <form onSubmit={onSubmit}>
+          <Panel tone="parchment" vines as="div">
+            <p className="lede small">This device opens the table and does not take a seat. Only players who join with the code are counted.</p>
+            <ChoiceGroup
+              legend="Story"
+              icon="book"
+              name="story"
+              value={settings.adventureSource}
+              min={150}
+              options={[
+                { value: "volume-1", label: "Story Volume", detail: "Volume I", icon: "book" },
+                { value: "random", label: "Random Adventure", detail: "A fresh castle", icon: "dice" },
+              ]}
+              onChange={(adventureSource) => setSettings({ ...settings, adventureSource })}
+            />
+            <ChoiceGroup
+              legend="Player count"
+              icon="party"
+              name="players"
+              value={settings.playerCount}
+              min={52}
+              compact
+              options={[1, 2, 3, 4, 5, 6].map((count) => ({ value: count, label: String(count) }))}
+              onChange={(playerCount) => setSettings({ ...settings, playerCount })}
+            />
+            <ChoiceGroup
+              legend="Difficulty"
+              icon="lily"
+              name="difficulty"
+              value={settings.difficulty}
+              options={DIFFICULTIES.map((entry) => ({ value: entry.level, numeral: roman(entry.level), label: entry.name, detail: entry.behavior }))}
+              onChange={(level) => setSettings({ ...settings, difficulty: level })}
+            />
+            <ChoiceGroup
+              legend="Complexity"
+              icon="scroll"
+              name="complexity"
+              value={settings.complexity}
+              options={COMPLEXITIES.map((entry) => ({ value: entry.level, numeral: roman(entry.level), label: entry.name, detail: `${entry.level} ${entry.level === 1 ? "collection" : "collections"}` }))}
+              onChange={(level) => setSettings({ ...settings, complexity: level })}
+            />
+            <ChoiceGroup
+              legend="Duration"
+              icon="hourglass"
+              name="duration"
+              value={settings.durationRooms}
+              options={DURATIONS.map((entry) => ({ value: entry.rooms, label: entry.name, detail: entry.label }))}
+              onChange={(rooms) => setSettings({ ...settings, durationRooms: rooms })}
+            />
+            {error ? <p className="error" role="alert">{error}</p> : null}
+            <button type="submit" className="btn-primary btn-hero" disabled={pending}>
+              <Icon name="swords" />
+              {pending ? "Opening the castle…" : "Create Lobby"}
+              <Icon name="arrow" />
+            </button>
+          </Panel>
+        </form>
+      </div>
+      <Panel tone="forest" title="Adventure Summary" icon="castle" as="aside">
+        <SceneArt name="castle-night" alt="Placeholder illustration of the castle at night" className="summary-scene" />
+        <dl className="summary-list">
+          <div><dt><Icon name="book" size={18} />Story</dt><dd>{settings.adventureSource === "random" ? "Random" : "Volume I"}</dd></div>
+          <div><dt><Icon name="party" size={18} />Players</dt><dd>{settings.playerCount}</dd></div>
+          <div><dt><Icon name="lily" size={18} />Difficulty</dt><dd>{roman(difficulty.level)} · {difficulty.name}</dd></div>
+          <div><dt><Icon name="scroll" size={18} />Complexity</dt><dd>{complexity.name}</dd></div>
+          <div><dt><Icon name="hourglass" size={18} />Duration</dt><dd>{duration.name} · {minutes}</dd></div>
+        </dl>
+        <p className="kicker center">What this sets</p>
+        <dl className="summary-list">
+          <div><dt><Icon name="castle" size={18} />Castle rooms</dt><dd>{settings.durationRooms}</dd></div>
+          <div><dt><Icon name="lily" size={18} />Rooms to restore</dt><dd>{proposedRestoreGoal(settings)}</dd></div>
+          <div><dt><Icon name="swords" size={18} />Enemy behavior</dt><dd>{difficulty.behavior}</dd></div>
+          <div><dt><Icon name="book" size={18} />Collections</dt><dd>{collectionsFor(settings.complexity).length}</dd></div>
+        </dl>
+        <p className="small muted">
+          Restore count is a proposed default and excludes the final chamber. Whether the entrance and Library count is still an open rule. Collections in play: {collectionsFor(settings.complexity).join(", ")}.
+        </p>
+        <p className="small muted">All seven characters stay available at every complexity. Settings lock when the adventure begins.</p>
+      </Panel>
+    </div>
   );
-  if (embedded) return form;
-  return <div className="gate gate-single">{form}</div>;
 }

@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200" role="img" aria-label="Crown of the Forsaken placeholder portrait">
-  <rect width="160" height="200" fill="#f7f1e2"/>
-  <rect x="6" y="6" width="148" height="188" fill="none" stroke="#b49b63" stroke-width="4"/>
-  <circle cx="80" cy="78" r="40" fill="#7a3e46"/>
-  <circle cx="80" cy="78" r="20" fill="#e1d1ad"/>
-  <path d="M80 48 C104 62 98 86 80 104 C62 86 58 62 80 48 Z" fill="#7a3e46"/>
-  <text x="80" y="168" text-anchor="middle" font-family="Georgia, serif" font-size="14" fill="#263A30">Crown of the Forsaken</text>
-  <text x="80" y="186" text-anchor="middle" font-family="Georgia, serif" font-size="10" fill="#65536F">Placeholder</text>
+  <defs>
+    <radialGradient id="g" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="#d9a95a" stop-opacity=".55"/><stop offset="1" stop-color="#2a1214" stop-opacity="1"/></radialGradient>
+  </defs>
+  <rect width="160" height="200" fill="#2a1214"/>
+  <rect width="160" height="200" fill="url(#g)"/>
+  <circle cx="17.1" cy="41.1" r="0.54" fill="#fff" opacity="0.76"/><circle cx="29.3" cy="36.6" r="1.20" fill="#fff" opacity="0.41"/><circle cx="43.3" cy="112.5" r="0.80" fill="#fff" opacity="0.41"/><circle cx="10.3" cy="5.4" r="0.97" fill="#fff" opacity="0.76"/><circle cx="28.8" cy="7.0" r="1.62" fill="#fff" opacity="0.27"/><circle cx="38.5" cy="15.6" r="0.63" fill="#fff" opacity="0.53"/><circle cx="75.9" cy="101.1" r="0.99" fill="#fff" opacity="0.52"/><circle cx="7.7" cy="33.5" r="1.48" fill="#fff" opacity="0.40"/><circle cx="81.6" cy="72.5" r="0.96" fill="#fff" opacity="0.55"/><circle cx="9.0" cy="85.9" r="0.91" fill="#fff" opacity="0.64"/><circle cx="59.1" cy="8.0" r="1.55" fill="#fff" opacity="0.74"/><circle cx="108.1" cy="7.5" r="0.91" fill="#fff" opacity="0.34"/><circle cx="18.9" cy="111.5" r="0.86" fill="#fff" opacity="0.58"/><circle cx="115.5" cy="91.7" r="0.73" fill="#fff" opacity="0.33"/><circle cx="80.8" cy="24.2" r="1.66" fill="#fff" opacity="0.46"/><circle cx="49.6" cy="95.7" r="0.41" fill="#fff" opacity="0.71"/><circle cx="110.8" cy="23.6" r="1.42" fill="#fff" opacity="0.51"/><circle cx="116.8" cy="49.9" r="1.16" fill="#fff" opacity="0.43"/>
+  <path d="M14 200V70a66 66 0 0 1 132 0v130" fill="none" stroke="#c9a35a" stroke-width="2" opacity=".45"/>
+  <path d="M0 170c30-14 50-6 80-14s52 6 80-4v48H0z" fill="#000" opacity=".45"/>
+  <g transform="translate(80 110) scale(1.0167337705614046)"><path d="M-34-20l14 14 20-30 20 30 14-14-6 40h-56z" fill="#d9a95a"/>
+        <path d="M-30 26h60v34l-30 14-30-14z" fill="#5a1d24" stroke="#f0d58f" stroke-width="2"/>
+        <path d="M0 34l6 10-6 10-6-10z" fill="#f0d58f"/></g>
+  <text x="80" y="190" text-anchor="middle" font-family="Georgia, serif" font-size="9" letter-spacing="2" fill="#f2e5c6" opacity=".85">PLACEHOLDER</text>
 </svg>

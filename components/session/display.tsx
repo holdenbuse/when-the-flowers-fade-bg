@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BossIntro } from "@/components/enemies/boss-intro";
 import { EnemyCard } from "@/components/enemies/enemy-card";
 import { IntentionList, IntentionPanel } from "@/components/enemies/intention-panel";
 import { CastleMap } from "@/components/map/castle-map";
@@ -12,12 +13,14 @@ import { phaseLabel, readiness, roomLabel } from "@/lib/ui/display";
 
 export function Display({ snapshot }: { snapshot: PublicSnapshot }) {
   const [expanded, setExpanded] = useState(false);
+  const [introSeen, setIntroSeen] = useState(false);
   const ready = readiness(snapshot);
   const active = snapshot.enemies.filter((enemy) => !enemy.defeated);
   const boss = active.find((enemy) => enemy.boss) ?? null;
   const current = snapshot.intentions.find((intention) => intention.id === snapshot.currentIntentionId) ?? null;
   const pendingFor = (enemyId: string) =>
     snapshot.intentions.find((intention) => intention.enemyInstanceId === enemyId && intention.resolution === "pending");
+  if (boss && !introSeen) return <BossIntro enemy={boss} onContinue={() => setIntroSeen(true)} />;
   return (
     <div className="stack">
       <header className="display-header">

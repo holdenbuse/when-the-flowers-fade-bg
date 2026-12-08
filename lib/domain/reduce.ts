@@ -1,3 +1,4 @@
+import { selectBoss } from "@/content/bosses/catalog";
 import { bossPhase } from "@/content/bosses/hollow-king";
 import { CONTENT_VERSION, GENERATOR_VERSION } from "@/content/config/defaults";
 import { characterById } from "@/lib/domain/characters";
@@ -95,26 +96,12 @@ function applyPlayerDelta(player: PlayerState, delta: PlayerDelta): string | nul
   }
   if (player.maxHp < 1) return "Maximum HP must be at least 1.";
   if (player.hp > player.maxHp) return "HP cannot exceed maximum HP. Raise maximum HP in the same edit if the table allows it.";
-  if (delta.counters) {
-    for (const [id, value] of Object.entries(delta.counters)) {
-      if (!Number.isInteger(value)) return "Counters must be integers.";
-      const current = player.counters[id] ?? 0;
-      const next = delta.mode === "set" ? value : current + value;
-      if (next < 0) return "Counters cannot be negative.";
-      if (!(id in player.counters) && delta.mode === "delta") return "Unknown counter.";
-      player.counters[id] = next;
-    }
-  }
-  if (delta.notes !== undefined) {
-    if (delta.notes.length > 2000) return "Notes are limited to 2000 characters.";
-    player.notes = delta.notes;
-  }
   player.downed = player.hp <= 0;
   return null;
 }
 
 function applyEnemyDelta(enemy: EnemyInstance, delta: EnemyDelta): string | null {
-  const keys = ["hp", "ward", "marks", "growth", "resonance", "radiance"] as const;
+  const keys = ["hp", "ward", "marks"] as const;
   for (const key of keys) {
     const value = delta[key];
     if (value === undefined) continue;
@@ -124,10 +111,6 @@ function applyEnemyDelta(enemy: EnemyInstance, delta: EnemyDelta): string | null
     enemy[key] = next;
   }
   if (enemy.hp > enemy.maxHp) return "Enemy HP cannot exceed maximum HP.";
-  if (delta.effects) {
-    if (delta.effects.length > 12 || delta.effects.some((effect) => effect.length > 80)) return "Status text is too long.";
-    enemy.effects = [...delta.effects];
-  }
   return null;
 }
 
@@ -187,12 +170,12 @@ function spawnDefinition(state: SessionState, catalogs: Catalogs, definitionId: 
       definitionId: catalogs.boss.id,
       name: catalogs.boss.name,
       family: catalogs.boss.family,
-      artKey: catalogs.boss.artKey,
+      artKey: catalogs.boss.id,
       blurb: catalogs.boss.publicBlurb,
       roomId,
       hp: maxHp,
       maxHp,
-      ward: 0,
+      ward: catalogs.boss.baseWard,
       marks: 0,
       growth: 0,
       resonance: 0,
@@ -216,7 +199,7 @@ function spawnDefinition(state: SessionState, catalogs: Catalogs, definitionId: 
     definitionId: definition.id,
     name: definition.name,
     family: definition.family,
-    artKey: definition.artKey,
+    artKey: definition.id,
     blurb: definition.publicBlurb,
     roomId,
     hp: maxHp,
@@ -408,7 +391,7 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     if (!character) return fail("invalid_character", "That character is not part of this adventure.");
     player.characterId = character.id;
     player.ready = false;
-    player.counters = Object.fromEntries(character.counters.map((counter) => [counter.id, counter.initial]));
+    player.counters = {};
     pushLog(next, actor, `${character.name} was claimed.`, false);
     return { ok: true, state: next };
   }
@@ -429,7 +412,19 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     if (next.players.length !== next.settings.playerCount) return fail("seats_open", "Every seat must be filled before the adventure starts.");
     if (next.players.some((player) => !player.characterId || !player.ready)) return fail("not_ready", "Every seated player must claim a character and ready.");
     const config = structuredClone(catalogs.config);
-    const generated = generateCastle(next.rng, { ...catalogs, config }, next.settings);
+    const selected = selectBoss(next.rng, next.settings);
+    next.bossId = selected.boss.id;
+    next.rng = selected.rng;
+    const playing = { ...catalogs, config, boss: selected.boss };
+    const generated = generateCastle(next.rng, playing, next.settings);
+    const finalRoom = generated.rooms.find((room) => room.isFinal);
+    if (finalRoom) {
+      finalRoom.hidden.enemyDefIds = selected.boss.supportIds.filter((id) => playing.enemies.some((enemy) => enemy.id === id)).slice(0, 2);
+      const reward = playing.treasures.find((treasure) => treasure.tier === selected.boss.treasureTier && treasure.complexityMin <= next.settings!.complexity);
+      if (reward) {
+        finalRoom.hidden.treasure = { id: `tr-${finalRoom.id}-boss`, name: reward.name, tier: reward.tier, instruction: reward.instruction };
+      }
+    }
     next.config = config;
     next.rng = generated.rng;
     next.rooms = generated.rooms;
@@ -668,7 +663,7 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     next.outcome = {
       kind: "victory",
       reason: derived
-        ? "The fixture boss is defeated and the final room is restored."
+        ? `${catalogs.boss.name} is defeated and the final room is restored.`
         : `Players confirmed the result manually.${command.note ? ` ${command.note}` : ""}${unlocked ? "" : ""}`,
       at: new Date().toISOString(),
     };

@@ -1,13 +1,24 @@
 import type { BossDef } from "@/lib/domain/types";
 
-/** Fixture boss only. Phase actions are test proposals, not a finished roster. */
+/** The only specified boss. Other bosses are provisional and live in the catalog. */
 export const HOLLOW_KING: BossDef = {
   id: "hollow-king",
   name: "Hollow King",
   baseHp: 36,
-  artKey: "boss-hollow-king",
+  baseWard: 0,
   family: "royal",
-  publicBlurb: "A crowned absence on the final throne. This fixture boss is for play, not a finished roster.",
+  publicBlurb: "A crowned absence on the final throne.",
+  lore: "Volume I places the Hollow King in the final chamber. The crown is empty, and the hall still answers it.",
+  appearance: "A tall royal silhouette in a cracked crown, with no face inside the gold.",
+  minDifficulty: 1,
+  minComplexity: 1,
+  minDurationRooms: 4,
+  storyVolume: 1,
+  randomPool: true,
+  treasureTier: "legendary",
+  supportIds: [],
+  personality: ["damage", "buffDamage", "fadingInstruction"],
+  mappingStatus: "specified",
   phases: [
     {
       id: "high",

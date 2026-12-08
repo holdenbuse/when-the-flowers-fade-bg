@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BossIntro } from "@/components/enemies/boss-intro";
 import { EnemyCard } from "@/components/enemies/enemy-card";
 import { IntentionList, IntentionPanel } from "@/components/enemies/intention-panel";
 import { CastleMap } from "@/components/map/castle-map";
@@ -45,7 +46,9 @@ export function Play({
   send: Send;
 }) {
   const [tab, setTab] = useState<Tab>("character");
+  const [introSeen, setIntroSeen] = useState(false);
   const me = snapshot.players.find((player) => player.id === viewer.playerId) ?? null;
+  const boss = snapshot.enemies.find((enemy) => enemy.boss && !enemy.defeated) ?? null;
   const current = snapshot.intentions.find((intention) => intention.id === snapshot.currentIntentionId) ?? null;
 
   function deltaFor(player: PublicPlayer | null, key: string, amount: number, mode: "delta" | "set", cooperative = false) {
@@ -56,6 +59,10 @@ export function Play({
       cooperative: editingOther || cooperative,
       delta: { mode, [key]: amount },
     });
+  }
+
+  if (boss && !introSeen) {
+    return <BossIntro enemy={boss} onContinue={() => setIntroSeen(true)} />;
   }
 
   return (
@@ -100,7 +107,7 @@ export function Play({
             ))}
           </div>
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="stack">
-            {tab === "character" ? <CharacterTab me={me} pending={pending} send={send} deltaFor={deltaFor} /> : null}
+            {tab === "character" ? <CharacterTab me={me} pending={pending} deltaFor={deltaFor} /> : null}
             {tab === "combat" ? <CombatTab snapshot={snapshot} pending={pending} send={send} /> : null}
             {tab === "castle" ? <CastleTab snapshot={snapshot} me={me} pending={pending} send={send} /> : null}
             {tab === "library" ? <LibraryTab snapshot={snapshot} me={me} pending={pending} send={send} deltaFor={deltaFor} /> : null}
@@ -124,6 +131,7 @@ function MatHeader({ snapshot, me, connected }: { snapshot: PublicSnapshot; me: 
             <li><Icon name="map" size={16} />{roomLabel(me?.roomName)}</li>
             <li><Icon name="flag" size={16} />Round {snapshot.round || "—"}</li>
             <li><Icon name="hourglass" size={16} />{phaseLabel(snapshot.phase)} phase</li>
+            <li><Icon name="check" size={16} />{me?.phaseReady ? "Ready" : "Not ready"}</li>
             <li><span className={connected ? "connection online" : "connection off"}>{connected ? "Connected" : "Reconnecting"}</span></li>
           </ul>
           {me?.downed ? <p className="badge badge-danger">Downed</p> : null}
@@ -165,40 +173,18 @@ function PhaseControls({ snapshot, me, pending, send }: { snapshot: PublicSnapsh
 
 type DeltaFor = (player: PublicPlayer | null, key: string, amount: number, mode: "delta" | "set", cooperative?: boolean) => void;
 
-function CharacterTab({ me, pending, send, deltaFor }: { me: PublicPlayer | null; pending: boolean; send: Send; deltaFor: DeltaFor }) {
+function CharacterTab({ me, pending, deltaFor }: { me: PublicPlayer | null; pending: boolean; deltaFor: DeltaFor }) {
   if (!me) return <p className="muted">You do not have a seat at this table.</p>;
   return (
     <Panel tone="parchment" title="Character Mat" icon="heart" label="Character resources">
       <div className="stat-list">
-        <StatControl wide label="HP" icon="heart" value={me.hp} max={me.maxHp} disabled={pending} onDelta={(amount) => deltaFor(me, "hp", amount, "delta")} onSet={(amount) => deltaFor(me, "hp", amount, "set")} />
-        <StatControl wide label="Ward" icon="ward" value={me.ward} disabled={pending} onDelta={(amount) => deltaFor(me, "ward", amount, "delta")} onSet={(amount) => deltaFor(me, "ward", amount, "set")} />
-        <StatControl wide label="AP" icon="ap" value={me.ap} disabled={pending} onDelta={(amount) => deltaFor(me, "ap", amount, "delta")} onSet={(amount) => deltaFor(me, "ap", amount, "set")} />
-        <StatControl wide label="Mana" icon="mana" value={me.mana} disabled={pending} onDelta={(amount) => deltaFor(me, "mana", amount, "delta")} onSet={(amount) => deltaFor(me, "mana", amount, "set")} />
-        <StatControl wide label="Essence" icon="essence" value={me.essence} disabled={pending} onDelta={(amount) => deltaFor(me, "essence", amount, "delta")} onSet={(amount) => deltaFor(me, "essence", amount, "set")} />
-        {me.counters.map((counter) => (
-          <StatControl
-            wide
-            key={counter.id}
-            label={counter.label}
-            icon={counter.id === "petals" ? "lily" : "sparkle"}
-            value={counter.value}
-            disabled={pending}
-            onDelta={(amount) => void send("adjust_player", { playerId: me.id, delta: { mode: "delta", counters: { [counter.id]: amount } } })}
-            onSet={(amount) => void send("adjust_player", { playerId: me.id, delta: { mode: "set", counters: { [counter.id]: amount } } })}
-          />
-        ))}
+        <StatControl wide label="HP" icon="heart" value={me.hp} max={me.maxHp} disabled={pending} onDelta={(amount) => deltaFor(me, "hp", amount, "delta")} />
+        <StatControl wide label="Ward" icon="ward" value={me.ward} disabled={pending} onDelta={(amount) => deltaFor(me, "ward", amount, "delta")} />
+        <StatControl wide label="AP" icon="ap" value={me.ap} disabled={pending} onDelta={(amount) => deltaFor(me, "ap", amount, "delta")} />
+        <StatControl wide label="Mana" icon="mana" value={me.mana} disabled={pending} onDelta={(amount) => deltaFor(me, "mana", amount, "delta")} />
+        <StatControl wide label="Essence" icon="essence" value={me.essence} disabled={pending} onDelta={(amount) => deltaFor(me, "essence", amount, "delta")} />
       </div>
-      <details className="disclosure">
-        <summary>Maximum HP and notes</summary>
-        <div className="stack-sm">
-          <StatControl wide label="Maximum HP" icon="heart" value={me.maxHp} disabled={pending} onDelta={(amount) => deltaFor(me, "maxHp", amount, "delta")} onSet={(amount) => deltaFor(me, "maxHp", amount, "set")} />
-          <label>
-            <span className="field-label">Notes</span>
-            <textarea aria-label="Character notes" defaultValue={me.notes} key={me.notes} onBlur={(event) => void send("adjust_player", { playerId: me.id, delta: { mode: "delta", notes: event.target.value } })} />
-          </label>
-        </div>
-      </details>
-      <p className="small muted">Innate effects are not resolved here. Counters are storage only.</p>
+      <p className="small muted">Each button changes the number by one. Innate abilities stay on the physical character card.</p>
     </Panel>
   );
 }
@@ -206,11 +192,11 @@ function CharacterTab({ me, pending, send, deltaFor }: { me: PublicPlayer | null
 function CombatTab({ snapshot, pending, send }: { snapshot: PublicSnapshot; pending: boolean; send: Send }) {
   const active = snapshot.enemies.filter((entry) => !entry.defeated);
   const [enemyId, setEnemyId] = useState(active[0]?.id ?? snapshot.enemies[0]?.id ?? "");
-  const [batch, setBatch] = useState<{ id: string; name: string; amount: number }[]>([]);
   const enemy = snapshot.enemies.find((entry) => entry.id === enemyId) ?? active[0] ?? null;
-  const current = snapshot.intentions.find((intention) => intention.id === snapshot.currentIntentionId) ?? null;
-  const adjust = (key: string, amount: number, mode: "delta" | "set") =>
-    enemy && void send("adjust_enemy", { enemyId: enemy.id, delta: { mode, [key]: amount } });
+  const current = snapshot.intentions.find((entry) => entry.id === snapshot.currentIntentionId) ?? null;
+  const adjust = (key: string, amount: number) =>
+    enemy && void send("adjust_enemy", { enemyId: enemy.id, delta: { mode: "delta", [key]: amount } });
+  const intention = enemy ? snapshot.intentions.find((entry) => entry.enemyInstanceId === enemy.id && entry.resolution === "pending") : undefined;
   return (
     <>
       <Panel tone="night" title="Enemy Intentions" icon="swords" kicker={`Round ${snapshot.round}`}>
@@ -224,7 +210,7 @@ function CombatTab({ snapshot, pending, send }: { snapshot: PublicSnapshot; pend
               <EnemyCard
                 key={entry.id}
                 enemy={entry}
-                intention={snapshot.intentions.find((intention) => intention.enemyInstanceId === entry.id && intention.resolution === "pending")}
+                intention={snapshot.intentions.find((item) => item.enemyInstanceId === entry.id && item.resolution === "pending")}
                 selected={entry.id === enemy?.id}
                 onSelect={() => setEnemyId(entry.id)}
               />
@@ -234,52 +220,25 @@ function CombatTab({ snapshot, pending, send }: { snapshot: PublicSnapshot; pend
         <p className="small muted">Every active enemy is listed. Targets are not limited to your room.</p>
       </Panel>
       {enemy && !enemy.defeated ? (
-        <Panel tone="parchment" title={enemy.name} icon={enemy.boss ? "crown" : "swords"} kicker="Manual counters">
-          <div className="stat-list">
-            <StatControl wide label={`${enemy.name} HP`} icon="heart" value={enemy.hp} max={enemy.maxHp} disabled={pending} onDelta={(amount) => adjust("hp", amount, "delta")} onSet={(amount) => adjust("hp", amount, "set")} />
-            <StatControl wide label={`${enemy.name} Ward`} icon="ward" value={enemy.ward} disabled={pending} onDelta={(amount) => adjust("ward", amount, "delta")} onSet={(amount) => adjust("ward", amount, "set")} />
-            <StatControl wide label={`${enemy.name} Marks`} icon="sparkle" value={enemy.marks} disabled={pending} onDelta={(amount) => adjust("marks", amount, "delta")} onSet={(amount) => adjust("marks", amount, "set")} />
-          </div>
-          <details className="disclosure" open={enemy.growth + enemy.resonance + enemy.radiance > 0}>
-            <summary>Growth, Resonance, and Radiance</summary>
-            <div className="stat-list">
-              {(["growth", "resonance", "radiance"] as const).map((key) => (
-                <StatControl wide key={key} label={`${enemy.name} ${key[0]!.toUpperCase()}${key.slice(1)}`} icon={STAT_ICONS[key]} value={enemy[key]} disabled={pending} onDelta={(amount) => adjust(key, amount, "delta")} onSet={(amount) => adjust(key, amount, "set")} />
-              ))}
-            </div>
-          </details>
-          {enemy.boss ? (
-            <div className="inset stack-sm">
-              <p className="kicker">Boss phase · {enemy.phaseLabel}</p>
-              {enemy.passiveText ? <p>{enemy.passiveText}</p> : null}
+        <Panel tone="parchment" title={enemy.name} icon={enemy.boss ? "crown" : "swords"} kicker={enemy.boss ? "Boss" : "Enemy"}>
+          <div className="intention-head">
+            <Portrait artKey={enemy.artKey} name={enemy.name} boss={enemy.boss} size="lg" />
+            <div className="stack-sm">
+              <p>{enemy.blurb}</p>
+              {intention ? <p><span className="kicker">Current intention</span><br />{intention.text}</p> : <p className="muted">No current intention.</p>}
+              {enemy.passiveText ? <p><span className="kicker">Passive</span><br />{enemy.passiveText}</p> : null}
+              {enemy.boss && enemy.phaseLabel ? <p><span className="kicker">Phase</span><br />{enemy.phaseLabel}</p> : null}
               {enemy.transitionNote ? <p className="note">{enemy.transitionNote}</p> : null}
             </div>
-          ) : null}
-          <p className="small muted">Calculate damage and Ward at the table, then enter the result. The app does not calculate it.</p>
+          </div>
+          <div className="stat-list">
+            <StatControl wide label={`${enemy.name} HP`} icon="heart" value={enemy.hp} max={enemy.maxHp} disabled={pending} onDelta={(amount) => adjust("hp", amount)} />
+            <StatControl wide label={`${enemy.name} Ward`} icon="ward" value={enemy.ward} disabled={pending} onDelta={(amount) => adjust("ward", amount)} />
+            <StatControl wide label={`${enemy.name} Marks`} icon="sparkle" value={enemy.marks} disabled={pending} onDelta={(amount) => adjust("marks", amount)} />
+          </div>
+          <p className="small muted">Calculate the effect at the table, change the number by one for each point, then confirm. The app does not calculate it.</p>
         </Panel>
       ) : null}
-      <Panel tone="forest" title="Batch Edit" icon="scroll">
-        <p className="small">Use a batch when no intermediate trigger matters. The counters above apply immediately.</p>
-        {batch.length ? (
-          <ul className="bullet-list small" aria-label="Queued edits">
-            {batch.map((item, index) => <li key={index}><span>{item.name}: HP {item.amount}</span></li>)}
-          </ul>
-        ) : null}
-        <div className="button-row">
-          <button type="button" className="secondary" disabled={!enemy || pending} onClick={() => enemy && setBatch([...batch, { id: enemy.id, name: enemy.name, amount: -1 }])}>Add −1 HP for selected enemy</button>
-          <button
-            type="button"
-            disabled={pending || batch.length === 0}
-            onClick={() => {
-              void send("submit_batch", { ops: batch.map((item) => ({ kind: "enemy", enemyId: item.id, delta: { mode: "delta", hp: item.amount } })) });
-              setBatch([]);
-            }}
-          >
-            Submit batch
-          </button>
-          {batch.length ? <button type="button" className="secondary" onClick={() => setBatch([])}>Clear</button> : null}
-        </div>
-      </Panel>
       {current?.text.includes("minor enemy") ? (
         <Panel tone="plum" title="Confirm a Summoned Minor Enemy" icon="sparkle">
           <p className="small">Only confirm the minor enemy the table placed.</p>
@@ -366,12 +325,8 @@ function LibraryTab({ snapshot, me, pending, send, deltaFor }: { snapshot: Publi
         <p>{libraryPhase ? snapshot.phasePrompt : "The Library phase follows Shared Action. You can still record Essence changes here at any time."}</p>
       </div>
       {me ? (
-        <StatControl wide label="Essence" icon="essence" value={me.essence} disabled={pending} onDelta={(amount) => deltaFor(me, "essence", amount, "delta")} onSet={(amount) => deltaFor(me, "essence", amount, "set")} />
+        <StatControl wide label="Essence" icon="essence" value={me.essence} disabled={pending} onDelta={(amount) => deltaFor(me, "essence", amount, "delta")} />
       ) : null}
-      <div className="button-row">
-        <button type="button" disabled={pending || !me} onClick={() => me && deltaFor(me, "essence", 1, "delta")}>Gain 1</button>
-        <button type="button" className="secondary" disabled={pending || !me} onClick={() => me && deltaFor(me, "essence", -1, "delta")}>Spend 1</button>
-      </div>
       <p className="small muted">
         Essence only. This screen has no cards, prices, purchases, or equipment; those stay with the physical Library. {snapshot.libraryDiscovered ? "The Library is discovered." : "The Library room has not been entered."}
       </p>
@@ -427,8 +382,8 @@ function PartyTab({
             </label>
             {target ? (
               <>
-                <StatControl label={`${playerLabel(target)} HP`} icon="heart" value={target.hp} max={target.maxHp} disabled={pending} onDelta={(amount) => deltaFor(target, "hp", amount, "delta", true)} onSet={(amount) => deltaFor(target, "hp", amount, "set", true)} />
-                <StatControl label={`${playerLabel(target)} Ward`} icon="ward" value={target.ward} disabled={pending} onDelta={(amount) => deltaFor(target, "ward", amount, "delta", true)} onSet={(amount) => deltaFor(target, "ward", amount, "set", true)} />
+                <StatControl label={`${playerLabel(target)} HP`} icon="heart" value={target.hp} max={target.maxHp} disabled={pending} onDelta={(amount) => deltaFor(target, "hp", amount, "delta", true)} />
+                <StatControl label={`${playerLabel(target)} Ward`} icon="ward" value={target.ward} disabled={pending} onDelta={(amount) => deltaFor(target, "ward", amount, "delta", true)} />
               </>
             ) : null}
           </div>

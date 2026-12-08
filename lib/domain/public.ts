@@ -30,12 +30,6 @@ export interface PublicSettings extends AdventureSettings {
   durationLabel: string;
 }
 
-export interface PublicCounter {
-  id: string;
-  label: string;
-  value: number;
-}
-
 export interface PublicPlayer {
   id: string;
   seat: number;
@@ -50,8 +44,6 @@ export interface PublicPlayer {
   ap: number;
   mana: number;
   essence: number;
-  counters: PublicCounter[];
-  notes: string;
   roomId: string | null;
   roomName: string | null;
   downed: boolean;
@@ -97,10 +89,6 @@ export interface PublicEnemy {
   maxHp: number;
   ward: number;
   marks: number;
-  growth: number;
-  resonance: number;
-  radiance: number;
-  effects: string[];
   defeated: boolean;
   boss: boolean;
   phaseLabel: string | null;
@@ -216,6 +204,13 @@ export const FORBIDDEN_PUBLIC_KEYS = [
   "damageCredits",
   "undo",
   "privateState",
+  "bossId",
+  "supportIds",
+  "lore",
+  "personality",
+  "minDifficulty",
+  "randomPool",
+  "storyVolume",
 ] as const;
 
 export function forbiddenKeysIn(value: unknown, found = new Set<string>()): string[] {

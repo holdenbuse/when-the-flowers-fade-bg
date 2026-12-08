@@ -19,31 +19,15 @@ function parsePlayerDelta(value: unknown): PlayerDelta | null {
     const error = integerField(value, key, delta as unknown as Record<string, number>);
     if (error) return null;
   }
-  if (isRecord(value.counters)) {
-    const counters: Record<string, number> = {};
-    for (const [id, amount] of Object.entries(value.counters)) {
-      if (!Number.isInteger(amount)) return null;
-      counters[id] = amount as number;
-    }
-    delta.counters = counters;
-  }
-  if (value.notes !== undefined) {
-    if (typeof value.notes !== "string") return null;
-    delta.notes = value.notes;
-  }
   return delta;
 }
 
 function parseEnemyDelta(value: unknown): EnemyDelta | null {
   if (!isRecord(value) || (value.mode !== "delta" && value.mode !== "set")) return null;
   const delta: EnemyDelta = { mode: value.mode };
-  for (const key of ["hp", "ward", "marks", "growth", "resonance", "radiance"] as const) {
+  for (const key of ["hp", "ward", "marks"] as const) {
     const error = integerField(value, key, delta as unknown as Record<string, number>);
     if (error) return null;
-  }
-  if (value.effects !== undefined) {
-    if (!Array.isArray(value.effects) || value.effects.some((effect) => typeof effect !== "string")) return null;
-    delta.effects = value.effects;
   }
   return delta;
 }

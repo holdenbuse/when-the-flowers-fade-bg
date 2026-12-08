@@ -35,7 +35,7 @@ test("solo play works on the device that creates the adventure", async ({ page }
   await expect(page.getByRole("heading", { name: "Orin" })).toBeVisible();
   const essence = page.getByRole("group", { name: "Essence", exact: true });
   await essence.getByRole("button", { name: "Essence plus 1" }).click();
-  await expect(essence.getByLabel("Essence value")).toHaveValue("3");
+  await expect(essence.getByLabel("Essence value")).toHaveText("3");
 });
 
 test("a joining player takes the only seat and edits Essence", async ({ browser }) => {
@@ -59,7 +59,7 @@ test("a joining player takes the only seat and edits Essence", async ({ browser 
   await expect(playerPage.getByRole("heading", { name: "Orin" })).toBeVisible();
   const essence = playerPage.getByRole("group", { name: "Essence", exact: true });
   await essence.getByRole("button", { name: "Essence plus 1" }).click();
-  await expect(essence.getByLabel("Essence value")).toHaveValue("3");
+  await expect(essence.getByLabel("Essence value")).toHaveText("3");
   await table.close();
   await player.close();
 });

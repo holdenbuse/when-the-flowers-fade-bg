@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACTIONS } from "@/content/actions/catalog";
+import { BOSSES, selectBoss } from "@/content/bosses/catalog";
 import { ENEMIES, FIXTURE_ENEMY_IDS } from "@/content/enemies/catalog";
 import { loadCatalogs } from "@/content/index";
 import { castleValid, generateCastle } from "@/lib/domain/generator";
@@ -252,6 +253,48 @@ describe("planner and catalog", () => {
     }
     for (const id of FIXTURE_ENEMY_IDS) expect(ENEMIES.some((enemy) => enemy.id === id && enemy.mappingStatus === "specified")).toBe(true);
     expect(ENEMIES.filter((enemy) => enemy.mappingStatus === "proposed")).toHaveLength(44);
+    expect(BOSSES).toHaveLength(30);
+    expect(new Set(BOSSES.map((boss) => boss.id)).size).toBe(30);
+    for (const family of ["nature", "crystal", "spirit", "royal", "fading"]) {
+      expect(BOSSES.filter((boss) => boss.family === family).length).toBeGreaterThanOrEqual(5);
+    }
+    for (const boss of BOSSES) {
+      expect(boss.phases.length).toBeGreaterThan(0);
+      for (const phase of boss.phases) {
+        for (const id of phase.actions) expect(ACTIONS.some((action) => action.id === id)).toBe(true);
+      }
+      for (const support of boss.supportIds) expect(ENEMIES.some((enemy) => enemy.id === support)).toBe(true);
+    }
+    const rng = makeRng("boss-pool");
+    const again = makeRng("boss-pool");
+    const settings = testSettings({ adventureSource: "random", difficulty: 1, durationRooms: 4, playerCount: 1 });
+    expect(selectBoss(rng, settings).boss.id).toBe(selectBoss(again, settings).boss.id);
+    expect(selectBoss(makeRng("volume"), testSettings()).boss.id).toBe("hollow-king");
+    const manual = readFileSync(path.join(process.cwd(), "ENEMY_MANUAL.md"), "utf8");
+    const guide = readFileSync(path.join(process.cwd(), "ARTWORK_GUIDE.md"), "utf8");
+    for (const enemy of ENEMIES) expect(manual).toContain(enemy.id);
+    for (const boss of BOSSES) {
+      expect(manual).toContain(boss.id);
+      expect(guide).toContain(`public/art/bosses/${boss.id}.webp`);
+    }
+  });
+
+  it("stores one boss and does not draw another on a later command", async () => {
+    const table = await startTable(1, { adventureSource: "random", difficulty: 5, complexity: 5, durationRooms: 20 });
+    const state = (table.store as unknown as { sessions: Map<string, { state: SessionState }> }).sessions.get(table.sessionId)!.state;
+    expect(state.bossId).toBeTruthy();
+    const before = state.bossId;
+    const edited = await table.store.command(table.sessionId, "user-1", "touch", table.started.snapshot!.revision, {
+      type: "adjust_player",
+      playerId: table.started.snapshot!.players[0]!.id,
+      delta: { mode: "delta", essence: 1 },
+    });
+    expect(edited.ok).toBe(true);
+    const after = (table.store as unknown as { sessions: Map<string, { state: SessionState }> }).sessions.get(table.sessionId)!.state.bossId;
+    expect(after).toBe(before);
+    expect(forbiddenKeysIn(edited.snapshot)).toEqual([]);
+    expect(JSON.stringify(edited.snapshot)).not.toContain("supportIds");
+    expect(JSON.stringify(edited.snapshot)).not.toContain(before!);
   });
 });
 
@@ -346,6 +389,7 @@ function synthetic(): SessionState {
     outcome: null,
     summonsThisRound: 0,
     damageCredits: [],
+    bossId: null,
   };
 }
 

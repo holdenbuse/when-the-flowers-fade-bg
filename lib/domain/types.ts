@@ -64,6 +64,7 @@ export interface EnemyDef {
 export interface BossPhaseDef {
   id: string;
   label: string;
+  /** This phase applies while current HP divided by maximum HP is greater than this ratio. */
   minRatioExclusive: number;
   passive: string;
   actions: string[];
@@ -73,10 +74,23 @@ export interface BossDef {
   id: string;
   name: string;
   baseHp: number;
-  artKey: string;
+  baseWard: number;
   family: Family;
+  /** Shown to the table once the boss is revealed. */
   publicBlurb: string;
+  /** Developer reference only. Never copied onto the public snapshot. */
+  lore: string;
+  appearance: string;
+  minDifficulty: 1 | 2 | 3 | 4 | 5;
+  minComplexity: 1 | 2 | 3 | 4 | 5;
+  minDurationRooms: 4 | 6 | 10 | 15 | 20;
+  storyVolume: 1 | null;
+  randomPool: boolean;
+  treasureTier: "common" | "rare" | "epic" | "legendary" | null;
+  supportIds: string[];
+  personality: ActionTag[];
   phases: BossPhaseDef[];
+  mappingStatus: "specified" | "proposed";
 }
 
 export interface RoomTemplate {
@@ -301,6 +315,8 @@ export interface SessionState {
   outcome: Outcome | null;
   summonsThisRound: number;
   damageCredits: DamageCredit[];
+  /** Chosen once at start. Refresh uses this id and does not draw again. */
+  bossId: string | null;
 }
 
 export interface Actor {

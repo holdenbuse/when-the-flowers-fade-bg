@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Portrait } from "@/components/portrait";
 import { Icon } from "@/components/ui/icons";
-import { Meter, Panel, PlaceholderTag, StatPill } from "@/components/ui/frame";
+import { Meter, Panel, StatPill } from "@/components/ui/frame";
 import type { PublicEnemy, PublicIntention } from "@/lib/domain/public";
 import { FAMILY_LABELS, roomLabel } from "@/lib/ui/display";
 
@@ -22,15 +22,11 @@ export function EnemyCard({
 }) {
   const [open, setOpen] = useState(false);
   const titleId = useId();
-  const extras = (["growth", "resonance", "radiance"] as const).filter((key) => enemy[key] > 0);
   return (
     <article className={`enemy-card${enemy.boss ? " boss" : ""}${selected ? " selected" : ""}${compact ? " compact" : ""}`} aria-labelledby={titleId}>
       {enemy.boss ? <Icon name="crown" size={28} className="icon crown-mark" /> : null}
       <div className="enemy-art">
-        {/* Static placeholder art. A plain image avoids the hosting image optimizer. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/art/enemies/${enemy.artKey}.svg`} alt={`${enemy.name} placeholder portrait`} loading="lazy" />
-        <PlaceholderTag />
+        <Portrait artKey={enemy.artKey} name={enemy.name} boss={enemy.boss} size="fill" />
       </div>
       <h3 className="enemy-name" id={titleId}>{enemy.name}</h3>
       <p className="enemy-sub">{enemy.boss ? "Boss" : FAMILY_LABELS[enemy.family] ?? enemy.family} · {roomLabel(enemy.roomName)}</p>
@@ -39,12 +35,9 @@ export function EnemyCard({
         <StatPill icon="heart" label="HP" value={`${enemy.hp}/${enemy.maxHp}`} tone="hp" />
         <StatPill icon="ward" label="Ward" value={enemy.ward} tone="ward" />
         <StatPill icon="sparkle" label="Marks" value={enemy.marks} />
-        {extras.map((key) => (
-          <StatPill key={key} icon={key === "growth" ? "leaf" : key === "resonance" ? "mana" : "ap"} label={key[0]!.toUpperCase() + key.slice(1)} value={enemy[key]} />
-        ))}
       </p>
       {enemy.boss && enemy.phaseLabel ? <p className="enemy-sub">Phase: {enemy.phaseLabel}</p> : null}
-      {enemy.effects.length > 0 ? <p className="enemy-sub">Status: {enemy.effects.join(", ")}</p> : null}
+      {enemy.passiveText ? <p className="enemy-sub">{enemy.passiveText}</p> : null}
       <div className="parchment-inset enemy-intent">
         <p className="kicker">Current intention</p>
         <p>{intention?.text ?? (enemy.defeated ? "Defeated." : "No current intention.")}</p>
@@ -77,7 +70,7 @@ function EnemyDetails({ enemy, intention, onClose }: { enemy: PublicEnemy; inten
           <Icon name="close" />
         </button>
         <div className="intention-head">
-          <Portrait artKey={enemy.artKey} name={enemy.name} size="lg" />
+          <Portrait artKey={enemy.artKey} name={enemy.name} boss={enemy.boss} size="lg" />
           <div className="stack-sm">
             <p>{enemy.blurb}</p>
             <p className="muted small">Location: {roomLabel(enemy.roomName)}. Family color marks the enemy family. It is not a Fading meter.</p>
@@ -87,10 +80,6 @@ function EnemyDetails({ enemy, intention, onClose }: { enemy: PublicEnemy; inten
           <div><dt><Icon name="heart" size={18} />HP</dt><dd>{enemy.hp} / {enemy.maxHp}</dd></div>
           <div><dt><Icon name="ward" size={18} />Ward</dt><dd>{enemy.ward}</dd></div>
           <div><dt><Icon name="sparkle" size={18} />Marks</dt><dd>{enemy.marks}</dd></div>
-          <div><dt><Icon name="leaf" size={18} />Growth</dt><dd>{enemy.growth}</dd></div>
-          <div><dt><Icon name="mana" size={18} />Resonance</dt><dd>{enemy.resonance}</dd></div>
-          <div><dt><Icon name="ap" size={18} />Radiance</dt><dd>{enemy.radiance}</dd></div>
-          {enemy.effects.length > 0 ? <div><dt><Icon name="scroll" size={18} />Statuses</dt><dd>{enemy.effects.join(", ")}</dd></div> : null}
         </dl>
         {enemy.boss ? (
           <div className="inset stack-sm">

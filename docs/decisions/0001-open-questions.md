@@ -15,7 +15,7 @@ Every number in `content/config/defaults.ts` is a proposed default copied onto a
 | Character innate effects | OPEN | Named counters are stored. Effects are not resolved. |
 | Enemy mappings beyond the six fixtures | PROPOSED | 44 mappings are data, chosen from each specialty, each with a difficulty I fallback. Weights, rarity, and budget are unapproved. |
 | HP multipliers, coordination chance, chain size | PROPOSED | The manual's table. |
-| Boss roster and phase actions | OPEN | Hollow King fixture only. Phases at above 66%, through 33–66%, and 0–33%. Crossing a threshold does not resolve an effect. |
+| Boss roster and phase actions | OPEN | Hollow King remains the only specified boss and the Volume I boss. Twenty-nine more bosses are a provisional random-adventure pool. One adventure still meets one boss. Phases use HP ratio. Crossing a threshold does not resolve an effect. |
 | Treasure distribution | OPEN | None at complexity I–II, common at III, common/rare at IV, all tiers at V. One claim. |
 | Downed players and revival | OPEN | HP 0 marks downed. They do not confirm intentions while someone else is standing. Raising HP clears the flag. No separate revival action. |
 | Unanimous ready override | OPEN | Off. The host can pause and skip a missing seat until that player returns. |

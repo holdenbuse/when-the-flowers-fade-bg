@@ -37,6 +37,11 @@ test("solo play works on the device that creates the adventure", async ({ page }
   const essence = page.getByRole("group", { name: "Essence", exact: true });
   await essence.getByRole("button", { name: "Essence plus 1" }).click();
   await expect(essence.getByLabel("Essence value")).toHaveText("3");
+  await page.getByRole("tab", { name: "Combat" }).click();
+  await expect(page.getByRole("tab", { name: "This room" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "All enemies" })).toBeVisible();
+  await page.getByRole("tab", { name: "All enemies" }).click();
+  await expect(page.getByRole("heading", { name: "All Enemies" })).toBeVisible();
   await page.getByRole("tab", { name: "Castle" }).click();
   await expect(page.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
   await expect(page.getByText("To restore this room")).toBeVisible();

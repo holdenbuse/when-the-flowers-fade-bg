@@ -193,14 +193,19 @@ function CharacterTab({ me, pending, deltaFor }: { me: PublicPlayer | null; pend
 }
 
 function CombatTab({ snapshot, roomId, pending, send }: { snapshot: PublicSnapshot; roomId: string | null; pending: boolean; send: Send }) {
+  const [list, setList] = useState<"room" | "all">("room");
   const inRoom = snapshot.enemies.filter((entry) => entry.roomId === roomId);
-  const active = inRoom.filter((entry) => !entry.defeated);
-  const defeated = inRoom.filter((entry) => entry.defeated);
+  const visible = list === "room" ? inRoom : snapshot.enemies;
+  const active = visible.filter((entry) => !entry.defeated);
+  const defeated = visible.filter((entry) => entry.defeated);
   const [enemyId, setEnemyId] = useState(active[0]?.id ?? "");
   const enemy = active.find((entry) => entry.id === enemyId) ?? active[0] ?? null;
+  const inReach = Boolean(enemy && enemy.roomId === roomId);
   const current = snapshot.intentions.find((entry) => entry.id === snapshot.currentIntentionId) ?? null;
-  const adjust = (key: string, amount: number) =>
-    enemy && void send("adjust_enemy", { enemyId: enemy.id, delta: { mode: "delta", [key]: amount } });
+  const adjust = (key: string, amount: number) => {
+    if (!enemy || (key === "hp" && !inReach)) return;
+    void send("adjust_enemy", { enemyId: enemy.id, delta: { mode: "delta", [key]: amount } });
+  };
   const intention = enemy ? snapshot.intentions.find((entry) => entry.enemyInstanceId === enemy.id && entry.resolution === "pending") : undefined;
   return (
     <>
@@ -208,9 +213,13 @@ function CombatTab({ snapshot, roomId, pending, send }: { snapshot: PublicSnapsh
         <IntentionList snapshot={snapshot} />
         <p className="small muted">Every living enemy shows one intention for this round. Pools and future plans stay hidden. Defeated enemies do not take another turn.</p>
       </Panel>
-      <Panel tone="forest" title="This Room" icon="swords">
-        {defeated.length > 0 ? <p className="small">Defeated here: {defeated.map((entry) => entry.name).join(", ")}. This room stays cleared if you leave and come back.</p> : null}
-        {active.length === 0 ? <p className="muted">{defeated.length > 0 ? "No enemies are still standing in this room." : "No enemies are in this room. The Grand Hall starts empty."}</p> : (
+      <div className="combat-tabs" role="tablist" aria-label="Enemy lists">
+        <button type="button" role="tab" aria-selected={list === "room"} onClick={() => setList("room")}>This room</button>
+        <button type="button" role="tab" aria-selected={list === "all"} onClick={() => setList("all")}>All enemies</button>
+      </div>
+      <Panel tone="forest" title={list === "room" ? "This Room" : "All Enemies"} icon="swords">
+        {defeated.length > 0 ? <p className="small">Defeated: {defeated.map((entry) => `${entry.name} (${roomLabel(entry.roomName)})`).join(", ")}. A cleared room stays cleared.</p> : null}
+        {active.length === 0 ? <p className="muted">{list === "room" ? (defeated.length > 0 ? "No enemies are still standing in this room." : "No enemies are in this room. The Grand Hall starts empty.") : "No enemies have been met yet."}</p> : (
           <div className="enemy-row">
             {active.map((entry) => (
               <EnemyCard
@@ -223,10 +232,10 @@ function CombatTab({ snapshot, roomId, pending, send }: { snapshot: PublicSnapsh
             ))}
           </div>
         )}
-        <p className="small muted">Only this room is shown. Other rooms keep the enemies you left there.</p>
+        <p className="small muted">{list === "room" ? "These are the enemies in your room. You can damage them here." : "This is every enemy that has been met. You can damage an enemy only while you are in its room."}</p>
       </Panel>
       {enemy && !enemy.defeated ? (
-        <Panel tone="parchment" title={enemy.name} icon={enemy.boss ? "crown" : "swords"} kicker={enemy.boss ? "Boss" : "Enemy"}>
+        <Panel tone="parchment" title={enemy.name} icon={enemy.boss ? "crown" : "swords"} kicker={roomLabel(enemy.roomName)}>
           <div className="intention-head">
             <Portrait artKey={enemy.artKey} name={enemy.name} boss={enemy.boss} size="lg" />
             <div className="stack-sm">
@@ -238,11 +247,15 @@ function CombatTab({ snapshot, roomId, pending, send }: { snapshot: PublicSnapsh
             </div>
           </div>
           <div className="stat-list">
-            <StatControl wide label={`${enemy.name} HP`} icon="heart" value={enemy.hp} max={enemy.maxHp} disabled={pending} onDelta={(amount) => adjust("hp", amount)} />
-            <StatControl wide label={`${enemy.name} Ward`} icon="ward" value={enemy.ward} disabled={pending} onDelta={(amount) => adjust("ward", amount)} />
-            <StatControl wide label={`${enemy.name} Marks`} icon="sparkle" value={enemy.marks} disabled={pending} onDelta={(amount) => adjust("marks", amount)} />
+            <StatControl wide label={`${enemy.name} HP`} icon="heart" value={enemy.hp} max={enemy.maxHp} disabled={pending || !inReach} onDelta={(amount) => adjust("hp", amount)} />
+            <StatControl wide label={`${enemy.name} Ward`} icon="ward" value={enemy.ward} disabled={pending || !inReach} onDelta={(amount) => adjust("ward", amount)} />
+            <StatControl wide label={`${enemy.name} Marks`} icon="sparkle" value={enemy.marks} disabled={pending || !inReach} onDelta={(amount) => adjust("marks", amount)} />
           </div>
-          <p className="small muted">Calculate the effect at the table, change the number by one for each point, then confirm. The app does not calculate it.</p>
+          {inReach ? (
+            <p className="small muted">Calculate the effect at the table, change the number by one for each point, then confirm. The app does not calculate it.</p>
+          ) : (
+            <p className="note">You can damage {enemy.name} only while you are in {roomLabel(enemy.roomName)}.</p>
+          )}
         </Panel>
       ) : null}
       {current?.text.includes("minor enemy") ? (

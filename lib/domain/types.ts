@@ -372,6 +372,7 @@ export type GameCommand =
   | { type: "claim_treasure"; treasureId: string; delta?: PlayerDelta }
   | { type: "spawn_confirmed"; definitionId: string }
   | { type: "declare_defeat"; kind: "fading" | "table" }
+  | { type: "play_again" }
   | { type: "confirm_victory"; manual?: boolean; note?: string }
   | { type: "undo_latest" }
   | { type: "correct"; note: string; ops?: BatchOp[] };

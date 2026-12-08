@@ -54,7 +54,7 @@ export function Table({ sessionId, view }: { sessionId: string; view: View }) {
       {view === "setup" ? <Setup snapshot={snapshot} viewer={viewer} pending={session.pending} send={session.send} /> : null}
       {view === "play" ? <Play snapshot={snapshot} viewer={viewer} connected={session.connected} pending={session.pending} send={session.send} /> : null}
       {view === "display" ? <Display snapshot={snapshot} /> : null}
-      {view === "results" ? <Results snapshot={snapshot} isHost={viewer.isHost} sessionId={sessionId} /> : null}
+      {view === "results" ? <Results snapshot={snapshot} isHost={viewer.isHost} sessionId={sessionId} pending={session.pending} send={session.send} /> : null}
     </div>
   );
 }

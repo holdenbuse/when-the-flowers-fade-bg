@@ -1238,6 +1238,22 @@ p.error { display: block; padding: 10px 14px; border-radius: var(--radius); bord
 .ready-bar { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .ready-bar .btn, .ready-bar button { width: 100%; }
 
+.combat-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--gold-600);
+  border-radius: var(--radius);
+  background: rgba(8, 14, 10, 0.7);
+}
+.combat-tabs button { flex: 1 1 0; min-height: 44px; }
+.combat-tabs button[aria-selected="true"] {
+  --btn-bg: linear-gradient(180deg, var(--plum-500), var(--plum-800));
+  border-color: var(--gold-400);
+  color: var(--gold-200);
+  box-shadow: var(--glow-gold);
+}
+
 .mat-tabs {
   display: flex;
   gap: 6px;

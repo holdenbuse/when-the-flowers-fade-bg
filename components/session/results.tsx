@@ -9,7 +9,19 @@ import { Panel } from "@/components/ui/frame";
 import { Flourish, Lily, PetalDrift } from "@/components/ui/ornaments";
 import type { PublicSnapshot } from "@/lib/domain/public";
 
-export function Results({ snapshot, isHost, sessionId }: { snapshot: PublicSnapshot; isHost: boolean; sessionId: string }) {
+export function Results({
+  snapshot,
+  isHost,
+  sessionId,
+  pending = false,
+  send,
+}: {
+  snapshot: PublicSnapshot;
+  isHost: boolean;
+  sessionId: string;
+  pending?: boolean;
+  send?: (type: string, payload?: Record<string, unknown>) => Promise<boolean>;
+}) {
   const router = useRouter();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const victory = snapshot.outcome?.kind === "victory";
@@ -44,6 +56,17 @@ export function Results({ snapshot, isHost, sessionId }: { snapshot: PublicSnaps
       <Panel tone="parchment" title="The Final Chronicle" icon="scroll">
         <p className="small muted">Contributions below are only numeric edits in the log. Cards played are not tracked.</p>
         <ActivityLog snapshot={snapshot} limit={12} />
+      </Panel>
+      <Panel tone="parchment" title="Play again?" icon="play">
+        <p>The same party keeps these characters and settings. A new castle is generated, and everyone starts again in the Grand Hall.</p>
+        {isHost && send ? (
+          <button type="button" className="btn-primary btn-lg" disabled={pending} onClick={() => void send("play_again")}>
+            <Icon name="play" />
+            Play again
+          </button>
+        ) : (
+          <p className="small muted">The host starts the next adventure.</p>
+        )}
       </Panel>
       <div className="button-row" style={{ justifyContent: "center" }}>
         <Link className="btn btn-primary btn-lg" href="/">

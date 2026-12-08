@@ -215,18 +215,19 @@ export class MemoryStore {
     return { ok: true, snapshot: projectSession(bucket.state), viewer, ...extra };
   }
 
-  create(authUserId: string, settings: AdventureSettings): Promise<StoreResult> {
+  create(authUserId: string, settings: AdventureSettings, hostPlays = false): Promise<StoreResult> {
     return this.enqueue(() => {
       const recoveryCode = code(10);
       const now = new Date().toISOString();
+      const playerId = hostPlays ? "p1" : null;
       const membership: Membership = {
         authUserId,
-        playerId: null,
-        role: "table",
+        playerId,
+        role: hostPlays ? "player" : "table",
         isHost: true,
         recoveryHash: digest(recoveryCode),
         lastSeen: now,
-        displayName: "Table",
+        displayName: hostPlays ? "Host" : "Table",
         skipUntilSeen: false,
       };
       const state: SessionState = {
@@ -245,7 +246,7 @@ export class MemoryStore {
         createdAt: now,
         config: null,
         memberships: [membership],
-        players: [],
+        players: playerId ? [blankPlayer(playerId)] : [],
         rooms: [],
         edges: [],
         enemies: [],
@@ -406,7 +407,7 @@ export class MemoryStore {
     });
   }
 
-  list(authUserId: string): { id: string; joinCode: string; status: string; phase: string; round: number; role: string; label: string }[] {
+  list(authUserId: string): { id: string; joinCode: string; status: string; phase: string; round: number; role: string; label: string; lastSeen: string }[] {
     return [...this.sessions.values()]
       .filter((bucket) => bucket.state.status !== "abandoned" && bucket.state.memberships.some((entry) => entry.authUserId === authUserId))
       .map((bucket) => {
@@ -420,6 +421,7 @@ export class MemoryStore {
           round: bucket.state.round,
           role: membership.role,
           label: characterById(player?.characterId)?.name ?? (membership.role === "display" ? "Shared display" : membership.role === "table" ? "Table" : "Open seat"),
+          lastSeen: membership.lastSeen,
         };
       });
   }

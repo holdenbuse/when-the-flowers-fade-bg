@@ -339,7 +339,7 @@ function maybeAdvance(state: SessionState, catalogs: Catalogs, actor: Actor): vo
       player.essence += grant;
     }
     state.phase = "preparation";
-    pushLog(state, actor, `Round ${state.round} preparation. Proposed AP, Mana, and Essence refresh applied.`, false);
+    pushLog(state, actor, `Round ${state.round} preparation. AP and Mana were refreshed, and Essence was added once.`, false);
   }
 }
 

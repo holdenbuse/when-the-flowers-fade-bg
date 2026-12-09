@@ -178,6 +178,36 @@ describe("lobby and castle", () => {
     expect(claim.error?.code).toBe("not_a_seat");
   });
 
+  it("begins with open seats and lets a player join in the Grand Hall", async () => {
+    const store = new MemoryStore({ persist: false });
+    const created = await store.create("host", testSettings({ playerCount: 2 }), true);
+    const sessionId = created.snapshot!.sessionId;
+    const claimed = await store.command(sessionId, "host", "claim", created.snapshot!.revision, { type: "claim_character", characterId: "orin" });
+    const readied = await store.command(sessionId, "host", "ready", claimed.snapshot!.revision, { type: "set_ready", ready: true });
+    const started = await store.command(sessionId, "host", "start", readied.snapshot!.revision, { type: "start_adventure" });
+    expect(started.ok).toBe(true);
+    expect(started.snapshot?.status).toBe("setup");
+    expect(started.snapshot?.players).toHaveLength(1);
+    const hall = started.snapshot!.rooms.find((room) => room.isEntrance);
+    expect(hall?.templateName).toBe("Grand Hall");
+    const joined = await store.join("late", started.snapshot!.joinCode, "player");
+    expect(joined.ok).toBe(true);
+    const late = joined.snapshot!.players.find((player) => player.characterId === null);
+    expect(late?.roomId).toBe(hall?.id);
+    expect(late?.hp).toBe(12);
+    expect(late?.downed).toBe(false);
+    const chosen = await store.command(sessionId, "late", "claim-late", joined.snapshot!.revision, { type: "claim_character", characterId: "rowan" });
+    expect(chosen.ok).toBe(true);
+    expect(chosen.snapshot?.players.find((player) => player.id === late?.id)?.characterId).toBe("rowan");
+    expect(chosen.snapshot?.players.find((player) => player.id === late?.id)?.hp).toBe(12);
+    const locked = await store.command(sessionId, "late", "swap", chosen.snapshot!.revision, { type: "claim_character", characterId: "mira" });
+    expect(locked.ok).toBe(false);
+    expect(locked.error?.code).toBe("settings_locked");
+    const full = await store.join("extra", started.snapshot!.joinCode, "player");
+    expect(full.ok).toBe(false);
+    expect(full.error?.code).toBe("full");
+  });
+
   it("gives one character to one player and starts once", async () => {
     const { store, sessionId } = await startTable(3);
     const second = await store.command(sessionId, "user-2", "steal", store.snapshot(sessionId, "user-2").snapshot!.revision, {
@@ -323,7 +353,9 @@ describe("planner and catalog", () => {
     const again = makeRng("boss-pool");
     const settings = testSettings({ adventureSource: "random", difficulty: 1, durationRooms: 4, playerCount: 1 });
     expect(selectBoss(rng, settings).boss.id).toBe(selectBoss(again, settings).boss.id);
-    expect(selectBoss(makeRng("volume"), testSettings()).boss.id).toBe("hollow-king");
+    const preset = testSettings();
+    const open = testSettings({ adventureSource: "random" });
+    expect(selectBoss(makeRng("same-castle"), preset).boss.id).toBe(selectBoss(makeRng("same-castle"), open).boss.id);
     const manual = readFileSync(path.join(process.cwd(), "ENEMY_MANUAL.md"), "utf8");
     const guide = readFileSync(path.join(process.cwd(), "ARTWORK_GUIDE.md"), "utf8");
     for (const enemy of ENEMIES) expect(manual).toContain(enemy.id);

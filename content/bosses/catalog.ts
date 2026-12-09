@@ -574,9 +574,8 @@ export function bossById(id: string | null | undefined): BossDef {
   return BOSSES.find((boss) => boss.id === id) ?? HOLLOW_KING;
 }
 
-/** Volume I always uses the Hollow King. Random adventures draw once from the eligible pool. */
+/** Every adventure draws one boss from the bosses that match the table. */
 export function selectBoss(rng: RngState, settings: AdventureSettings): { boss: BossDef; rng: RngState } {
-  if (settings.adventureSource === "volume-1") return { boss: HOLLOW_KING, rng };
   const pool = BOSSES.filter((boss) => boss.randomPool && settings.difficulty >= boss.minDifficulty && settings.complexity >= boss.minComplexity && settings.durationRooms >= boss.minDurationRooms).sort((a, b) => a.id.localeCompare(b.id));
   const source = pool.length > 0 ? pool : [HOLLOW_KING];
   const pick = nextInt(rng, source.length);

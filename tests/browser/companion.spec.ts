@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function createLobby(page: Page, players: string, host: "play" | "table" = "table") {
   await page.goto("/adventure/new");
+  await expect(page.getByRole("group", { name: "Story" })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Random Adventure" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /random/i })).toHaveCount(0);
   await page.getByRole("group", { name: "Player count" }).getByRole("radio", { name: players, exact: true }).check();
   await page.getByRole("group", { name: "Your device" }).getByRole("radio", { name: host === "play" ? "I am playing" : "Table only" }).check();
   await page.getByRole("button", { name: "Create Lobby" }).click();
@@ -37,6 +40,10 @@ test("solo play works on the device that creates the adventure", async ({ page }
   const essence = page.getByRole("group", { name: "Essence", exact: true });
   await essence.getByRole("button", { name: "Essence plus 1" }).click();
   await expect(essence.getByLabel("Essence value")).toHaveText("3");
+  await expect(page.getByRole("tab", { name: "Library" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Objectives" }).click();
+  await expect(page.getByRole("heading", { name: "Objectives" })).toBeVisible();
+  await expect(page.getByText("The final chamber stays locked until that goal is met.")).toBeVisible();
   await page.getByRole("tab", { name: "Combat" }).click();
   await expect(page.getByRole("tab", { name: "This room" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "All enemies" })).toBeVisible();
@@ -149,6 +156,29 @@ test("six players and a shared display stay on one adventure", async ({ browser 
   await host.close();
   await display.close();
   for (const seat of seats) await seat.context.close();
+});
+
+test("a player can join after the adventure begins", async ({ browser }) => {
+  const host = await browser.newContext();
+  const hostPage = await host.newPage();
+  const code = await createLobby(hostPage, "2", "play");
+  await claim(hostPage, "Orin");
+  await hostPage.getByRole("button", { name: "Ready", exact: true }).click();
+  await expect(hostPage.getByText("Empty seats can still join with the code.")).toBeVisible();
+  await hostPage.getByRole("button", { name: "Begin Adventure" }).click();
+  await expect(hostPage.getByRole("heading", { name: "Setup guide" })).toBeVisible();
+  const guest = await browser.newContext();
+  const guestPage = await guest.newPage();
+  await guestPage.goto("/join");
+  await guestPage.getByLabel("Game code").fill(code);
+  await guestPage.getByRole("button", { name: "Join Adventure" }).click();
+  await expect(guestPage.getByRole("heading", { name: "Choose Your Character" })).toBeVisible();
+  await guestPage.getByRole("button", { name: "Rowan", exact: true }).click();
+  await guestPage.getByRole("button", { name: "Confirm Character" }).click();
+  await expect(guestPage.getByRole("heading", { name: "Setup guide" })).toBeVisible();
+  await expect(guestPage.getByRole("button", { name: "Begin round 1" })).toBeVisible();
+  await host.close();
+  await guest.close();
 });
 
 test("phone menu controls meet the touch target", async ({ page }) => {

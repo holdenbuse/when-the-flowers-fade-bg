@@ -21,14 +21,17 @@ interface ListedSession {
 
 export function Menu() {
   const [sessions, setSessions] = useState<ListedSession[] | null>(null);
+  const [listError, setListError] = useState(false);
   useEffect(() => {
     void (async () => {
       try {
         await fetch("/api/auth/anonymous", { method: "POST" });
         const response = await fetch("/api/sessions");
+        if (!response.ok) throw new Error("sessions unavailable");
         const body = (await response.json()) as { sessions?: ListedSession[] };
         setSessions(body.sessions ?? []);
       } catch {
+        setListError(true);
         setSessions([]);
       }
     })();
@@ -74,7 +77,8 @@ export function Menu() {
       <Panel tone="parchment" title="Continue Adventure" icon="bookmark" className="continue-list">
         <div id="continue" />
         {sessions === null ? <p className="muted">Looking for adventures in this browser…</p> : null}
-        {sessions?.length === 0 ? (
+        {listError ? <p className="error" role="alert">This browser could not reach the castle. Check your connection, then reload. A failed lookup does not start a new adventure.</p> : null}
+        {sessions?.length === 0 && !listError ? (
           <p className="muted">No adventure is open in this browser yet. Create one, join with a game code, or <Link href="/join">recover a seat</Link> with the recovery code from this seat.</p>
         ) : null}
         {sessions?.length ? (

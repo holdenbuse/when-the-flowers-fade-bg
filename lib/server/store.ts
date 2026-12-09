@@ -61,6 +61,23 @@ function viewerFrom(state: SessionState, authUserId: string): Viewer | null {
   return { playerId: membership.playerId, role: membership.role, isHost: membership.isHost };
 }
 
+function openSeat(state: SessionState): SessionState["players"][number] {
+  const player = blankPlayer(`p${state.players.length + 1}`);
+  if (state.status !== "lobby" && state.config) {
+    const entrance = state.rooms.find((room) => room.isEntrance);
+    player.hp = state.config.startingHp;
+    player.maxHp = state.config.startingHp;
+    player.ward = state.config.startingWard;
+    player.ap = state.config.startingAp;
+    player.mana = state.config.startingMana;
+    player.essence = state.config.startingEssence;
+    player.roomId = entrance?.id ?? null;
+    player.phaseReady = state.phase !== "setup";
+  }
+  state.players.push(player);
+  return player;
+}
+
 function blankPlayer(id: string): SessionState["players"][number] {
   return {
     id,
@@ -372,17 +389,13 @@ export class MemoryStore {
         this.emit(bucket.state.id);
         return this.result(bucket, authUserId, { recoveryCode });
       }
-      if (bucket.state.status !== "lobby") {
-        return { ok: false, error: { code: "expired", message: "That adventure has already started." } };
-      }
       if (!bucket.state.settings || bucket.state.players.length >= bucket.state.settings.playerCount) {
         return { ok: false, error: { code: "full", message: "That adventure is full." } };
       }
-      const playerId = `p${bucket.state.players.length + 1}`;
-      bucket.state.players.push(blankPlayer(playerId));
+      const player = openSeat(bucket.state);
       bucket.state.memberships.push({
         authUserId,
-        playerId,
+        playerId: player.id,
         role: "player",
         isHost: false,
         recoveryHash: digest(recoveryCode),
@@ -390,6 +403,19 @@ export class MemoryStore {
         displayName: `Seat ${bucket.state.players.length}`,
         skipUntilSeen: false,
       });
+      if (bucket.state.status !== "lobby") {
+        bucket.state.log.push({
+          id: `log-${bucket.state.log.length + 1}`,
+          commandId: "",
+          actorAuthUserId: authUserId,
+          actorName: "Player",
+          summary: "A player took an open seat and starts in the Grand Hall.",
+          at: now,
+          revision: bucket.state.revision + 1,
+          reversible: false,
+        });
+        if (bucket.state.log.length > 200) bucket.state.log.splice(0, bucket.state.log.length - 200);
+      }
       bucket.state.revision += 1;
       this.save(bucket.state.id);
       this.emit(bucket.state.id);

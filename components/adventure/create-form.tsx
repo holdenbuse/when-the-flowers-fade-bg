@@ -51,7 +51,7 @@ function ChoiceGroup<T extends string | number>({
 export function CreateForm() {
   const router = useRouter();
   const [settings, setSettings] = useState<AdventureSettings>({
-    adventureSource: "volume-1",
+    adventureSource: "random",
     difficulty: 1,
     complexity: 1,
     durationRooms: 4,
@@ -123,18 +123,6 @@ export function CreateForm() {
               onChange={(value) => setHostPlays(value === "play")}
             />
             <ChoiceGroup
-              legend="Story"
-              icon="book"
-              name="story"
-              value={settings.adventureSource}
-              min={150}
-              options={[
-                { value: "volume-1", label: "Story Volume", detail: "Volume I", icon: "book" },
-                { value: "random", label: "Random Adventure", detail: "A fresh castle", icon: "dice" },
-              ]}
-              onChange={(adventureSource) => setSettings({ ...settings, adventureSource })}
-            />
-            <ChoiceGroup
               legend="Player count"
               icon="party"
               name="players"
@@ -144,6 +132,7 @@ export function CreateForm() {
               options={[1, 2, 3, 4, 5, 6].map((count) => ({ value: count, label: String(count) }))}
               onChange={(playerCount) => setSettings({ ...settings, playerCount })}
             />
+            <p className="small muted">This is the most players who can join. The adventure can begin before every seat is filled.</p>
             <ChoiceGroup
               legend="Difficulty"
               icon="lily"
@@ -180,7 +169,6 @@ export function CreateForm() {
       <Panel tone="forest" title="Adventure Summary" icon="castle" as="aside">
         <SceneArt name="castle-night" alt="Placeholder illustration of the castle at night" className="summary-scene" />
         <dl className="summary-list">
-          <div><dt><Icon name="book" size={18} />Story</dt><dd>{settings.adventureSource === "random" ? "Random" : "Volume I"}</dd></div>
           <div><dt><Icon name="party" size={18} />Players</dt><dd>{settings.playerCount}</dd></div>
           <div><dt><Icon name="lily" size={18} />Difficulty</dt><dd>{roman(difficulty.level)} · {difficulty.name}</dd></div>
           <div><dt><Icon name="scroll" size={18} />Complexity</dt><dd>{complexity.name}</dd></div>
@@ -194,7 +182,7 @@ export function CreateForm() {
           <div><dt><Icon name="book" size={18} />Collections</dt><dd>{collectionsFor(settings.complexity).length}</dd></div>
         </dl>
         <p className="small muted">
-          Restore goal before the final chamber: {proposedRestoreGoal(settings)}. Collections in play: {collectionsFor(settings.complexity).join(", ")}. Later story volumes are not available yet.
+          The final chamber opens after {proposedRestoreGoal(settings)} rooms are restored. Collections in play: {collectionsFor(settings.complexity).join(", ")}.
         </p>
         <p className="small muted">All seven characters stay available at every complexity. Settings lock when the adventure begins.</p>
       </Panel>

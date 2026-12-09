@@ -481,18 +481,22 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
   }
 
   if (command.type === "claim_character") {
-    if (next.status !== "lobby") return fail("settings_locked", "Characters lock when the adventure starts.");
     const player = requirePlayer(next, actor);
     if (!isPlayer(player)) return player;
+    if (next.status !== "lobby" && player.characterId) {
+      return fail("settings_locked", "Characters lock once claimed. A player who joins later can still choose one.");
+    }
     if (next.players.some((entry) => entry.characterId === command.characterId && entry.id !== player.id)) {
       return fail("character_taken", "Another player already claimed that character.");
     }
     const character = characterById(command.characterId);
     if (!character) return fail("invalid_character", "That character is not part of this adventure.");
     player.characterId = character.id;
-    player.ready = false;
-    player.counters = {};
-    pushLog(next, actor, `${character.name} was claimed.`, false);
+    if (next.status === "lobby") {
+      player.ready = false;
+      player.counters = {};
+    }
+    pushLog(next, actor, next.status === "lobby" ? `${character.name} was claimed.` : `${character.name} joined the adventure in the Grand Hall.`, false);
     return { ok: true, state: next };
   }
 
@@ -509,8 +513,7 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     if (!actor.isHost) return fail("not_host", "Only the host can start the adventure.");
     if (next.status !== "lobby") return { ok: true, state, unchanged: true };
     if (!next.settings) return fail("settings", "Choose adventure settings first.");
-    if (next.players.length !== next.settings.playerCount) return fail("seats_open", "Every seat must be filled before the adventure starts.");
-    if (next.players.some((player) => !player.characterId || !player.ready)) return fail("not_ready", "Every seated player must claim a character and ready.");
+    if (next.players.some((player) => !player.characterId || !player.ready)) return fail("not_ready", "Every seated player must claim a character and ready. Empty seats can join after the adventure begins.");
     const error = layCastle(next, catalogs);
     if (error) return fail("spawn", error);
     pushLog(next, actor, "The castle is generated. Everyone starts in the Grand Hall, which is empty. The map will not be rerolled.", false);

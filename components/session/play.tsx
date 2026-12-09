@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CharacterSelect } from "@/components/characters/character-select";
 import { BossIntro } from "@/components/enemies/boss-intro";
 import { EnemyCard } from "@/components/enemies/enemy-card";
 import { IntentionList, IntentionPanel } from "@/components/enemies/intention-panel";
@@ -9,18 +10,18 @@ import { Portrait } from "@/components/portrait";
 import { ActivityLog, PartyRoster, PhaseTrack, RestoreProgress } from "@/components/session/parts";
 import { StatControl } from "@/components/stat-control";
 import { Icon, STAT_ICONS, type IconName } from "@/components/ui/icons";
-import { Panel, SceneArt, StatPill } from "@/components/ui/frame";
+import { Panel, StatPill } from "@/components/ui/frame";
 import type { PublicPlayer, PublicSnapshot } from "@/lib/domain/public";
 import { phaseLabel, playerLabel, readiness, roomLabel } from "@/lib/ui/display";
 
 type Send = (type: string, payload?: Record<string, unknown>) => Promise<boolean>;
-type Tab = "character" | "combat" | "castle" | "library" | "log";
+type Tab = "character" | "combat" | "castle" | "objectives" | "log";
 
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "character", label: "Character", icon: "heart" },
   { id: "combat", label: "Combat", icon: "swords" },
   { id: "castle", label: "Castle", icon: "castle" },
-  { id: "library", label: "Library", icon: "book" },
+  { id: "objectives", label: "Objectives", icon: "flag" },
   { id: "log", label: "Party/Log", icon: "scroll" },
 ];
 
@@ -59,6 +60,17 @@ export function Play({
       cooperative: editingOther || cooperative,
       delta: { mode, [key]: amount },
     });
+  }
+
+  if (me && !me.characterId) {
+    return (
+      <CharacterSelect
+        snapshot={snapshot}
+        me={me}
+        pending={pending}
+        onClaim={(characterId) => void send("claim_character", { characterId })}
+      />
+    );
   }
 
   if (boss && !introSeen) {
@@ -110,7 +122,7 @@ export function Play({
             {tab === "character" ? <CharacterTab me={me} pending={pending} deltaFor={deltaFor} /> : null}
             {tab === "combat" ? <CombatTab snapshot={snapshot} roomId={me?.roomId ?? null} pending={pending} send={send} /> : null}
             {tab === "castle" ? <CastleTab snapshot={snapshot} me={me} pending={pending} send={send} /> : null}
-            {tab === "library" ? <LibraryTab snapshot={snapshot} me={me} pending={pending} send={send} deltaFor={deltaFor} /> : null}
+            {tab === "objectives" ? <ObjectivesTab snapshot={snapshot} me={me} /> : null}
             {tab === "log" ? <PartyTab snapshot={snapshot} viewer={viewer} pending={pending} send={send} deltaFor={deltaFor} /> : null}
           </div>
         </div>
@@ -386,36 +398,67 @@ function RestoreGuide({ snapshot, room, me }: { snapshot: PublicSnapshot; room: 
   );
 }
 
-function LibraryTab({ snapshot, me, pending, send, deltaFor }: { snapshot: PublicSnapshot; me: PublicPlayer | null; pending: boolean; send: Send; deltaFor: DeltaFor }) {
-  const libraryPhase = snapshot.phase === "library";
+function ObjectivesTab({ snapshot, me }: { snapshot: PublicSnapshot; me: PublicPlayer | null }) {
+  const party = snapshot.players.filter((player) => player.characterId);
+  const standing = party.filter((player) => !player.downed).length;
+  const discovered = snapshot.rooms.filter((room) => room.discovery === "discovered");
+  const hidden = snapshot.rooms.length - discovered.length;
+  const boss = snapshot.enemies.find((enemy) => enemy.boss);
+  const ap = snapshot.proposals?.restoreAp ?? 1;
+  const mana = snapshot.proposals?.restoreMana ?? 3;
   return (
-    <Panel tone="night" title="The Library" icon="book" kicker="Ancient archive">
-      <SceneArt name="archive" alt="Placeholder illustration of the candlelit Library archive" />
-      <div className={libraryPhase ? "parchment-inset" : "inset"}>
-        <p className="kicker">{libraryPhase ? "Library phase" : `Now: ${phaseLabel(snapshot.phase)} phase`}</p>
-        <p>{libraryPhase ? snapshot.phasePrompt : "The Library phase follows Shared Action. You can still record Essence changes here at any time."}</p>
-      </div>
-      {me ? (
-        <StatControl wide label="Essence" icon="essence" value={me.essence} disabled={pending} onDelta={(amount) => deltaFor(me, "essence", amount, "delta")} />
-      ) : null}
-      <p className="small muted">
-        Essence only. This screen has no cards, prices, purchases, or equipment; those stay with the physical Library. {snapshot.libraryDiscovered ? "The Library is discovered." : "The Library room has not been entered."}
-      </p>
-      {me ? (
-        me.phaseReady ? (
-          <button type="button" className="secondary" disabled={pending} onClick={() => void send("set_phase_ready", { ready: false })}>
-            <Icon name="undo" size={18} />
-            Resume editing
-          </button>
-        ) : (
-          <button type="button" className="btn-ready" disabled={pending} onClick={() => void send("set_phase_ready", { ready: true })}>
-            <Icon name="check" size={18} />
-            Ready for the next phase
-          </button>
-        )
-      ) : null}
+    <Panel tone="night" title="Objectives" icon="flag" kicker={`Round ${snapshot.round}`}>
+      <RestoreProgress snapshot={snapshot} />
+      <ol className="phase-list">
+        <li>
+          <span>
+            Restore {snapshot.restoreGoal ?? "the required"} rooms. The final chamber stays locked until that goal is met.
+            {" "}{snapshot.finalChamberUnlocked ? "The final chamber is unlocked." : `${snapshot.restoredCount} restored so far.`}
+          </span>
+        </li>
+        <li>
+          <span>
+            {boss
+              ? boss.defeated
+                ? `${boss.name} is defeated. Confirm victory when the table agrees.`
+                : `Defeat ${boss.name} in ${roomLabel(boss.roomName)}.`
+              : "Enter the final chamber and defeat the boss there."}
+          </span>
+        </li>
+        <li>
+          <span>
+            Keep the party standing. {standing} of {party.length} {party.length === 1 ? "player is" : "players are"} still up.
+            If everyone is downed, the adventure ends.
+          </span>
+        </li>
+      </ol>
+      <p className="small muted">The Fading tracker stays on the table. This list does not store its value. Essence stays on the Character tab.</p>
+      <ul className="bullet-list">
+        {discovered.map((room) => (
+          <li key={room.id}>
+            <span>
+              <strong>{roomLabel(room.templateName)}</strong>
+              {" — "}
+              {roomObjective(snapshot, room, me, ap, mana)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 ? <p className="small muted">{hidden} {hidden === 1 ? "room has" : "rooms have"} not been entered.</p> : null}
     </Panel>
   );
+}
+
+function roomObjective(snapshot: PublicSnapshot, room: PublicSnapshot["rooms"][number], me: PublicPlayer | null, ap: number, mana: number): string {
+  const here = me?.roomId === room.id ? " You are here." : "";
+  if (room.locked) return `Locked until enough rooms are restored.${here}`;
+  if (room.restoreStatus === "lost") return `Lost. You can still walk through it, and it cannot be restored again.${here}`;
+  if (room.restoreStatus === "restored") return `Restored.${room.countsTowardRestore ? " It counts toward the goal." : ""}${here}`;
+  const standing = snapshot.enemies.filter((enemy) => enemy.roomId === room.id && !enemy.defeated);
+  if (standing.length > 0) return `Defeat ${standing.map((enemy) => enemy.name).join(", ")} before this room can be restored.${here}`;
+  if (room.isFinal) return `Defeat the boss here.${here}`;
+  if (!room.countsTowardRestore) return `Nothing further is required here.${here}`;
+  return `Clear. Restore it for ${ap} AP and ${mana} Mana from the Castle tab.${here}`;
 }
 
 function PartyTab({

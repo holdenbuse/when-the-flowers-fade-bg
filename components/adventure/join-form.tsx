@@ -95,6 +95,7 @@ export function JoinForm({ initialCode = "" }: { initialCode?: string }) {
           <li className="trait"><Icon name="heart" /><span><strong>Players</strong><br />Each player uses their own phone or tablet as a personal character mat.</span></li>
           <li className="trait"><Icon name="eye" /><span><strong>Shared display</strong><br />A television or laptop everyone can see. It shows the castle and enemies and does not take a seat.</span></li>
           <li className="trait"><Icon name="key" /><span><strong>Recovery</strong><br />If a browser loses its seat, enter the recovery code shown when you first joined.</span></li>
+          <li className="trait"><Icon name="door" /><span><strong>Open seats</strong><br />You can join after the adventure has begun, until the party is full. You start in the Grand Hall and choose a character.</span></li>
         </ul>
       </Panel>
     </div>

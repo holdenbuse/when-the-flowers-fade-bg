@@ -44,6 +44,8 @@ function statusFor(error: DomainError | undefined): number {
     case "revision_conflict":
     case "command_id_reused":
       return 409;
+    case "unavailable":
+      return 503;
     default:
       return 400;
   }

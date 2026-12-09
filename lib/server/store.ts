@@ -9,7 +9,7 @@ import type { AdventureSettings, DomainError, PublicSnapshot, Viewer } from "@/l
 import { reduce } from "@/lib/domain/reduce";
 import { makeRng } from "@/lib/domain/rng";
 import type { Actor, GameCommand, Membership, SessionState } from "@/lib/domain/types";
-import { commitSession, databaseConfigured, deleteSession, loadSession, loadSessionByJoinCode, loadStore } from "@/lib/server/db";
+import { commitSession, databaseConfigured, deleteSession, loadSession, loadSessionByJoinCode, loadStore, resetDatabase } from "@/lib/server/db";
 import { digest, payloadHash } from "@/lib/server/hash";
 import { isRetryable } from "@/lib/server/parse-command";
 
@@ -106,6 +106,8 @@ export class MemoryStore {
   private rates = new Map<string, { count: number; reset: number }>();
   private dirty = new Set<string>();
   private removed = new Set<string>();
+  private unreachable = new Set<string>();
+  private remoteAfter = new Map<string, number>();
   private persistPath: string | null;
   private timer: NodeJS.Timeout | null = null;
 
@@ -195,16 +197,42 @@ export class MemoryStore {
       const bucket = this.sessions.get(id);
       if (!bucket || this.removed.has(id)) continue;
       try {
-        const wrote = await commitSession(bucket);
+        distinctLogIds(bucket.state);
+        const wrote = await this.readDb(() => commitSession(bucket));
+        this.unreachable.delete(id);
+        this.remoteAfter.set(id, Date.now() + 20000);
         if (wrote === "stale") {
-          const fresh = await loadSession(id);
+          const fresh = await this.readDb(() => loadSession(id));
           if (fresh && fresh.state.revision >= bucket.state.revision) this.sessions.set(id, fresh);
         }
       } catch {
         this.dirty.add(id);
+        this.unreachable.add(id);
         throw new Error("session save failed");
       }
     }
+  }
+
+  /** A dropped database connection is not the same as a missing adventure. */
+  private async readDb<T>(load: () => Promise<T>): Promise<T> {
+    let last: unknown;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        return await load();
+      } catch (error) {
+        last = error;
+        await resetDatabase().catch(() => undefined);
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+    }
+    throw last;
+  }
+
+  private absent(sessionId: string): StoreResult {
+    if (this.unreachable.has(sessionId)) {
+      return { ok: false, error: { code: "unavailable", message: "The castle could not be reached. This screen will try again." } };
+    }
+    return { ok: false, error: { code: "invalid", message: "That adventure does not exist." } };
   }
 
   /** Pull one adventure from the shared database before deciding it is gone. */
@@ -221,10 +249,12 @@ export class MemoryStore {
       return this.sessions.get(sessionId) ?? null;
     }
     try {
-      const loaded = await loadSession(sessionId);
+      const loaded = await this.readDb(() => loadSession(sessionId));
+      this.unreachable.delete(sessionId);
       if (loaded && (!local || loaded.state.revision >= local.state.revision)) this.sessions.set(sessionId, loaded);
     } catch {
       if (!local) this.loadMerge();
+      if (!this.sessions.get(sessionId)) this.unreachable.add(sessionId);
     }
     return this.sessions.get(sessionId) ?? null;
   }
@@ -234,12 +264,14 @@ export class MemoryStore {
     const local = [...this.sessions.values()].find((entry) => entry.state.joinCode === code) ?? null;
     if (!databaseConfigured()) return local;
     try {
-      const loaded = await loadSessionByJoinCode(code);
+      const loaded = await this.readDb(() => loadSessionByJoinCode(code));
       if (!loaded) return local;
+      this.unreachable.delete(loaded.state.id);
       const current = this.sessions.get(loaded.state.id);
       if (!current || loaded.state.revision >= current.state.revision) this.sessions.set(loaded.state.id, loaded);
       return this.sessions.get(loaded.state.id) ?? loaded;
     } catch {
+      if (!local) this.unreachable.add(code);
       return local;
     }
   }
@@ -361,7 +393,12 @@ export class MemoryStore {
   join(authUserId: string, joinCode: string, role: "player" | "display"): Promise<StoreResult> {
     return this.enqueue(async () => {
       const bucket = await this.freshenByCode(joinCode);
-      if (!bucket) return { ok: false, error: { code: "invalid", message: "That game code is invalid." } };
+      if (!bucket) {
+        if (this.unreachable.has(joinCode.toUpperCase())) {
+          return { ok: false, error: { code: "unavailable", message: "The castle could not be reached. Wait a moment and try again." } };
+        }
+        return { ok: false, error: { code: "invalid", message: "That game code is invalid." } };
+      }
       if (bucket.state.status === "completed" || bucket.state.status === "abandoned") {
         return { ok: false, error: { code: "expired", message: "That adventure has expired." } };
       }
@@ -405,7 +442,7 @@ export class MemoryStore {
       });
       if (bucket.state.status !== "lobby") {
         bucket.state.log.push({
-          id: `log-${bucket.state.log.length + 1}`,
+          id: `log-join-${bucket.state.revision + 1}-${Math.random().toString(36).slice(2, 8)}`,
           commandId: "",
           actorAuthUserId: authUserId,
           actorName: "Player",
@@ -426,7 +463,12 @@ export class MemoryStore {
   recover(authUserId: string, joinCode: string, recoveryCode: string): Promise<StoreResult> {
     return this.enqueue(async () => {
       const bucket = await this.freshenByCode(joinCode);
-      if (!bucket) return { ok: false, error: { code: "invalid", message: "That game code is invalid." } };
+      if (!bucket) {
+        if (this.unreachable.has(joinCode.toUpperCase())) {
+          return { ok: false, error: { code: "unavailable", message: "The castle could not be reached. Wait a moment and try again." } };
+        }
+        return { ok: false, error: { code: "invalid", message: "That game code is invalid." } };
+      }
       const hash = digest(recoveryCode.trim().toUpperCase());
       const membership = bucket.state.memberships.find((entry) => entry.recoveryHash === hash);
       if (!membership) return { ok: false, error: { code: "invalid", message: "That recovery code is invalid." } };
@@ -443,7 +485,7 @@ export class MemoryStore {
   command(sessionId: string, authUserId: string, commandId: string, expectedRevision: number, command: GameCommand): Promise<StoreResult> {
     return this.enqueue(async () => {
       const bucket = await this.freshen(sessionId);
-      if (!bucket) return { ok: false, error: { code: "invalid", message: "That adventure does not exist." } };
+      if (!bucket) return this.absent(sessionId);
       const hash = payloadHash(command);
       const prior = bucket.commands[commandId];
       if (prior) {
@@ -492,7 +534,7 @@ export class MemoryStore {
 
   snapshot(sessionId: string, authUserId: string): StoreResult {
     const bucket = this.sessions.get(sessionId);
-    if (!bucket) return { ok: false, error: { code: "invalid", message: "That adventure does not exist." } };
+    if (!bucket) return this.absent(sessionId);
     if (!viewerFrom(bucket.state, authUserId)) return { ok: false, error: { code: "not_member", message: "You are not part of this adventure." } };
     return this.result(bucket, authUserId);
   }
@@ -504,7 +546,7 @@ export class MemoryStore {
       if (!membership || !bucket) return false;
       membership.lastSeen = new Date().toISOString();
       membership.skipUntilSeen = false;
-      this.save(sessionId);
+      if (Date.now() >= (this.remoteAfter.get(sessionId) ?? 0)) this.save(sessionId);
       return true;
     });
   }
@@ -545,7 +587,7 @@ export class MemoryStore {
   remove(sessionId: string, authUserId: string): Promise<StoreResult> {
     return this.enqueue(async () => {
       const bucket = await this.freshen(sessionId);
-      if (!bucket) return { ok: false, error: { code: "invalid", message: "That adventure does not exist." } };
+      if (!bucket) return this.absent(sessionId);
       const actor = actorFrom(bucket.state, authUserId);
       if (!actor?.isHost) return { ok: false, error: { code: "not_host", message: "Only the host can delete an adventure." } };
       this.sessions.delete(sessionId);
@@ -558,7 +600,7 @@ export class MemoryStore {
 
   backup(sessionId: string, authUserId: string): StoreResult {
     const bucket = this.sessions.get(sessionId);
-    if (!bucket) return { ok: false, error: { code: "invalid", message: "That adventure does not exist." } };
+    if (!bucket) return this.absent(sessionId);
     const actor = actorFrom(bucket.state, authUserId);
     if (!actor) return { ok: false, error: { code: "not_member", message: "You are not part of this adventure." } };
     if (!actor.isHost) return { ...this.result(bucket, authUserId) };
@@ -591,6 +633,20 @@ export class MemoryStore {
     const bucket = this.sessions.get(sessionId);
     if (!bucket?.state.memberships.some((entry) => entry.authUserId === authUserId)) return null;
     return bucket.state;
+  }
+}
+
+function distinctLogIds(state: SessionState): void {
+  const seen = new Set<string>();
+  for (const entry of state.log) {
+    if (!seen.has(entry.id)) {
+      seen.add(entry.id);
+      continue;
+    }
+    let next = `${entry.id}-x`;
+    while (seen.has(next)) next = `${next}x`;
+    entry.id = next;
+    seen.add(next);
   }
 }
 

@@ -36,7 +36,7 @@ function actorName(state: SessionState, actor: Actor): string {
 
 function pushLog(state: SessionState, actor: Actor, summary: string, reversible: boolean, undo?: UndoSlice): void {
   const entry: LogEntry = {
-    id: `log-${state.log.length + 1}`,
+    id: `log-${state.revision + 1}-${state.log.length + 1}-${Math.random().toString(36).slice(2, 8)}`,
     commandId: "",
     actorAuthUserId: actor.authUserId,
     actorName: actorName(state, actor),

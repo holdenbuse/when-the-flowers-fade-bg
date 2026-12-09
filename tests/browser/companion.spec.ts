@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 async function createLobby(page: Page, players: string, host: "play" | "table" = "table") {
   await page.goto("/adventure/new");
+  await expect(page.getByRole("group", { name: "Story" })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Random Adventure" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /random/i })).toHaveCount(0);
   await page.getByRole("group", { name: "Player count" }).getByRole("radio", { name: players, exact: true }).check();
   await page.getByRole("group", { name: "Your device" }).getByRole("radio", { name: host === "play" ? "I am playing" : "Table only" }).check();
   await page.getByRole("button", { name: "Create Lobby" }).click();
@@ -37,6 +40,10 @@ test("solo play works on the device that creates the adventure", async ({ page }
   const essence = page.getByRole("group", { name: "Essence", exact: true });
   await essence.getByRole("button", { name: "Essence plus 1" }).click();
   await expect(essence.getByLabel("Essence value")).toHaveText("3");
+  await expect(page.getByRole("tab", { name: "Library" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Objectives" }).click();
+  await expect(page.getByRole("heading", { name: "Objectives" })).toBeVisible();
+  await expect(page.getByText("The final chamber stays locked until that goal is met.")).toBeVisible();
   await page.getByRole("tab", { name: "Combat" }).click();
   await expect(page.getByRole("tab", { name: "This room" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "All enemies" })).toBeVisible();

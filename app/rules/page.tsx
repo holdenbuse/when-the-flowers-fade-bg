@@ -56,7 +56,7 @@ export default function RulesPage() {
           <ul className="bullet-list">
             {DURATIONS.map((entry) => <li key={entry.rooms}><span><strong>{entry.name}.</strong> {entry.label}.</span></li>)}
           </ul>
-          <p className="small muted">These are proposed defaults.</p>
+          <p className="small muted">A longer duration adds rooms to the castle.</p>
         </Panel>
       </div>
       <Panel tone="forest" title="Characters" icon="party">

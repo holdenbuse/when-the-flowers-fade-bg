@@ -113,7 +113,7 @@ export function Lobby({
   return (
     <div className="stack">
       <div className="center">
-        <Plaque sub={settings ? `${settings.adventureSource === "random" ? "Random adventure" : "Volume I"} · ${settings.difficultyName} · ${settings.complexityName} · ${settings.durationName}` : undefined}>
+        <Plaque sub={settings ? `${settings.difficultyName} · ${settings.complexityName} · ${settings.durationName}` : undefined}>
           <h1>Multiplayer Lobby</h1>
         </Plaque>
       </div>
@@ -151,18 +151,12 @@ function AdventureSetup({ snapshot, isHost, pending, send }: { snapshot: PublicS
   const current = snapshot.settings;
   const [draft, setDraft] = useState<AdventureSettings | null>(current);
   if (!current || !draft) return null;
-  const changed = (["adventureSource", "difficulty", "complexity", "durationRooms", "playerCount"] as const).some((key) => draft[key] !== current[key]);
+  const nextSettings = { ...draft, adventureSource: "random" as const };
+  const changed = (["difficulty", "complexity", "durationRooms", "playerCount"] as const).some((key) => nextSettings[key] !== current[key]) || current.adventureSource !== "random";
   return (
     <Panel tone="parchment" title="Adventure Setup" icon="scroll" as="section">
       {isHost ? (
         <div className="stack-sm">
-          <label>
-            <span className="field-label">Story</span>
-            <select value={draft.adventureSource} onChange={(event) => setDraft({ ...draft, adventureSource: event.target.value as AdventureSettings["adventureSource"] })}>
-              <option value="volume-1">Volume I</option>
-              <option value="random">Random adventure</option>
-            </select>
-          </label>
           <label>
             <span className="field-label">Difficulty</span>
             <select value={draft.difficulty} onChange={(event) => setDraft({ ...draft, difficulty: Number(event.target.value) as AdventureSettings["difficulty"] })}>
@@ -187,7 +181,7 @@ function AdventureSetup({ snapshot, isHost, pending, send }: { snapshot: PublicS
               {[1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{count}</option>)}
             </select>
           </label>
-          <button type="button" className="secondary" disabled={pending || !changed} onClick={() => void send("update_settings", { settings: draft })}>
+          <button type="button" className="secondary" disabled={pending || !changed} onClick={() => void send("update_settings", { settings: nextSettings })}>
             <Icon name="quill" size={18} />
             Save settings
           </button>
@@ -195,7 +189,6 @@ function AdventureSetup({ snapshot, isHost, pending, send }: { snapshot: PublicS
         </div>
       ) : (
         <dl className="summary-list">
-          <div><dt><Icon name="book" size={18} />Story</dt><dd>{current.adventureSource === "random" ? "Random adventure" : "Volume I"}</dd></div>
           <div><dt><Icon name="lily" size={18} />Difficulty</dt><dd>{roman(current.difficulty)} · {current.difficultyName}</dd></div>
           <div><dt><Icon name="scroll" size={18} />Complexity</dt><dd>{roman(current.complexity)} · {current.complexityName}</dd></div>
           <div><dt><Icon name="hourglass" size={18} />Duration</dt><dd>{current.durationName}</dd></div>

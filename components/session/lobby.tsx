@@ -98,7 +98,11 @@ export function Lobby({
             Begin Adventure
           </button>
           <p className="small muted center">
-            {seatsOpen > 0 ? "Every seat must be filled first." : notReady > 0 ? `Waiting for ${notReady} ${notReady === 1 ? "player" : "players"} to ready.` : "Everyone is ready."}
+            {notReady > 0
+              ? `Waiting for ${notReady} seated ${notReady === 1 ? "player" : "players"} to claim a character and ready.`
+              : seatsOpen > 0
+                ? "You can begin now. Empty seats can still join with the code."
+                : "Everyone is ready."}
           </p>
         </>
       ) : null}

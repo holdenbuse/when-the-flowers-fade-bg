@@ -1,5 +1,6 @@
 "use client";
 
+import { CharacterSelect } from "@/components/characters/character-select";
 import { CastleMap } from "@/components/map/castle-map";
 import { PartyRoster } from "@/components/session/parts";
 import { Icon } from "@/components/ui/icons";
@@ -12,6 +13,16 @@ type Send = (type: string, payload?: Record<string, unknown>) => Promise<boolean
 export function Setup({ snapshot, viewer, pending, send }: { snapshot: PublicSnapshot; viewer: { playerId: string | null }; pending: boolean; send: Send }) {
   const me = snapshot.players.find((player) => player.id === viewer.playerId) ?? null;
   const ready = readiness(snapshot);
+  if (me && !me.characterId) {
+    return (
+      <CharacterSelect
+        snapshot={snapshot}
+        me={me}
+        pending={pending}
+        onClaim={(characterId) => void send("claim_character", { characterId })}
+      />
+    );
+  }
   const entrance = snapshot.rooms.find((room) => room.isEntrance);
   const xs = snapshot.rooms.map((room) => room.x);
   const ys = snapshot.rooms.map((room) => room.y);

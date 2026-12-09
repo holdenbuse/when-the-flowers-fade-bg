@@ -132,6 +132,7 @@ export function CreateForm() {
               options={[1, 2, 3, 4, 5, 6].map((count) => ({ value: count, label: String(count) }))}
               onChange={(playerCount) => setSettings({ ...settings, playerCount })}
             />
+            <p className="small muted">This is the most players who can join. The adventure can begin before every seat is filled.</p>
             <ChoiceGroup
               legend="Difficulty"
               icon="lily"

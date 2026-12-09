@@ -61,7 +61,7 @@ export default function RulesPage() {
       </div>
       <Panel tone="forest" title="Characters" icon="party">
         <p>{CHARACTERS.map((character) => character.name).join(", ")}. Arthur and Old Stranger are the most complex. Each character can be claimed by one player.</p>
-        <p className="small muted">One to six players each use their own device. Solo play needs only one device. A shared display is optional and cannot change the adventure.</p>
+        <p className="small muted">One to six players each use their own device. Solo play needs only one device. The host can begin before every seat is filled, and players can join with the code until the party is full. A shared display is optional and cannot change the adventure.</p>
       </Panel>
     </div>
   );

@@ -158,6 +158,29 @@ test("six players and a shared display stay on one adventure", async ({ browser 
   for (const seat of seats) await seat.context.close();
 });
 
+test("a player can join after the adventure begins", async ({ browser }) => {
+  const host = await browser.newContext();
+  const hostPage = await host.newPage();
+  const code = await createLobby(hostPage, "2", "play");
+  await claim(hostPage, "Orin");
+  await hostPage.getByRole("button", { name: "Ready", exact: true }).click();
+  await expect(hostPage.getByText("Empty seats can still join with the code.")).toBeVisible();
+  await hostPage.getByRole("button", { name: "Begin Adventure" }).click();
+  await expect(hostPage.getByRole("heading", { name: "Setup guide" })).toBeVisible();
+  const guest = await browser.newContext();
+  const guestPage = await guest.newPage();
+  await guestPage.goto("/join");
+  await guestPage.getByLabel("Game code").fill(code);
+  await guestPage.getByRole("button", { name: "Join Adventure" }).click();
+  await expect(guestPage.getByRole("heading", { name: "Choose Your Character" })).toBeVisible();
+  await guestPage.getByRole("button", { name: "Rowan", exact: true }).click();
+  await guestPage.getByRole("button", { name: "Confirm Character" }).click();
+  await expect(guestPage.getByRole("heading", { name: "Setup guide" })).toBeVisible();
+  await expect(guestPage.getByRole("button", { name: "Begin round 1" })).toBeVisible();
+  await host.close();
+  await guest.close();
+});
+
 test("phone menu controls meet the touch target", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

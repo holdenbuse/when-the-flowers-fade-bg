@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CharacterSelect } from "@/components/characters/character-select";
 import { BossIntro } from "@/components/enemies/boss-intro";
 import { EnemyCard } from "@/components/enemies/enemy-card";
 import { IntentionList, IntentionPanel } from "@/components/enemies/intention-panel";
@@ -59,6 +60,17 @@ export function Play({
       cooperative: editingOther || cooperative,
       delta: { mode, [key]: amount },
     });
+  }
+
+  if (me && !me.characterId) {
+    return (
+      <CharacterSelect
+        snapshot={snapshot}
+        me={me}
+        pending={pending}
+        onClaim={(characterId) => void send("claim_character", { characterId })}
+      />
+    );
   }
 
   if (boss && !introSeen) {

@@ -8,6 +8,7 @@ import { IntentionList, IntentionPanel } from "@/components/enemies/intention-pa
 import { CastleMap } from "@/components/map/castle-map";
 import { Portrait } from "@/components/portrait";
 import { ActivityLog, PartyRoster, PhaseTrack, RestoreProgress } from "@/components/session/parts";
+import { SeatSwitch, seatIdsOf } from "@/components/session/seat-switch";
 import { StatControl } from "@/components/stat-control";
 import { Icon, STAT_ICONS, type IconName } from "@/components/ui/icons";
 import { Panel, StatPill } from "@/components/ui/frame";
@@ -41,7 +42,7 @@ export function Play({
   send,
 }: {
   snapshot: PublicSnapshot;
-  viewer: { playerId: string | null; isHost: boolean };
+  viewer: { playerId: string | null; isHost: boolean; seatIds?: string[] };
   connected: boolean;
   pending: boolean;
   send: Send;
@@ -49,6 +50,7 @@ export function Play({
   const [tab, setTab] = useState<Tab>("character");
   const [introSeen, setIntroSeen] = useState(false);
   const me = snapshot.players.find((player) => player.id === viewer.playerId) ?? null;
+  const seatIds = seatIdsOf(viewer);
   const boss = snapshot.enemies.find((enemy) => enemy.boss && !enemy.defeated) ?? null;
   const current = snapshot.intentions.find((intention) => intention.id === snapshot.currentIntentionId) ?? null;
 
@@ -64,12 +66,15 @@ export function Play({
 
   if (me && !me.characterId) {
     return (
-      <CharacterSelect
-        snapshot={snapshot}
-        me={me}
-        pending={pending}
-        onClaim={(characterId) => void send("claim_character", { characterId })}
-      />
+      <div className="stack">
+        <SeatSwitch snapshot={snapshot} seatIds={seatIds} activeId={viewer.playerId} pending={pending} send={send} />
+        <CharacterSelect
+          snapshot={snapshot}
+          me={me}
+          pending={pending}
+          onClaim={(characterId) => void send("claim_character", { characterId })}
+        />
+      </div>
     );
   }
 
@@ -90,7 +95,7 @@ export function Play({
       ) : null}
       <div className="mat-layout">
         <div className="stack">
-          <MatHeader snapshot={snapshot} me={me} connected={connected} />
+          <MatHeader snapshot={snapshot} me={me} connected={connected} seatIds={seatIds} activeId={viewer.playerId} pending={pending} send={send} />
           <PhaseControls snapshot={snapshot} me={me} pending={pending} send={send} />
         </div>
         <div className="stack">
@@ -131,10 +136,27 @@ export function Play({
   );
 }
 
-function MatHeader({ snapshot, me, connected }: { snapshot: PublicSnapshot; me: PublicPlayer | null; connected: boolean }) {
+function MatHeader({
+  snapshot,
+  me,
+  connected,
+  seatIds,
+  activeId,
+  pending,
+  send,
+}: {
+  snapshot: PublicSnapshot;
+  me: PublicPlayer | null;
+  connected: boolean;
+  seatIds: string[];
+  activeId: string | null;
+  pending: boolean;
+  send: Send;
+}) {
   const name = me ? playerLabel(me) : "Player";
   return (
     <Panel tone="parchment" vines as="header">
+      <SeatSwitch snapshot={snapshot} seatIds={seatIds} activeId={activeId} pending={pending} send={send} />
       <div className="mat-header">
         <Portrait artKey={me?.characterId} name={name} size="fill" />
         <div>
@@ -469,7 +491,7 @@ function PartyTab({
   deltaFor,
 }: {
   snapshot: PublicSnapshot;
-  viewer: { playerId: string | null; isHost: boolean };
+  viewer: { playerId: string | null; isHost: boolean; seatIds?: string[] };
   pending: boolean;
   send: Send;
   deltaFor: DeltaFor;

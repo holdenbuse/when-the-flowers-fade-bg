@@ -36,20 +36,24 @@ export function useSession(sessionId: string) {
   }, [sessionId]);
 
   const refresh = useCallback(async () => {
-    let lastMessage = "The adventure could not be loaded.";
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const response = await fetch(`/api/sessions/${sessionId}/snapshot`);
-      const body = (await response.json()) as SessionBody;
-      if (response.ok) {
-        apply(body);
-        setConnected(true);
-        setError(null);
-        return;
+    let lastMessage = "The castle could not be reached. This screen will try again.";
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        const response = await fetch(`/api/sessions/${sessionId}/snapshot`);
+        const body = (await response.json()) as SessionBody;
+        if (response.ok) {
+          apply(body);
+          setConnected(true);
+          setError(null);
+          return;
+        }
+        lastMessage = body.error?.message ?? lastMessage;
+        const retryable = body.error?.code === "invalid" || body.error?.code === "unavailable" || response.status >= 500;
+        if (!retryable) break;
+      } catch {
+        lastMessage = "The castle could not be reached. This screen will try again.";
       }
-      lastMessage = body.error?.message ?? lastMessage;
-      const missing = body.error?.code === "invalid";
-      if (!missing || attempt === 2) break;
-      await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+      if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
     }
     setError(lastMessage);
     setConnected(false);
@@ -78,7 +82,14 @@ export function useSession(sessionId: string) {
       }
       source = new EventSource(`/api/sessions/${sessionId}/events`);
       source.onopen = () => setConnected(true);
-      source.onerror = () => setConnected(false);
+      let lastReconnect = 0;
+      source.onerror = () => {
+        setConnected(false);
+        const now = Date.now();
+        if (now - lastReconnect < 3000) return;
+        lastReconnect = now;
+        void refresh();
+      };
       source.onmessage = (event) => {
         const data = JSON.parse(event.data) as { revision: number };
         if (data.revision !== revision.current) void refresh();
@@ -86,7 +97,7 @@ export function useSession(sessionId: string) {
     })();
     const pulse = setInterval(() => {
       void fetch(`/api/sessions/${sessionId}/pulse`, { method: "POST" });
-    }, 8000);
+    }, 20000);
     return () => {
       closed = true;
       source?.close();
@@ -95,15 +106,24 @@ export function useSession(sessionId: string) {
     };
   }, [refresh, sessionId]);
 
+  useEffect(() => {
+    if (!error) return;
+    const reconnecting = error.includes("could not be reached") || error.includes("does not exist");
+    if (!reconnecting) return;
+    const timer = setInterval(() => void refresh(), 5000);
+    return () => clearInterval(timer);
+  }, [error, refresh]);
+
   const send = useCallback(async (type: string, payload: Record<string, unknown> = {}) => {
     setPending(true);
     setError(null);
+    const commandId = crypto.randomUUID();
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const response = await fetch(`/api/sessions/${sessionId}/commands`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          commandId: crypto.randomUUID(),
+          commandId,
           expectedRevision: revision.current,
           type,
           ...payload,
@@ -116,7 +136,7 @@ export function useSession(sessionId: string) {
         setError(null);
         return true;
       }
-      if (body.error?.code === "revision_conflict" && attempt < 2) continue;
+      if ((body.error?.code === "revision_conflict" || body.error?.code === "unavailable") && attempt < 2) continue;
       setPending(false);
       setError(body.error?.message ?? "The edit was not saved.");
       return false;

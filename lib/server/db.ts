@@ -32,8 +32,22 @@ function db(): Sql {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
   const local = url.includes("localhost") || url.includes("127.0.0.1");
-  globalDb.__wtffSql ??= postgres(url, { prepare: false, max: 1, ssl: local ? false : "require" });
+  globalDb.__wtffSql ??= postgres(url, {
+    prepare: false,
+    max: 1,
+    idle_timeout: 8,
+    max_lifetime: 60 * 2,
+    connect_timeout: 5,
+    ssl: local ? false : "require",
+  });
   return globalDb.__wtffSql;
+}
+
+/** Drops a dead pooled connection so the next read opens a new one. */
+export async function resetDatabase(): Promise<void> {
+  const sql = globalDb.__wtffSql;
+  globalDb.__wtffSql = undefined;
+  if (sql) await sql.end({ timeout: 1 }).catch(() => undefined);
 }
 
 export function databaseConfigured(): boolean {

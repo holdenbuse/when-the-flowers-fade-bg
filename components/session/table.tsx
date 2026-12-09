@@ -31,7 +31,7 @@ export function Table({ sessionId, view }: { sessionId: string; view: View }) {
         {session.error ? (
           <Panel tone="plum" title="The Way Is Barred" icon="lock" headingLevel={1}>
             <p className="error" role="alert">{session.error}</p>
-            <p>Check the adventure code, or rejoin with your recovery code if this browser lost its seat.</p>
+            <p>This page keeps trying. If it stays closed, rejoin with the adventure code. A recovery code brings back this seat if the browser lost it.</p>
             <div className="button-row">
               <Link className="btn btn-primary" href="/join"><Icon name="key" size={18} />Join Adventure</Link>
               <Link className="btn secondary" href="/"><Icon name="castle" size={18} />Main menu</Link>

@@ -154,6 +154,8 @@ export interface Catalogs {
 export interface Membership {
   authUserId: string;
   playerId: string | null;
+  /** Every seat this device plays. One person can play more than one character. */
+  seatIds?: string[];
   role: "player" | "display" | "table";
   isHost: boolean;
   recoveryHash: string;
@@ -356,6 +358,7 @@ export type BatchOp =
 export type GameCommand =
   | { type: "update_settings"; settings: AdventureSettings }
   | { type: "claim_character"; characterId: string }
+  | { type: "switch_seat"; playerId: string }
   | { type: "set_ready"; ready: boolean }
   | { type: "start_adventure" }
   | { type: "set_phase_ready"; ready: boolean }

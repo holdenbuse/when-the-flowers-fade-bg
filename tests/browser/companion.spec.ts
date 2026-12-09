@@ -7,6 +7,8 @@ async function createLobby(page: Page, players: string, host: "play" | "table" =
   await expect(page.getByRole("button", { name: /random/i })).toHaveCount(0);
   await page.getByRole("group", { name: "Player count" }).getByRole("radio", { name: players, exact: true }).check();
   await page.getByRole("group", { name: "Your device" }).getByRole("radio", { name: host === "play" ? "I am playing" : "Table only" }).check();
+  if (host === "play") await expect(page.getByRole("group", { name: "Your characters" })).toBeVisible();
+  else await expect(page.getByRole("group", { name: "Your characters" })).toHaveCount(0);
   await page.getByRole("button", { name: "Create Lobby" }).click();
   await expect(page.getByRole("heading", { name: "Lobby" })).toBeVisible();
   if (host === "table") await expect(page.getByText("does not take a seat")).toBeVisible();
@@ -179,6 +181,36 @@ test("a player can join after the adventure begins", async ({ browser }) => {
   await expect(guestPage.getByRole("button", { name: "Begin round 1" })).toBeVisible();
   await host.close();
   await guest.close();
+});
+
+test("a playing host can choose how many characters this device plays", async ({ page }) => {
+  await page.goto("/adventure/new");
+  await page.getByRole("group", { name: "Your device" }).getByRole("radio", { name: "I am playing" }).check();
+  const characters = page.getByRole("group", { name: "Your characters" });
+  await expect(characters.getByRole("radio")).toHaveCount(3);
+  await characters.getByRole("radio", { name: "2", exact: true }).check();
+  await page.getByRole("group", { name: "Player count" }).getByRole("radio", { name: "2", exact: true }).check();
+  await expect(characters.getByRole("radio")).toHaveCount(2);
+  await expect(characters.getByRole("radio", { name: "2", exact: true })).toBeChecked();
+  await page.getByRole("group", { name: "Player count" }).getByRole("radio", { name: "3", exact: true }).check();
+  await characters.getByRole("radio", { name: "2", exact: true }).check();
+  await page.getByRole("button", { name: "Create Lobby" }).click();
+  await expect(page.getByRole("heading", { name: "Lobby" })).toBeVisible();
+  const seats = page.getByRole("tablist", { name: "Your characters" });
+  await expect(seats.getByRole("tab", { name: "Seat 1" })).toBeVisible();
+  await expect(seats.getByRole("tab", { name: "Seat 2" })).toBeVisible();
+  await claim(page, "Orin");
+  await seats.getByRole("tab", { name: "Seat 2" }).click();
+  await expect(seats.getByRole("tab", { name: "Seat 2" })).toHaveAttribute("aria-selected", "true");
+  await claim(page, "Rowan");
+  await page.getByRole("button", { name: "Ready", exact: true }).click();
+  await expect(page.getByText("You can begin now.")).toBeVisible();
+  await page.getByRole("button", { name: "Begin Adventure" }).click();
+  await expect(page.getByRole("heading", { name: "Setup guide" })).toBeVisible();
+  await page.getByRole("button", { name: "Begin round 1" }).click();
+  await expect(page.getByRole("heading", { name: "Rowan" })).toBeVisible();
+  await page.getByRole("tab", { name: "Orin" }).click();
+  await expect(page.getByRole("heading", { name: "Orin" })).toBeVisible();
 });
 
 test("phone menu controls meet the touch target", async ({ page }) => {

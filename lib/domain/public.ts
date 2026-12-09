@@ -168,6 +168,7 @@ export interface Viewer {
   playerId: string | null;
   role: "player" | "display" | "table";
   isHost: boolean;
+  seatIds: string[];
 }
 
 export interface DomainError {

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CharacterSelect } from "@/components/characters/character-select";
 import { PartyRoster } from "@/components/session/parts";
+import { SeatSwitch, seatIdsOf } from "@/components/session/seat-switch";
 import { Icon } from "@/components/ui/icons";
 import { Panel, Plaque, SceneArt } from "@/components/ui/frame";
 import { COMPLEXITIES, DIFFICULTIES, DURATIONS } from "@/lib/domain/presets";
@@ -22,7 +23,7 @@ export function Lobby({
 }: {
   sessionId: string;
   snapshot: PublicSnapshot;
-  viewer: { isHost: boolean; playerId: string | null; role: string };
+  viewer: { isHost: boolean; playerId: string | null; role: string; seatIds?: string[] };
   recoveryCode: string | null;
   pending: boolean;
   send: Send;
@@ -36,6 +37,8 @@ export function Lobby({
     });
   }, [sessionId]);
   const me = snapshot.players.find((player) => player.id === viewer.playerId) ?? null;
+  const seatIds = seatIdsOf(viewer);
+  const unclaimed = seatIds.filter((id) => !snapshot.players.find((player) => player.id === id)?.characterId);
   const settings = snapshot.settings;
   const seatsOpen = (settings?.playerCount ?? 0) - snapshot.seatedPlayers;
   const notReady = snapshot.players.filter((player) => !player.characterId || !player.ready).length;
@@ -83,14 +86,14 @@ export function Lobby({
         <button
           type="button"
           className={me.ready ? "secondary btn-lg" : "btn-ready btn-lg"}
-          disabled={pending || !me.characterId}
+          disabled={pending || unclaimed.length > 0}
           onClick={() => void send("set_ready", { ready: !me.ready })}
         >
           <Icon name={me.ready ? "undo" : "check"} />
           {me.ready ? "Not ready" : "Ready"}
         </button>
       ) : null}
-      {me && !me.characterId ? <p className="small muted">Confirm a character before you ready.</p> : null}
+      {unclaimed.length > 0 ? <p className="small muted">Claim a character for each seat you are playing before you ready.</p> : null}
       {viewer.isHost ? (
         <>
           <button type="button" className="btn-primary btn-hero" disabled={pending} onClick={() => void send("start_adventure")}>
@@ -125,6 +128,7 @@ export function Lobby({
         <AdventureSetup snapshot={snapshot} isHost={viewer.isHost} pending={pending} send={send} />
         {me ? (
           <Panel tone="forest" vines label="Character selection">
+            <SeatSwitch snapshot={snapshot} seatIds={seatIds} activeId={viewer.playerId} pending={pending} send={send} />
             <CharacterSelect snapshot={snapshot} me={me} pending={pending} onClaim={(characterId) => void send("claim_character", { characterId })} />
           </Panel>
         ) : (

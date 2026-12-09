@@ -55,10 +55,21 @@ function actorFrom(state: SessionState, authUserId: string): Actor | null {
   };
 }
 
+function seatsOf(membership: Membership): string[] {
+  if (membership.seatIds?.length) return membership.seatIds;
+  return membership.playerId ? [membership.playerId] : [];
+}
+
 function viewerFrom(state: SessionState, authUserId: string): Viewer | null {
   const membership = state.memberships.find((entry) => entry.authUserId === authUserId);
   if (!membership) return null;
-  return { playerId: membership.playerId, role: membership.role, isHost: membership.isHost };
+  const seatIds = seatsOf(membership);
+  return {
+    playerId: membership.playerId ?? seatIds[0] ?? null,
+    role: membership.role,
+    isHost: membership.isHost,
+    seatIds,
+  };
 }
 
 function openSeat(state: SessionState): SessionState["players"][number] {
@@ -339,19 +350,22 @@ export class MemoryStore {
     return { ok: true, snapshot: projectSession(bucket.state), viewer, ...extra };
   }
 
-  create(authUserId: string, settings: AdventureSettings, hostPlays = false): Promise<StoreResult> {
+  create(authUserId: string, settings: AdventureSettings, hostPlays = false, hostCharacters = 1): Promise<StoreResult> {
     return this.enqueue(() => {
       const recoveryCode = code(10);
       const now = new Date().toISOString();
-      const playerId = hostPlays ? "p1" : null;
+      const count = hostPlays ? Math.min(settings.playerCount, Math.max(1, Math.floor(hostCharacters) || 1)) : 0;
+      const players = Array.from({ length: count }, (_, index) => blankPlayer(`p${index + 1}`));
+      const seatIds = players.map((player) => player.id);
       const membership: Membership = {
         authUserId,
-        playerId,
-        role: hostPlays ? "player" : "table",
+        playerId: seatIds[0] ?? null,
+        seatIds,
+        role: count > 0 ? "player" : "table",
         isHost: true,
         recoveryHash: digest(recoveryCode),
         lastSeen: now,
-        displayName: hostPlays ? "Host" : "Table",
+        displayName: count > 0 ? "Host" : "Table",
         skipUntilSeen: false,
       };
       const state: SessionState = {
@@ -370,7 +384,7 @@ export class MemoryStore {
         createdAt: now,
         config: null,
         memberships: [membership],
-        players: playerId ? [blankPlayer(playerId)] : [],
+        players,
         rooms: [],
         edges: [],
         enemies: [],
@@ -414,6 +428,7 @@ export class MemoryStore {
         bucket.state.memberships.push({
           authUserId,
           playerId: null,
+          seatIds: [],
           role: "display",
           isHost: false,
           recoveryHash: digest(recoveryCode),
@@ -433,6 +448,7 @@ export class MemoryStore {
       bucket.state.memberships.push({
         authUserId,
         playerId: player.id,
+        seatIds: [player.id],
         role: "player",
         isHost: false,
         recoveryHash: digest(recoveryCode),

@@ -47,7 +47,7 @@ function roomName(state: SessionState, roomId: string | null): string | null {
 }
 
 function projectPlayer(state: SessionState, player: PlayerState): PublicPlayer {
-  const membership = state.memberships.find((entry) => entry.playerId === player.id);
+  const membership = state.memberships.find((entry) => entry.playerId === player.id || entry.seatIds?.includes(player.id));
   const character = characterById(player.characterId);
   const seen = membership ? Date.now() - Date.parse(membership.lastSeen) : Number.POSITIVE_INFINITY;
   const seat = Number(player.id.replace("p", "")) || 0;

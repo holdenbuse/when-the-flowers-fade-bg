@@ -158,6 +158,39 @@ describe("lobby and castle", () => {
     expect(left.snapshot?.players[0]?.essence).toBe(5);
   });
 
+  it("lets one device play several characters and leaves the other seats open", async () => {
+    const store = new MemoryStore({ persist: false });
+    const created = await store.create("host", testSettings({ playerCount: 3 }), true, 2);
+    expect(created.viewer?.seatIds).toEqual(["p1", "p2"]);
+    expect(created.viewer?.playerId).toBe("p1");
+    expect(created.snapshot?.players).toHaveLength(2);
+    const ignored = await store.create("table", testSettings({ playerCount: 3 }), false, 2);
+    expect(ignored.snapshot?.players).toEqual([]);
+    const sessionId = created.snapshot!.sessionId;
+    const early = await store.command(sessionId, "host", "ready-early", created.snapshot!.revision, { type: "set_ready", ready: true });
+    expect(early.ok).toBe(false);
+    expect(early.error?.code).toBe("needs_character");
+    const first = await store.command(sessionId, "host", "claim-1", created.snapshot!.revision, { type: "claim_character", characterId: "orin" });
+    const stolen = await store.command(sessionId, "host", "steal", first.snapshot!.revision, { type: "switch_seat", playerId: "p3" });
+    expect(stolen.ok).toBe(false);
+    const switched = await store.command(sessionId, "host", "switch", first.snapshot!.revision, { type: "switch_seat", playerId: "p2" });
+    expect(switched.viewer?.playerId).toBe("p2");
+    const second = await store.command(sessionId, "host", "claim-2", switched.snapshot!.revision, { type: "claim_character", characterId: "rowan" });
+    expect(second.snapshot?.players.map((player) => player.characterId).sort()).toEqual(["orin", "rowan"]);
+    const readied = await store.command(sessionId, "host", "ready", second.snapshot!.revision, { type: "set_ready", ready: true });
+    expect(readied.snapshot?.players.every((player) => player.ready)).toBe(true);
+    const started = await store.command(sessionId, "host", "start", readied.snapshot!.revision, { type: "start_adventure" });
+    expect(started.ok).toBe(true);
+    expect(started.snapshot?.players.every((player) => player.roomName === "Grand Hall")).toBe(true);
+    const joined = await store.join("late", created.snapshot!.joinCode, "player");
+    expect(joined.ok).toBe(true);
+    expect(joined.snapshot?.players).toHaveLength(3);
+    const full = await store.join("extra", created.snapshot!.joinCode, "player");
+    expect(full.ok).toBe(false);
+    const back = await store.command(sessionId, "host", "back", joined.snapshot!.revision, { type: "switch_seat", playerId: "p1" });
+    expect(back.viewer?.playerId).toBe("p1");
+  });
+
   it("keeps the opening device off the player seats", async () => {
     const store = new MemoryStore({ persist: false });
     const created = await store.create("table", testSettings({ playerCount: 3 }));

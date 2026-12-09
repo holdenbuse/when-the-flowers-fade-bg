@@ -57,6 +57,8 @@ export function parseCommand(input: unknown): GameCommand | { error: string } {
     }
     case "claim_character":
       return typeof input.characterId === "string" ? { type: "claim_character", characterId: input.characterId } : { error: "Choose a character." };
+    case "switch_seat":
+      return typeof input.playerId === "string" ? { type: "switch_seat", playerId: input.playerId } : { error: "Choose one of your characters." };
     case "set_ready":
       return typeof input.ready === "boolean" ? { type: "set_ready", ready: input.ready } : { error: "Ready must be true or false." };
     case "start_adventure":

@@ -63,6 +63,15 @@ function undoSlice(state: SessionState): UndoSlice {
   };
 }
 
+function controlledPlayers(state: SessionState, actor: Actor): PlayerState[] {
+  const membership = state.memberships.find((entry) => entry.authUserId === actor.authUserId);
+  const ids = membership?.seatIds?.length ? membership.seatIds : actor.playerId ? [actor.playerId] : [];
+  return ids.flatMap((id) => {
+    const player = state.players.find((entry) => entry.id === id);
+    return player ? [player] : [];
+  });
+}
+
 function requirePlayer(state: SessionState, actor: Actor): PlayerState | ReduceResult {
   if (actor.role === "table") return fail("not_a_seat", "This device runs the table and does not take a seat.");
   if (actor.role === "display" || !actor.playerId) return fail("display_readonly", "The shared display cannot change the adventure.");
@@ -78,7 +87,7 @@ function isPlayer(value: PlayerState | ReduceResult): value is PlayerState {
 function relevantPlayers(state: SessionState): PlayerState[] {
   return state.players.filter((player) => {
     if (!player.characterId) return false;
-    const membership = state.memberships.find((entry) => entry.playerId === player.id);
+    const membership = state.memberships.find((entry) => entry.playerId === player.id || entry.seatIds?.includes(player.id));
     if (membership?.skipUntilSeen) return false;
     if (player.downed && !state.config?.downedConfirms) return false;
     return true;
@@ -500,12 +509,23 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
     return { ok: true, state: next };
   }
 
+  if (command.type === "switch_seat") {
+    const membership = next.memberships.find((entry) => entry.authUserId === actor.authUserId);
+    const seats = membership?.seatIds?.length ? membership.seatIds : actor.playerId ? [actor.playerId] : [];
+    if (!membership || !seats.includes(command.playerId)) return fail("not_seated", "That character is not one you are playing.");
+    if (membership.playerId === command.playerId) return { ok: true, state: next, unchanged: true };
+    membership.playerId = command.playerId;
+    return { ok: true, state: next };
+  }
+
   if (command.type === "set_ready") {
     if (next.status !== "lobby") return fail("wrong_phase", "Lobby ready is only used before the adventure starts.");
-    const player = requirePlayer(next, actor);
-    if (!isPlayer(player)) return player;
-    if (!player.characterId) return fail("needs_character", "Claim a character before readying.");
-    player.ready = command.ready;
+    const mine = controlledPlayers(next, actor);
+    if (mine.length === 0) return fail("not_a_seat", "This device runs the table and does not take a seat.");
+    if (command.ready && mine.some((player) => !player.characterId)) {
+      return fail("needs_character", "Claim a character for each seat you are playing.");
+    }
+    for (const player of mine) player.ready = command.ready;
     return { ok: true, state: next, unchanged: false };
   }
 
@@ -552,9 +572,9 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
 
   if (command.type === "set_phase_ready") {
     if (next.paused) return fail("paused", "The host has paused the adventure.");
-    const player = requirePlayer(next, actor);
-    if (!isPlayer(player)) return player;
-    player.phaseReady = command.ready;
+    const mine = controlledPlayers(next, actor);
+    if (mine.length === 0) return fail("not_a_seat", "This device runs the table and does not take a seat.");
+    for (const player of mine) player.phaseReady = command.ready;
     if (command.ready) maybeAdvance(next, catalogs, actor);
     return { ok: true, state: next };
   }
@@ -562,7 +582,8 @@ export function reduce(state: SessionState, actor: Actor, command: GameCommand, 
   if (command.type === "adjust_player") {
     const target = next.players.find((player) => player.id === command.playerId);
     if (!target) return fail("not_seated", "That player is not at the table.");
-    if (command.playerId !== actor.playerId && !command.cooperative) {
+    const mine = controlledPlayers(next, actor).some((player) => player.id === command.playerId);
+    if (!mine && !command.cooperative) {
       return fail("needs_cooperative", "Editing a teammate requires an explicit cooperative action.");
     }
     const error = applyPlayerDelta(target, command.delta);

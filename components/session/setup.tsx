@@ -3,6 +3,7 @@
 import { CharacterSelect } from "@/components/characters/character-select";
 import { CastleMap } from "@/components/map/castle-map";
 import { PartyRoster } from "@/components/session/parts";
+import { SeatSwitch, seatIdsOf } from "@/components/session/seat-switch";
 import { Icon } from "@/components/ui/icons";
 import { Panel, ScreenTitle } from "@/components/ui/frame";
 import type { PublicSnapshot } from "@/lib/domain/public";
@@ -10,17 +11,20 @@ import { readiness, roomLabel } from "@/lib/ui/display";
 
 type Send = (type: string, payload?: Record<string, unknown>) => Promise<boolean>;
 
-export function Setup({ snapshot, viewer, pending, send }: { snapshot: PublicSnapshot; viewer: { playerId: string | null }; pending: boolean; send: Send }) {
+export function Setup({ snapshot, viewer, pending, send }: { snapshot: PublicSnapshot; viewer: { playerId: string | null; seatIds?: string[] }; pending: boolean; send: Send }) {
   const me = snapshot.players.find((player) => player.id === viewer.playerId) ?? null;
   const ready = readiness(snapshot);
   if (me && !me.characterId) {
     return (
-      <CharacterSelect
-        snapshot={snapshot}
-        me={me}
-        pending={pending}
-        onClaim={(characterId) => void send("claim_character", { characterId })}
-      />
+      <div className="stack">
+        <SeatSwitch snapshot={snapshot} seatIds={seatIdsOf(viewer)} activeId={viewer.playerId} pending={pending} send={send} />
+        <CharacterSelect
+          snapshot={snapshot}
+          me={me}
+          pending={pending}
+          onClaim={(characterId) => void send("claim_character", { characterId })}
+        />
+      </div>
     );
   }
   const entrance = snapshot.rooms.find((room) => room.isEntrance);

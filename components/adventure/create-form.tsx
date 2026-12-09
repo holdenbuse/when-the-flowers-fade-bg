@@ -58,6 +58,7 @@ export function CreateForm() {
     playerCount: 3,
   });
   const [hostPlays, setHostPlays] = useState(true);
+  const [hostCharacters, setHostCharacters] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const creating = useRef(false);
@@ -73,7 +74,11 @@ export function CreateForm() {
       const response = await fetch("/api/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settings, hostPlays }),
+        body: JSON.stringify({
+          settings,
+          hostPlays,
+          hostCharacters: hostPlays ? Math.min(hostCharacters, settings.playerCount) : 1,
+        }),
       });
       const body = await response.json();
       if (!response.ok) {
@@ -95,6 +100,7 @@ export function CreateForm() {
   const complexity = COMPLEXITIES.find((entry) => entry.level === settings.complexity)!;
   const duration = DURATIONS.find((entry) => entry.rooms === settings.durationRooms)!;
   const [minutes] = duration.label.split(" / ");
+  const characters = Math.min(hostCharacters, settings.playerCount);
 
   return (
     <div className="gate-layout with-summary">
@@ -108,7 +114,7 @@ export function CreateForm() {
         <form onSubmit={onSubmit}>
           <Panel tone="parchment" vines as="div">
             <p className="lede small">{hostPlays
-              ? "You take one seat on this device, so a solo adventure can be played here. Other players join with the code. A shared display never takes a seat."
+              ? `You play ${characters} ${characters === 1 ? "character" : "characters"} on this device. Other players can join the remaining seats. A shared display never takes a seat.`
               : "This device is only the table and does not take a seat. Players join with the code."}</p>
             <ChoiceGroup
               legend="Your device"
@@ -117,7 +123,7 @@ export function CreateForm() {
               value={hostPlays ? "play" : "table"}
               min={160}
               options={[
-                { value: "play", label: "I am playing", detail: "Takes a seat" },
+                { value: "play", label: "I am playing", detail: "On this device" },
                 { value: "table", label: "Table only", detail: "No seat here" },
               ]}
               onChange={(value) => setHostPlays(value === "play")}
@@ -130,9 +136,24 @@ export function CreateForm() {
               min={52}
               compact
               options={[1, 2, 3, 4, 5, 6].map((count) => ({ value: count, label: String(count) }))}
-              onChange={(playerCount) => setSettings({ ...settings, playerCount })}
+              onChange={(playerCount) => {
+                setSettings({ ...settings, playerCount });
+                setHostCharacters((current) => Math.min(current, playerCount));
+              }}
             />
-            <p className="small muted">This is the most players who can join. The adventure can begin before every seat is filled.</p>
+            <p className="small muted">This is the most characters at the table, including the ones you play. The adventure can begin before every seat is filled.</p>
+            {hostPlays ? (
+              <ChoiceGroup
+                legend="Your characters"
+                icon="party"
+                name="characters"
+                value={characters}
+                min={52}
+                compact
+                options={Array.from({ length: settings.playerCount }, (_, index) => index + 1).map((count) => ({ value: count, label: String(count) }))}
+                onChange={setHostCharacters}
+              />
+            ) : null}
             <ChoiceGroup
               legend="Difficulty"
               icon="lily"
@@ -170,6 +191,7 @@ export function CreateForm() {
         <SceneArt name="castle-night" alt="Placeholder illustration of the castle at night" className="summary-scene" />
         <dl className="summary-list">
           <div><dt><Icon name="party" size={18} />Players</dt><dd>{settings.playerCount}</dd></div>
+          {hostPlays ? <div><dt><Icon name="party" size={18} />You play</dt><dd>{characters}</dd></div> : null}
           <div><dt><Icon name="lily" size={18} />Difficulty</dt><dd>{roman(difficulty.level)} · {difficulty.name}</dd></div>
           <div><dt><Icon name="scroll" size={18} />Complexity</dt><dd>{complexity.name}</dd></div>
           <div><dt><Icon name="hourglass" size={18} />Duration</dt><dd>{duration.name} · {minutes}</dd></div>

@@ -115,6 +115,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
   const [busy, setBusy] = useState(false);
   const [seatId, setSeatId] = useState<string | null>(null);
   const [enemyId, setEnemyId] = useState("");
+  const [allyId, setAllyId] = useState("");
   const [moveNote, setMoveNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -172,7 +173,9 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
 
   const current = view;
   const mine = current.players.filter((player) => player.yours);
-  const seat = mine.find((player) => player.id === seatId) ?? mine.find((player) => !player.finished && !player.downed) ?? mine[0] ?? null;
+  const responding = current.pending?.seatIds ?? [];
+  const availableSeats = responding.length ? mine.filter((player) => responding.includes(player.id)) : mine;
+  const seat = availableSeats.find((player) => player.id === seatId) ?? availableSeats.find((player) => !player.finished && !player.downed) ?? availableSeats[0] ?? null;
   const actorId = seat?.id ?? null;
   const rooms = publicRooms(current);
   const players = publicPlayers(current);
@@ -183,6 +186,11 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
   const elsewhere = enemies.filter((enemy) => enemy.roomId !== room?.id && !enemy.defeated);
   const standing = enemies.filter((enemy) => !enemy.defeated);
   const selected = here.find((enemy) => enemy.id === enemyId) ?? here[0] ?? null;
+  const localAllies = current.players.filter((player) => !player.downed && player.roomId === seat?.roomId && (current.players.length === 1 || player.id !== seat?.id));
+  const selectedAlly = localAllies.find((player) => player.id === allyId) ?? localAllies[0];
+  const canAct = Boolean(seat && !seat.finished && !seat.downed && current.phase === "action" && !current.pending && !current.paused && !current.outcome);
+  const canShop = Boolean(seat && !seat.finished && !seat.downed && current.phase === "library" && !current.pending && !current.paused && !current.outcome);
+  const canReact = current.pending?.kind === "reaction" && Boolean(actorId && responding.includes(actorId));
   const links = room?.links.map((id) => current.rooms.find((entry) => entry.id === id)).filter((entry) => entry && (entry.kind !== "final" || current.finalUnlocked)) ?? [];
   const progress = { restoreGoal: current.restoreGoal, restoredCount: current.restored, finalChamberUnlocked: current.finalUnlocked, rooms } as PublicSnapshot;
 
@@ -194,7 +202,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
       const response = await fetch(`/api/digital/sessions/${sessionId}/commands`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ seatId: actorId, command: { id: `web-${current.commandCount + 1}`, ...command } }),
+        body: JSON.stringify({ seatId: actorId, command: { id: `web-${crypto.randomUUID()}`, ...command } }),
       });
       const body = await readJson<{ view?: DigitalView; error?: { message?: string } }>(response);
       if (body.view) setView(body.view);
@@ -265,9 +273,9 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
           <Panel tone="forest" title={`${phaseLabel(trackPhase(view.phase))} Phase`} icon="hourglass" kicker={`Round ${view.round}`}>
             <p>The castle resolves the cards. Choose the action.</p>
             <div className="button-row">
-              <button className="secondary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "defend" })}>Defend</button>
-              <button className="secondary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "restore" })}>Restore this room</button>
-              <button className="btn-primary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "finish" })}>Finish turn</button>
+              <button className="secondary" type="button" disabled={busy || !canAct || (seat?.ap ?? 0) < 1} onClick={() => void send({ type: "defend" })}>Defend</button>
+              <button className="secondary" type="button" disabled={busy || !canAct || !room?.cleared || room.restored || room.lost || room.kind === "entrance" || (seat?.ap ?? 0) < 1 || (seat?.mana ?? 0) < 2} onClick={() => void send({ type: "restore" })}>Restore this room</button>
+              <button className="btn-primary" type="button" disabled={busy || (!canAct && !canShop)} onClick={() => void send({ type: "finish" })}>Finish turn</button>
             </div>
             <ul className="log-list" aria-label="Activity log">
               {view.log.slice(-4).reverse().map((event) => <li key={event.n}><span>{event.text}</span></li>)}
@@ -290,15 +298,20 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
                       <p>Ward {seat.ward} · AP {seat.ap} · Mana {seat.mana} · Essence {seat.essence}</p>
                       <p>Petal {seat.petal} · Momentum {seat.momentum} · Fate {seat.fate}</p>
                     </div>
+                    {localAllies.length > 0 ? <label>Ally target <select value={selectedAlly?.id ?? ""} onChange={(event) => setAllyId(event.target.value)}>{localAllies.map((ally) => <option key={ally.id} value={ally.id}>{ally.name}</option>)}</select></label> : null}
+                    {seat.heroId === "old-stranger" ? <button className="secondary" type="button" disabled={busy || !canAct} onClick={() => void send({ type: "inspect" })}>Inspect forecast</button> : null}
+                    <p className="small">Enemy target: {selected?.name ?? "No enemy selected"}</p>
                     <div className="enemy-row" aria-label="Hand">
                       {seat.hand?.length ? seat.hand.map((card) => (
                         <article key={card.iid} className="enemy-card">
                           <h3 className="enemy-name">{card.name}</h3>
                           <p className="enemy-sub">{card.ap} AP · {card.mana} Mana{card.essence ? ` · ${card.essence} Essence` : ""}</p>
                           <div className="parchment-inset enemy-intent"><p>{card.text}</p></div>
-                          <button className="btn-primary" type="button" disabled={busy || card.kind === "corruption" || card.timing === "reaction"} onClick={() => void send({ type: "play", cardIid: card.iid, enemyId: here[0]?.id, allyId: seat.id })}>
-                            Play {card.name}
-                          </button>
+                          {card.timing === "reaction" ? (
+                            <button className="btn-primary" type="button" disabled={busy || !canReact || seat.ap < card.ap || seat.mana < card.mana || seat.essence < card.essence} onClick={() => void send({ type: "react", cardIid: card.iid })}>React with {card.name}</button>
+                          ) : (
+                            <button className="btn-primary" type="button" disabled={busy || !canAct || card.kind === "corruption" || (card.needsEnemy && !selected) || seat.ap < card.ap || seat.mana < card.mana || seat.essence < card.essence} onClick={() => void send({ type: "play", cardIid: card.iid, enemyId: selected?.id, allyId: selectedAlly?.id })}>Play {card.name}</button>
+                          )}
                         </article>
                       )) : <p>No cards in hand.</p>}
                     </div>
@@ -314,7 +327,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
                           <h3 className="enemy-name">{offer.name}</h3>
                           <p className="enemy-sub">{offer.price} Essence</p>
                           <div className="parchment-inset enemy-intent"><p>{offer.text}</p></div>
-                          <button className="btn-primary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: offer.kind === "evolution" ? "evolve" : "buy", offerId: offer.id })}>
+                          <button className="btn-primary" type="button" disabled={busy || !canShop || (seat?.essence ?? 0) < offer.price} onClick={() => void send({ type: offer.kind === "evolution" ? "evolve" : "buy", offerId: offer.id })}>
                             {offer.kind === "evolution" ? "Evolve" : "Buy"} {offer.name}
                           </button>
                         </article>
@@ -338,7 +351,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
                 </div>
               )}
               {selected ? (
-                <button className="btn-primary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "strike", enemyId: selected.id })}>Strike {selected.name}</button>
+                <button className="btn-primary" type="button" disabled={busy || !canAct || (seat?.ap ?? 0) < 1} onClick={() => void send({ type: "strike", enemyId: selected.id })}>Strike {selected.name}</button>
               ) : null}
             </Panel>
             {elsewhere.length > 0 ? (
@@ -362,7 +375,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
                   currentRoomId={seat?.roomId ?? null}
                   players={players}
                   enemies={enemies}
-                  disabled={busy || !actorId}
+                  disabled={busy || !canAct || (seat?.ap ?? 0) < 1}
                   onMove={(roomId) => {
                     const destination = rooms.find((entry) => entry.id === roomId);
                     if (destination?.locked) {
@@ -375,14 +388,14 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
                 />
                 <div className="button-row">
                   {links.map((next) => next ? (
-                    <button key={next.id} className="btn-primary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "move", roomId: next.id })}>Move to {next.name}</button>
+                    <button key={next.id} className="btn-primary" type="button" disabled={busy || !canAct || (seat?.ap ?? 0) < 1} onClick={() => void send({ type: "move", roomId: next.id })}>Move to {next.name}</button>
                   ) : null)}
-                  {room?.kind === "research" ? <button className="secondary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "progress" })}>Advance research</button> : null}
+                  {room?.kind === "research" && !room.cleared ? <button className="secondary" type="button" disabled={busy || !canAct || (seat?.ap ?? 0) < 1} onClick={() => void send({ type: "progress" })}>Advance research</button> : null}
                   {room?.kind === "risk" && !room.cleared ? (
                     <>
-                      <button className="secondary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "risk", optionId: "secure" })}>Secure the risk</button>
-                      <button className="secondary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "risk", optionId: "take" })}>Take the risk</button>
-                      <button className="secondary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "risk", optionId: "abandon" })}>Abandon the room</button>
+                      <button className="secondary" type="button" disabled={busy || !canAct} onClick={() => void send({ type: "risk", optionId: "secure" })}>Secure the risk</button>
+                      <button className="secondary" type="button" disabled={busy || !canAct} onClick={() => void send({ type: "risk", optionId: "take" })}>Take the risk</button>
+                      <button className="secondary" type="button" disabled={busy || !canAct} onClick={() => void send({ type: "risk", optionId: "abandon" })}>Abandon the room</button>
                     </>
                   ) : null}
                 </div>

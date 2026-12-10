@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Panel } from "@/components/ui/frame";
+import { readJson } from "@/lib/client/read-json";
 
 export default function JoinDigitalPage() {
   const router = useRouter();
@@ -12,18 +13,22 @@ export default function JoinDigitalPage() {
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
-    const response = await fetch(`/api/digital/sessions/${code.trim()}/join`, { method: "POST" });
-    const body = (await response.json()) as { error?: { message?: string } };
-    if (!response.ok) {
-      setError(body.error?.message ?? "That code did not join.");
-      return;
+    try {
+      const response = await fetch(`/api/digital/sessions/${code.trim()}/join`, { method: "POST" });
+      const body = await readJson<{ error?: { message?: string } }>(response);
+      if (!response.ok) {
+        setError(body.error?.message ?? "That code did not join.");
+        return;
+      }
+      router.push(`/digital/${code.trim()}`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The castle did not answer.");
     }
-    router.push(`/digital/${code.trim()}`);
   }
 
   return (
     <main className="gate-layout stack">
-      <Panel title="Join a digital game">
+      <Panel title="Join Adventure">
         <form onSubmit={(event) => void onSubmit(event)} className="stack-sm">
           <label>
             Join code

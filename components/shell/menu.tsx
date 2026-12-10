@@ -5,30 +5,23 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icons";
 import { Panel } from "@/components/ui/frame";
 import { Flourish, Lily, PetalDrift } from "@/components/ui/ornaments";
-import { phaseLabel } from "@/lib/ui/display";
-import type { Phase } from "@/lib/domain/public";
+import { readJson } from "@/lib/client/read-json";
 
-interface ListedSession {
+interface ListedGame {
   id: string;
-  joinCode: string;
-  status: string;
-  phase: string;
   round: number;
-  role: string;
-  label: string;
-  lastSeen?: string;
+  phase: string;
 }
 
 export function Menu() {
-  const [sessions, setSessions] = useState<ListedSession[] | null>(null);
+  const [sessions, setSessions] = useState<ListedGame[] | null>(null);
   const [listError, setListError] = useState(false);
   useEffect(() => {
     void (async () => {
       try {
-        await fetch("/api/auth/anonymous", { method: "POST" });
-        const response = await fetch("/api/sessions");
+        const response = await fetch("/api/digital/sessions");
         if (!response.ok) throw new Error("sessions unavailable");
-        const body = (await response.json()) as { sessions?: ListedSession[] };
+        const body = await readJson<{ sessions?: ListedGame[] }>(response);
         setSessions(body.sessions ?? []);
       } catch {
         setListError(true);
@@ -44,12 +37,12 @@ export function Menu() {
         <div className="menu-title">
           <Lily size={92} className="lily-crest" />
           <h1 id="menu-title">When the<br />Flowers Fade</h1>
-          <p className="menu-kicker">DIGITAL COMPANION</p>
+          <p className="menu-kicker">THE ADVENTURE</p>
           <Flourish width={260} />
-          <p className="menu-tag">A Cooperative Tabletop Adventure</p>
+          <p className="menu-tag">A Cooperative Adventure</p>
         </div>
         <nav className="menu-actions" aria-label="Adventure">
-          <Link className="menu-plaque" href="/adventure/new">
+          <Link className="menu-plaque" href="/digital">
             <Icon name="castle" size={44} />
             <span>
               <span className="menu-plaque-title">Create Adventure</span>
@@ -58,7 +51,7 @@ export function Menu() {
             </span>
             <Icon name="arrow" size={28} />
           </Link>
-          <Link className="menu-plaque" href="/join">
+          <Link className="menu-plaque" href="/digital/join">
             <Icon name="party" size={44} />
             <span>
               <span className="menu-plaque-title">Join Adventure</span>
@@ -71,7 +64,6 @@ export function Menu() {
         <div className="menu-minor">
           <Link className="btn secondary" href="#continue"><Icon name="bookmark" size={18} />Continue Adventure</Link>
           <Link className="btn secondary" href="/rules"><Icon name="question" size={18} />How to Play</Link>
-          <Link className="btn secondary" href="/digital">Digital game</Link>
           <Link className="btn secondary" href="/settings"><Icon name="gear" size={18} />Settings</Link>
         </div>
       </section>
@@ -80,19 +72,18 @@ export function Menu() {
         {sessions === null ? <p className="muted">Looking for adventures in this browser…</p> : null}
         {listError ? <p className="error" role="alert">This browser could not reach the castle. Check your connection, then reload. A failed lookup does not start a new adventure.</p> : null}
         {sessions?.length === 0 && !listError ? (
-          <p className="muted">No adventure is open in this browser yet. Create one, join with a game code, or <Link href="/join">recover a seat</Link> with the recovery code from this seat.</p>
+          <p className="muted">No adventure is open in this browser yet. Create one or join with a code.</p>
         ) : null}
         {sessions?.length ? (
           <ul>
             {sessions.map((session) => (
               <li key={session.id}>
-                <Link className="continue-link" href={hrefFor(session)}>
+                <Link className="continue-link" href={`/digital/${session.id}`}>
                   <span>
-                    <strong>{session.label}</strong>
+                    <strong>Round {session.round}</strong>
                     <br />
-                    <span className="small">{session.role === "display" ? "Shared display" : session.role === "table" ? "Table" : "Player"} · {session.status} · {session.round ? `Round ${session.round} · ` : ""}{phaseLabel(session.phase as Phase)}{session.lastSeen ? ` · last active ${new Date(session.lastSeen).toLocaleString()}` : ""}</span>
+                    <span className="small">{session.phase}</span>
                   </span>
-                  <span className="badge">{session.joinCode}</span>
                 </Link>
               </li>
             ))}
@@ -101,13 +92,4 @@ export function Menu() {
       </Panel>
     </div>
   );
-}
-
-function hrefFor(session: ListedSession): string {
-  if (session.status === "lobby") return `/session/${session.id}/lobby`;
-  if (session.status === "completed") return `/session/${session.id}/results`;
-  if (session.role === "display") return `/session/${session.id}/display`;
-  if (session.role === "table") return session.status === "setup" ? `/session/${session.id}/setup` : `/session/${session.id}/display`;
-  if (session.status === "setup") return `/session/${session.id}/setup`;
-  return `/session/${session.id}/play`;
 }

@@ -4,6 +4,7 @@ import { actionLegal, resolveIntention, summonFor } from "@/digital/engine/enemy
 import { applyCommand, createGame, fingerprint, replay } from "@/digital/engine/game";
 import { changeFading, healEnemy, hurtEnemy } from "@/digital/engine/ops";
 import { parseCommand } from "@/digital/server/command";
+import { readJson } from "@/lib/client/read-json";
 import { commandDigital, createDigital, joinDigital } from "@/digital/server/sessions";
 import { project } from "@/digital/server/view";
 import type { Command, CreateOptions, GameState } from "@/digital/engine/types";
@@ -109,7 +110,7 @@ describe("library, corruption, bosses, and seats", () => {
     }
   });
 
-  it("hides the forecast and the other hand, and rejects a foreign seat", () => {
+  it("hides the forecast and the other hand, and rejects a foreign seat", async () => {
     const hidden = createGame(options("hidden", ["orin", "mira"], { settings: { difficulty: 1, complexity: 1, durationRooms: 4 } }));
     const library = play(hidden, { id: "move", type: "move", roomId: "room-1" });
     const spawned = play(library, { id: "move-2", type: "move", roomId: "room-2" });
@@ -118,16 +119,16 @@ describe("library, corruption, bosses, and seats", () => {
     expect(secret.enemies.every((enemy) => enemy.forecast === undefined)).toBe(true);
     expect(secret.players.find((player) => player.id === "p2")?.hand).toBeUndefined();
     expect(secret.players.find((player) => player.id === "p1")?.hand?.length).toBeGreaterThan(0);
-    const created = createDigital({ controllerId: "aaa", settings: { difficulty: 1, complexity: 1, durationRooms: 4 }, heroes: ["orin"], open: 1, seed: "seat" });
-    const joined = joinDigital(created.id, "bbb");
+    const created = await createDigital({ controllerId: "aaa", settings: { difficulty: 1, complexity: 1, durationRooms: 4 }, heroes: ["orin"], open: 1, seed: "seat" });
+    const joined = await joinDigital(created.id, "bbb");
     expect(joined.ok).toBe(true);
     expect(joined.view.you).toEqual(["p2"]);
     expect(joined.view.players.find((player) => player.id === "p1")?.hand).toBeUndefined();
     expect(JSON.stringify(joined.view.enemies)).not.toContain("forecast");
-    const stolen = commandDigital(created.id, "bbb", { id: "x", type: "defend" }, "p1");
+    const stolen = await commandDigital(created.id, "bbb", { id: "x", type: "defend" }, "p1");
     expect(stolen.ok).toBe(false);
     const before = stolen.hash;
-    const own = commandDigital(created.id, "aaa", { id: "d", type: "defend" }, "p1");
+    const own = await commandDigital(created.id, "aaa", { id: "d", type: "defend" }, "p1");
     expect(own.ok).toBe(true);
     expect(own.hash).not.toBe(before);
     const replayed = replay(own.view ? {
@@ -139,6 +140,11 @@ describe("library, corruption, bosses, and seats", () => {
       ],
     } : options("no"), [{ command: { id: "d", type: "defend" }, seatId: "p1" }]);
     expect(replayed.hash).toBe(own.hash);
+  });
+
+  it("names an empty reply instead of a parse error", async () => {
+    await expect(readJson(new Response("", { status: 500 }))).rejects.toThrow("The castle did not answer. Try again.");
+    await expect(readJson(new Response("not json", { status: 500 }))).rejects.toThrow("The castle did not answer. Try again.");
   });
 
   it("parses a move and refuses a command with no seat", () => {

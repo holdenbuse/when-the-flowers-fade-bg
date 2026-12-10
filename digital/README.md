@@ -1,8 +1,8 @@
 # Digital game
 
-The automated game lives here and under `app/digital` and `app/api/digital`. The physical companion keeps using `lib/`, the companion routes, and `supabase/migrations/0001_session_authority.sql`. This game does not write `private.save_bucket`, the production Vercel cache, or a live companion session.
+This is the game. Home, Create Adventure, Join Adventure, and Continue open it. The old companion routes remain in the repo and are not linked from the menu. This game does not write `private.save_bucket` or the companion cache namespace `wtff-adventure`.
 
-Rules version `digital-1`. Catalog version `digital-candidate-1`. Saves are JSON files in `digital/store/runtime/`, which is gitignored, plus the process memory map `__wtffDigital`. The seat cookie is `wtff_digital`, not `wtff_seat`.
+Rules version `digital-1`. Catalog version `digital-candidate-1`. Saves live in process memory (`__wtffDigital`) and, when the disk allows, JSON files under `digital/store/runtime/` or `/tmp/wtff-digital`. On Vercel they also use the cache namespace `wtff-digital`. A save that cannot be written does not erase the JSON reply. The seat cookie is `wtff_digital`, not `wtff_seat`.
 
 When the original card catalog arrives, place it at `digital/source/` and record its checksum in [CONTENT_COVERAGE.md](../CONTENT_COVERAGE.md). Until then, 21 roadmap clauses are `specified` and the other executable rows are `candidate`.
 

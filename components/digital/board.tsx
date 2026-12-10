@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Panel } from "@/components/ui/frame";
 import type { DigitalView } from "@/digital/server/view";
+import { readJson } from "@/lib/client/read-json";
 
 export function DigitalBoard({ sessionId }: { sessionId: string }) {
   const [view, setView] = useState<DigitalView | null>(null);
@@ -11,13 +12,18 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const response = await fetch(`/api/digital/sessions/${sessionId}`);
-    const body = (await response.json()) as { view?: DigitalView; error?: { message?: string } };
-    if (!response.ok || !body.view) {
-      setError(body.error?.message ?? "This digital adventure is not on this server.");
-      return;
+    try {
+      const response = await fetch(`/api/digital/sessions/${sessionId}`);
+      const body = await readJson<{ view?: DigitalView; error?: { message?: string } }>(response);
+      if (!response.ok || !body.view) {
+        setError(body.error?.message ?? "This digital adventure is not on this server.");
+        return;
+      }
+      setError(null);
+      setView(body.view);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The castle did not answer.");
     }
-    setView(body.view);
   }, [sessionId]);
 
   useEffect(() => {
@@ -39,9 +45,11 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ seatId, command: { id: `web-${view.commandCount + 1}`, ...command } }),
       });
-      const body = (await response.json()) as { view?: DigitalView; error?: { message?: string } };
+      const body = await readJson<{ view?: DigitalView; error?: { message?: string } }>(response);
       if (body.view) setView(body.view);
       if (!response.ok) setError(body.error?.message ?? "That action was refused.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The castle did not answer.");
     } finally {
       setBusy(false);
     }
@@ -49,11 +57,16 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
 
   async function reset() {
     setBusy(true);
-    const response = await fetch(`/api/digital/sessions/${sessionId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reset" }) });
-    const body = (await response.json()) as { view?: DigitalView; error?: { message?: string } };
-    if (body.view) setView(body.view);
-    if (!response.ok) setError(body.error?.message ?? "The adventure did not reset.");
-    setBusy(false);
+    try {
+      const response = await fetch(`/api/digital/sessions/${sessionId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "reset" }) });
+      const body = await readJson<{ view?: DigitalView; error?: { message?: string } }>(response);
+      if (body.view) setView(body.view);
+      if (!response.ok) setError(body.error?.message ?? "The adventure did not reset.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The castle did not answer.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!view) return <main className="gate-layout stack"><p>{error ?? "Opening the castle…"}</p></main>;

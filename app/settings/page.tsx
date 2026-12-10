@@ -20,7 +20,7 @@ export default function SettingsPage() {
           <input type="checkbox" checked={reduced} onChange={(event) => writePreference("wtff-motion", event.target.checked)} />
           <span>Reduce motion (stops drifting petals and blooming animations)</span>
         </label>
-        <p className="small muted">Controls aim for a 48 pixel touch size. Icons are paired with text. Family colors never stand in for the physical Fading tracker.</p>
+        <p className="small muted">Controls aim for a 48 pixel touch size. Icons are paired with text. Family colors never stand in for Fading.</p>
       </Panel>
       <Panel tone="forest" title="Pictures" icon="sparkle">
         <p>There is no upload button. Replace the picture file in the project, then redeploy. The app uses the first file it finds.</p>

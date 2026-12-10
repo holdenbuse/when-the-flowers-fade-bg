@@ -19,7 +19,7 @@ export function SiteHeader() {
         <Lily size={46} />
         <span className="brand-text" aria-hidden>
           <span className="brand-title">When the Flowers Fade</span>
-          <span className="brand-sub">DIGITAL COMPANION</span>
+          <span className="brand-sub">THE ADVENTURE</span>
         </span>
       </Link>
       <nav className="site-nav" aria-label="Site">

@@ -17,7 +17,7 @@ const garamond = EB_Garamond({ subsets: ["latin"], variable: "--font-garamond", 
 
 export const metadata: Metadata = {
   title: "When the Flowers Fade",
-  description: "A browser companion for the cooperative physical adventure. The cards stay on the table.",
+  description: "A cooperative adventure. The castle plays the rules. You choose the actions.",
 };
 
 export const viewport: Viewport = {

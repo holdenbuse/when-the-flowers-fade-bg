@@ -6,6 +6,7 @@ import Link from "next/link";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
 import { Panel } from "@/components/ui/frame";
 import type { DigitalSettings, HeroId } from "@/digital/engine/types";
+import { readJson } from "@/lib/client/read-json";
 
 const DURATIONS = [4, 6, 10, 15, 20] as const;
 
@@ -34,7 +35,7 @@ export function DigitalSetup() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ settings, heroes, open, ...extra }),
       });
-      const body = (await response.json()) as { id?: string; error?: { message?: string } };
+      const body = await readJson<{ id?: string; error?: { message?: string } }>(response);
       if (!response.ok || !body.id) throw new Error(body.error?.message ?? "The adventure did not start.");
       router.push(`/digital/${body.id}`);
     } catch (caught) {
@@ -45,9 +46,9 @@ export function DigitalSetup() {
 
   return (
     <main className="gate-layout stack">
-      <Panel title="Digital game" kicker="Automated rules">
-        <p>The castle plays itself. You choose the actions. Cards marked as candidates are playable stand-ins until the source catalog is in the repo.</p>
-        <p><Link href="/digital/codex">Card codex</Link> · <Link href="/digital/join">Join with a code</Link> · <Link href="/">Companion menu</Link></p>
+      <Panel title="Create Adventure" kicker="Automated rules">
+        <p>The castle plays the rules. You choose the actions. Cards marked as candidates are playable stand-ins until the source catalog is in the repo.</p>
+        <p><Link href="/digital/codex">Card codex</Link> · <Link href="/digital/join">Join with a code</Link> · <Link href="/">Home</Link></p>
       </Panel>
       <form className="stack" onSubmit={(event) => { event.preventDefault(); void begin(); }}>
         <fieldset className="choice-group">

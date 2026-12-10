@@ -3,8 +3,8 @@ import { expect, test } from "@playwright/test";
 test("a solo digital adventure can move, defend, and restore", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  await page.getByRole("link", { name: "Digital game" }).click();
-  await expect(page.getByRole("heading", { name: "Digital game" })).toBeVisible();
+  await page.getByRole("link", { name: "Create Adventure" }).click();
+  await expect(page.getByRole("heading", { name: "Create Adventure" })).toBeVisible();
   await page.getByRole("button", { name: "Begin digital game" }).click();
   await expect(page.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
   await expect(page.getByText("No enemies here.")).toBeVisible();

@@ -222,7 +222,7 @@ export function createGame(options: CreateOptions): GameState {
   };
   state.players = options.seats.map((seat) => blankPlayer(seat, "room-0"));
   if (!options.bossId) {
-    const pool = BOSSES.filter((boss) => boss.randomPool && options.settings.difficulty >= boss.minDifficulty && options.settings.durationRooms >= boss.minDurationRooms);
+    const pool = BOSSES.filter((boss) => boss.randomPool && options.settings.difficulty >= boss.minDifficulty && options.settings.complexity >= boss.minComplexity && options.settings.durationRooms >= boss.minDurationRooms);
     const source = pool.length > 0 ? pool : BOSSES.filter((boss) => boss.id === "hollow-king");
     const pick = nextInt(state.rng.map, source.length);
     state.rng.map = pick.state;
@@ -259,6 +259,7 @@ function ready(player: PlayerState, state: GameState): void {
   if (player.cannotActUntil > state.round) throw new RuleError("reviving", `${player.name} cannot act until next round.`);
   if (state.phase !== "action" && state.phase !== "library") throw new RuleError("phase", "That action waits for the action phase.");
   if (state.pending) throw new RuleError("pending", "Resolve the current choice first.");
+  if (player.finished) throw new RuleError("finished", "This character has finished the current phase.");
 }
 
 function moveZone(state: GameState, player: PlayerState, iid: string, zone: CardInstance["zone"]): void {
@@ -675,7 +676,12 @@ function stepQueue(state: GameState): void {
     const enemy = state.enemies.find((entry) => entry.id === id);
     if (!enemy || enemy.defeated || !enemy.intention) continue;
     const damaging = ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10", "F02"].includes(enemy.intention.actionId);
-    const reactors = state.players.filter((player) => !player.downed && !player.reactionUsed && player.hand.some((iid) => CARD_BY_ID.get(state.cards[iid]?.defId ?? "")?.timing === "reaction"));
+    const hasLocalVictim = enemy.intention.targetIds.some((id) => livingPlayers(state, enemy.roomId).some((player) => player.id === id));
+    const reactors = hasLocalVictim ? livingPlayers(state, enemy.roomId).filter((player) => !player.reactionUsed && player.hand.some((iid) => {
+      const inst = state.cards[iid];
+      const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
+      return Boolean(inst && inst.ownerId === player.id && inst.zone === "hand" && def?.timing === "reaction" && canPay(player, def));
+    })) : [];
     if (damaging && reactors.length > 0) {
       state.enemyQueue.unshift(id);
       state.pending = { kind: "reaction", prompt: `${enemy.name} is about to act. React or pass.`, seatIds: reactors.map((entry) => entry.id), passed: [], cursor: 0, enemyId: enemy.id, actionId: enemy.intention.actionId, targetIds: enemy.intention.targetIds, copiedActionId: enemy.intention.copiedActionId };
@@ -716,6 +722,7 @@ function cleanup(state: GameState): void {
     player.taxPending = false;
   }
   state.harmonyRuleUsed = false;
+  for (const card of Object.values(state.cards)) card.usedThisRound = false;
   for (const enemy of state.enemies) {
       enemy.marks = { growth: 0, radiance: 0, resonance: 0 };
       enemy.answered = false;
@@ -762,7 +769,7 @@ function restore(state: GameState, player: PlayerState): void {
   if (room.lost) throw new RuleError("restore", "This room is lost.");
   if (room.restored) throw new RuleError("restore", "This room is already restored.");
   if (livingEnemies(state, room.id).length > 0) throw new RuleError("restore", "Enemies still hold this room.");
-  if (room.progress < room.progressNeed) throw new RuleError("restore", "The room's objective is unfinished.");
+  if (!room.cleared || room.progress < room.progressNeed) throw new RuleError("restore", "The room's objective is unfinished.");
   if (player.ap < 1 || player.mana < 2) throw new RuleError("cost", "Restoring costs 1 AP and 2 Mana.");
   player.ap -= 1;
   player.mana -= 2;
@@ -893,11 +900,15 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
   if (command.type === "react" && state.pending?.kind === "reaction") {
     const inst = state.cards[command.cardIid];
     const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
-    if (!inst || !def || def.timing !== "reaction" || inst.ownerId !== player.id) throw new RuleError("card", "That is not a reaction you can play.");
+    const pending = state.pending;
+    if (!pending.seatIds.includes(player.id) || pending.passed.includes(player.id) || player.downed) throw new RuleError("reaction", "This character has no remaining reaction window.");
+    if (!inst || !def || def.timing !== "reaction" || inst.ownerId !== player.id || inst.zone !== "hand" || !player.hand.includes(inst.iid)) throw new RuleError("card", "That reaction is not in your hand.");
     if (player.reactionUsed) throw new RuleError("reaction", "You already reacted this round.");
+    const reactingEnemy = state.enemies.find((entry) => entry.id === pending.enemyId && !entry.defeated);
+    const victim = pending.targetIds.map((id) => playerById(state, id)).find((target) => target && !target.downed && target.roomId === reactingEnemy?.roomId);
+    if (!reactingEnemy || player.roomId !== reactingEnemy.roomId || !victim) throw new RuleError("target", "No eligible attacked character is in this room.");
     pay(state, player, def);
     player.reactionUsed = true;
-    const victim = playerById(state, state.pending.targetIds[0]) ?? player;
     addWardPlayer(state, victim, 2);
     say(state, "reaction", `${player.name} reacts with ${def.name}, granting 2 Ward.`, { targetId: victim.id });
     moveZone(state, player, inst.iid, "discard");
@@ -948,6 +959,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     ready(player, state);
     const room = roomOf(state, player.roomId);
     if (room.kind !== "research") throw new RuleError("objective", "This room has no research objective.");
+    if (room.cleared || room.progress >= room.progressNeed) throw new RuleError("objective", "This research is already complete.");
     if (player.ap < 1) throw new RuleError("cost", "Research costs 1 AP.");
     player.ap -= 1;
     room.progress += 1;
@@ -991,9 +1003,10 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     ready(player, state);
     const inst = state.cards[command.cardIid];
     const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
-    if (!inst || inst.zone !== "equipped" || inst.usedThisRound) throw new RuleError("card", "That item cannot be triggered.");
-    inst.usedThisRound = true;
+    if (!inst || !def || def.kind !== "equipment" || inst.ownerId !== player.id || !player.equipped.includes(inst.iid) || inst.zone !== "equipped" || inst.usedThisRound) throw new RuleError("card", "That item cannot be triggered.");
     const foe = state.enemies.find((entry) => entry.id === command.enemyId && entry.roomId === player.roomId && !entry.defeated);
+    if (needsEnemy(def) && !foe) throw new RuleError("target", "Choose a legal enemy in your room.");
+    inst.usedThisRound = true;
     const bag: Bag = { self: player, foe, foes: foe ? [foe] : [], categories: new Set(), damage: 0, growth: 0, radiance: false, consumed: false, converted: 0, skipFading: false, enchant: 0, reaction: false, spendPetal: false };
     if (def) runSteps(state, player, def.steps, bag);
     return;
@@ -1003,7 +1016,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     if (state.settings.complexity < 4) throw new RuleError("complexity", "Cleansing arrives with the Forbidden Wing.");
     const inst = state.cards[command.cardIid];
     const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
-    if (!inst || !def || def.kind !== "corruption" || inst.ownerId !== player.id) throw new RuleError("card", "Choose a corruption card you hold.");
+    if (!inst || !def || def.kind !== "corruption" || inst.ownerId !== player.id || !["hand", "discard"].includes(inst.zone)) throw new RuleError("card", "Choose a corruption card in your hand or discard.");
     if (player.essence < 2) throw new RuleError("cost", "Cleansing costs 2 Essence.");
     player.essence -= 2;
     player.hand = player.hand.filter((iid) => iid !== inst.iid);
@@ -1014,6 +1027,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     return;
   }
   if (command.type === "gift") {
+    ready(player, state);
     if (state.phase !== "library") throw new RuleError("phase", "Essence is gifted during the Library phase.");
     if (player.gifted) throw new RuleError("gift", "You already gifted Essence this phase.");
     if (player.essence < 1) throw new RuleError("cost", "You need Essence to gift.");
@@ -1078,6 +1092,7 @@ export function replay(options: CreateOptions, commands: { command: Command; sea
 }
 
 function buy(state: GameState, player: PlayerState, offerId: string): void {
+  ready(player, state);
   if (state.phase !== "library") throw new RuleError("phase", "The Library is closed.");
   if (player.purchases >= 2) throw new RuleError("purchase", "You have used both purchases.");
   const row = state.market.find((entry) => entry.offers.some((offer) => offer.id === offerId));
@@ -1099,6 +1114,7 @@ function buy(state: GameState, player: PlayerState, offerId: string): void {
 }
 
 function evolve(state: GameState, player: PlayerState, offerId: string): void {
+  ready(player, state);
   if (state.phase !== "library") throw new RuleError("phase", "The Library is closed.");
   if (player.purchases >= 2 || player.evolved) throw new RuleError("purchase", "Evolution uses a purchase, and only one evolution is allowed.");
   const row = state.market.find((entry) => entry.offers.some((offer) => offer.id === offerId));
@@ -1133,6 +1149,7 @@ function drawableCount(state: GameState, player: PlayerState): number {
 }
 
 function retire(state: GameState, player: PlayerState, iid: string): void {
+  ready(player, state);
   if (state.phase !== "library") throw new RuleError("phase", "Retirement happens in the Library phase.");
   if (player.retiredOnce) throw new RuleError("retire", "You already retired a card this phase.");
   const inst = state.cards[iid];

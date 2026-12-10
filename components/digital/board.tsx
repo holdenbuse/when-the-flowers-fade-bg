@@ -6,22 +6,12 @@ import { EnemyCard } from "@/components/enemies/enemy-card";
 import { CastleMap } from "@/components/map/castle-map";
 import { Portrait } from "@/components/portrait";
 import { LoadingBloom, PhaseTrack, RestoreProgress } from "@/components/session/parts";
-import { Icon, STAT_ICONS, type IconName } from "@/components/ui/icons";
+import { Icon, STAT_ICONS } from "@/components/ui/icons";
 import { Meter, Panel, StatPill } from "@/components/ui/frame";
 import type { DigitalView } from "@/digital/server/view";
 import { readJson } from "@/lib/client/read-json";
 import type { Phase, PublicEnemy, PublicIntention, PublicPlayer, PublicRoom, PublicSnapshot } from "@/lib/domain/public";
 import { phaseLabel, roomLabel } from "@/lib/ui/display";
-
-type Tab = "character" | "combat" | "castle" | "objectives" | "log";
-
-const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: "character", label: "Character", icon: "heart" },
-  { id: "combat", label: "Combat", icon: "swords" },
-  { id: "castle", label: "Castle", icon: "castle" },
-  { id: "objectives", label: "Objectives", icon: "flag" },
-  { id: "log", label: "Party/Log", icon: "scroll" },
-];
 
 const RESOURCES = [
   { key: "hp", label: "HP" },
@@ -123,8 +113,6 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
   const [view, setView] = useState<DigitalView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<Tab>("character");
-  const [list, setList] = useState<"room" | "all">("room");
   const [seatId, setSeatId] = useState<string | null>(null);
   const [enemyId, setEnemyId] = useState("");
   const [moveNote, setMoveNote] = useState<string | null>(null);
@@ -192,9 +180,9 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
   const room = current.rooms.find((entry) => entry.id === seat?.roomId) ?? null;
   const publicRoom = rooms.find((entry) => entry.id === room?.id) ?? null;
   const here = enemies.filter((enemy) => enemy.roomId === room?.id && !enemy.defeated);
+  const elsewhere = enemies.filter((enemy) => enemy.roomId !== room?.id && !enemy.defeated);
   const standing = enemies.filter((enemy) => !enemy.defeated);
-  const visible = (list === "room" ? enemies.filter((enemy) => enemy.roomId === room?.id) : enemies).filter((enemy) => !enemy.defeated);
-  const selected = visible.find((enemy) => enemy.id === enemyId) ?? here[0] ?? visible[0] ?? null;
+  const selected = here.find((enemy) => enemy.id === enemyId) ?? here[0] ?? null;
   const links = room?.links.map((id) => current.rooms.find((entry) => entry.id === id)).filter((entry) => entry && (entry.kind !== "final" || current.finalUnlocked)) ?? [];
   const progress = { restoreGoal: current.restoreGoal, restoredCount: current.restored, finalChamberUnlocked: current.finalUnlocked, rooms } as PublicSnapshot;
 
@@ -219,7 +207,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
   }
 
   return (
-    <div className="page stack has-bottom-tabs">
+    <div className="page stack">
       {view.outcome ? (
         <Panel tone={view.outcome.kind === "victory" ? "forest" : "plum"} title={view.outcome.kind === "victory" ? "Victory" : "Defeat"} icon={view.outcome.kind === "victory" ? "lily" : "moon"}>
           <p role="status">{view.outcome.reason}</p>
@@ -294,17 +282,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
               ))}
             </div>
           ) : null}
-          <div className="mat-tabs" role="tablist" aria-label="Personal mat">
-            {TABS.map((item) => (
-              <button key={item.id} type="button" role="tab" id={`tab-${item.id}`} aria-controls={`panel-${item.id}`} aria-selected={tab === item.id} onClick={() => setTab(item.id)}>
-                <Icon name={item.icon} size={20} />
-                {item.label}
-              </button>
-            ))}
-          </div>
-          <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="stack">
-            {tab === "character" ? (
-              <Panel tone="parchment" title="Character Mat" icon="heart">
+          <Panel tone="parchment" title="Character Mat" icon="heart">
                 {seat ? (
                   <>
                     <div className="stat-list">
@@ -345,35 +323,39 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
                   </div>
                 ) : null}
               </Panel>
-            ) : null}
-            {tab === "combat" ? (
-              <>
-                <div className="combat-tabs" role="tablist" aria-label="Enemy lists">
-                  <button type="button" role="tab" aria-selected={list === "room"} onClick={() => setList("room")}>This room</button>
-                  <button type="button" role="tab" aria-selected={list === "all"} onClick={() => setList("all")}>All enemies</button>
+            <Panel tone="forest" title="This Room" icon="swords">
+              {here.length === 0 ? <p className="muted">No enemies are in this room. The Grand Hall starts empty.</p> : (
+                <div className="enemy-row">
+                  {here.map((enemy) => (
+                    <EnemyCard
+                      key={enemy.id}
+                      enemy={enemy}
+                      intention={intentionFor(enemy, view.round, view.enemies.find((entry) => entry.id === enemy.id)?.intention ?? null)}
+                      selected={enemy.id === selected?.id}
+                      onSelect={() => setEnemyId(enemy.id)}
+                    />
+                  ))}
                 </div>
-                <Panel tone="forest" title={list === "room" ? "This Room" : "All Enemies"} icon="swords">
-                  {visible.length === 0 ? <p className="muted">{list === "room" ? "No enemies are in this room. The Grand Hall starts empty." : "No enemies have been met yet."}</p> : (
-                    <div className="enemy-row">
-                      {visible.map((enemy) => (
-                        <EnemyCard
-                          key={enemy.id}
-                          enemy={enemy}
-                          intention={intentionFor(enemy, view.round, view.enemies.find((entry) => entry.id === enemy.id)?.intention ?? null)}
-                          selected={enemy.id === selected?.id}
-                          onSelect={() => setEnemyId(enemy.id)}
-                        />
-                      ))}
-                    </div>
-                  )}
-                  {selected && selected.roomId === room?.id ? (
-                    <button className="btn-primary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "strike", enemyId: selected.id })}>Strike {selected.name}</button>
-                  ) : selected ? <p className="note">You can damage {selected.name} only while you are in {roomLabel(selected.roomName)}.</p> : null}
-                </Panel>
-              </>
+              )}
+              {selected ? (
+                <button className="btn-primary" type="button" disabled={busy || !actorId} onClick={() => void send({ type: "strike", enemyId: selected.id })}>Strike {selected.name}</button>
+              ) : null}
+            </Panel>
+            {elsewhere.length > 0 ? (
+              <Panel tone="night" title="Enemies elsewhere" icon="swords">
+                <div className="enemy-row">
+                  {elsewhere.map((enemy) => (
+                    <EnemyCard
+                      key={enemy.id}
+                      enemy={enemy}
+                      intention={intentionFor(enemy, view.round, view.enemies.find((entry) => entry.id === enemy.id)?.intention ?? null)}
+                    />
+                  ))}
+                </div>
+                <p className="small muted">You can damage an enemy only while you are in its room.</p>
+              </Panel>
             ) : null}
-            {tab === "castle" ? (
-              <Panel tone="forest" title="Castle" icon="castle">
+            <Panel tone="forest" title="Castle" icon="castle">
                 <RestoreProgress snapshot={progress} />
                 <CastleMap
                   rooms={rooms}
@@ -413,9 +395,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
                   </p>
                 ) : null}
               </Panel>
-            ) : null}
-            {tab === "objectives" ? (
-              <Panel tone="night" title="Objectives" icon="flag" kicker={`Round ${view.round}`}>
+            <Panel tone="night" title="Objectives" icon="flag" kicker={`Round ${view.round}`}>
                 <RestoreProgress snapshot={progress} />
                 <ol className="phase-list">
                   <li><span>Restore {view.restoreGoal} rooms. {view.finalUnlocked ? "The final chamber is unlocked." : `${view.restored} restored so far.`}</span></li>
@@ -428,10 +408,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
                   ))}
                 </ul>
               </Panel>
-            ) : null}
-            {tab === "log" ? (
-              <>
-                <Panel tone="forest" title="Party" icon="party">
+            <Panel tone="forest" title="Party" icon="party">
                   <ul className="party-list" aria-label="Party">
                     {view.players.map((player) => (
                       <li key={player.id} className={`party-row${player.downed ? " downed" : ""}${player.yours ? " me" : ""}`}>
@@ -452,16 +429,13 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
                   </ul>
                   {view.openSeats.length ? <p className="small">{view.openSeats.map((seatEntry) => seatEntry.name).join(", ")} can still be joined.</p> : null}
                 </Panel>
-                <Panel tone="parchment" title="Log" icon="scroll">
+            <Panel tone="parchment" title="Log" icon="scroll">
                   <ul className="log-list" aria-label="Full log">
                     {[...view.log].reverse().map((event) => <li key={event.n}><span>{event.text}</span></li>)}
                   </ul>
                   <p><Link href="/digital">New adventure</Link> · <Link href="/digital/codex">Codex</Link></p>
                   {view.outcome || view.practice ? <button className="secondary" type="button" disabled={busy} onClick={() => void reset()}>Play again</button> : null}
-                </Panel>
-              </>
-            ) : null}
-          </div>
+            </Panel>
         </div>
       </div>
     </div>

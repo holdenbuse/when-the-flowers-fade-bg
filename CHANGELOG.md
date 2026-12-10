@@ -31,5 +31,7 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 - `/digital` can start a game, move, defend, restore, and accept a second browser on an open seat.
 - Home Create Adventure, Join Adventure, and Continue open this game. A failed save still returns JSON, and a hosted game is stored in the `wtff-digital` cache, separate from companion sessions.
 - The digital setup, join, and board use the existing portraits, castle map, enemy cards, and frames.
+- Open seats are boxes from 0 to 5. Zero starts the game. One to five shows a join code before the board.
+- The board is one page: character, the room, the castle, objectives, the party, and the log.
 - No production deploy, no graphics pass, and no human playtest.
 

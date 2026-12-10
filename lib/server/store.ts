@@ -12,6 +12,14 @@ import type { Actor, GameCommand, Membership, SessionState } from "@/lib/domain/
 import { commitSession, databaseConfigured, deleteSession, loadSession, loadSessionByJoinCode, loadStore, resetDatabase } from "@/lib/server/db";
 import { digest, payloadHash } from "@/lib/server/hash";
 import { isRetryable } from "@/lib/server/parse-command";
+import {
+  readSharedByCode,
+  readSharedSession,
+  removeSharedSession,
+  sharedSessionsActive,
+  writeSharedSession,
+  type WriteMode,
+} from "@/lib/server/shared-sessions";
 
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -169,6 +177,44 @@ export class MemoryStore {
     this.remote = this.remote.then(() => this.commitRemote(), () => this.commitRemote());
   }
 
+  /**
+   * Put this adventure where every server can read it before the browser is told it exists.
+   * `from` is the revision the edit started at, so an older server cannot overwrite a newer one.
+   */
+  private async persistShared(sessionId: string, mode: WriteMode): Promise<"ok" | "stale" | "unavailable"> {
+    const bucket = this.sessions.get(sessionId);
+    if (!bucket) return "ok";
+    distinctLogIds(bucket.state);
+    let wrote: "ok" | "stale" | "skipped" | "unavailable" = "skipped";
+    try {
+      wrote = await writeSharedSession(bucket, mode);
+    } catch {
+      return sharedSessionsActive() ? "unavailable" : "ok";
+    }
+    if (wrote === "stale") {
+      const fresh = await readSharedSession(sessionId).catch(() => null);
+      if (fresh && fresh.state.revision >= bucket.state.revision) this.sessions.set(sessionId, fresh);
+      return "stale";
+    }
+    if (wrote === "unavailable") return "unavailable";
+    this.save(sessionId);
+    return "ok";
+  }
+
+  private conflict(sessionId: string, authUserId: string): StoreResult {
+    const bucket = this.sessions.get(sessionId);
+    return {
+      ok: false,
+      error: { code: "revision_conflict", message: "The table changed before this edit. Review the updated numbers and try again." },
+      snapshot: bucket ? projectSession(bucket.state) : undefined,
+      viewer: bucket ? viewerFrom(bucket.state, authUserId) ?? undefined : undefined,
+    };
+  }
+
+  private unreachableResult(): StoreResult {
+    return { ok: false, error: { code: "unavailable", message: "The castle could not be reached. This screen will try again." } };
+  }
+
   private writeFile(): void {
     if (!this.persistPath) return;
     if (this.timer) clearTimeout(this.timer);
@@ -253,7 +299,23 @@ export class MemoryStore {
   }
 
   private async freshen(sessionId: string): Promise<Bucket | null> {
-    const local = this.sessions.get(sessionId) ?? null;
+    let local = this.sessions.get(sessionId) ?? null;
+    if (sharedSessionsActive()) {
+      try {
+        const shared = await readSharedSession(sessionId);
+        this.unreachable.delete(sessionId);
+        if (shared && (!local || shared.state.revision >= local.state.revision)) {
+          this.sessions.set(sessionId, shared);
+          local = shared;
+        } else if (local && (!shared || local.state.revision > shared.state.revision)) {
+          await writeSharedSession(local, { heal: true }).catch(() => undefined);
+        }
+      } catch {
+        if (!local) this.loadMerge();
+        if (!this.sessions.get(sessionId)) this.unreachable.add(sessionId);
+      }
+    }
+    local = this.sessions.get(sessionId) ?? local;
     if (!databaseConfigured()) {
       if (local) return local;
       this.loadMerge();
@@ -262,7 +324,11 @@ export class MemoryStore {
     try {
       const loaded = await this.readDb(() => loadSession(sessionId));
       this.unreachable.delete(sessionId);
-      if (loaded && (!local || loaded.state.revision >= local.state.revision)) this.sessions.set(sessionId, loaded);
+      if (loaded && (!local || loaded.state.revision > local.state.revision)) {
+        this.sessions.set(sessionId, loaded);
+        local = loaded;
+        if (sharedSessionsActive()) await writeSharedSession(loaded, { heal: true }).catch(() => undefined);
+      }
     } catch {
       if (!local) this.loadMerge();
       if (!this.sessions.get(sessionId)) this.unreachable.add(sessionId);
@@ -272,14 +338,32 @@ export class MemoryStore {
 
   private async freshenByCode(joinCode: string): Promise<Bucket | null> {
     const code = joinCode.toUpperCase();
-    const local = [...this.sessions.values()].find((entry) => entry.state.joinCode === code) ?? null;
-    if (!databaseConfigured()) return local;
+    let local = [...this.sessions.values()].find((entry) => entry.state.joinCode === code) ?? null;
+    if (sharedSessionsActive()) {
+      try {
+        const shared = await readSharedByCode(code);
+        if (shared && (!local || shared.state.revision >= local.state.revision)) {
+          this.sessions.set(shared.state.id, shared);
+          local = shared;
+          this.unreachable.delete(shared.state.id);
+        } else if (local && (!shared || local.state.revision > shared.state.revision)) {
+          await writeSharedSession(local, { heal: true }).catch(() => undefined);
+        }
+        this.unreachable.delete(code);
+      } catch {
+        if (!local) this.unreachable.add(code);
+      }
+    }
+    if (!databaseConfigured()) return local ?? [...this.sessions.values()].find((entry) => entry.state.joinCode === code) ?? null;
     try {
       const loaded = await this.readDb(() => loadSessionByJoinCode(code));
       if (!loaded) return local;
       this.unreachable.delete(loaded.state.id);
       const current = this.sessions.get(loaded.state.id);
-      if (!current || loaded.state.revision >= current.state.revision) this.sessions.set(loaded.state.id, loaded);
+      if (!current || loaded.state.revision > current.state.revision) {
+        this.sessions.set(loaded.state.id, loaded);
+        if (sharedSessionsActive()) await writeSharedSession(loaded, { heal: true }).catch(() => undefined);
+      }
       return this.sessions.get(loaded.state.id) ?? loaded;
     } catch {
       if (!local) this.unreachable.add(code);
@@ -351,7 +435,7 @@ export class MemoryStore {
   }
 
   create(authUserId: string, settings: AdventureSettings, hostPlays = false, hostCharacters = 1): Promise<StoreResult> {
-    return this.enqueue(() => {
+    return this.enqueue(async () => {
       const recoveryCode = code(10);
       const now = new Date().toISOString();
       const count = hostPlays ? Math.min(settings.playerCount, Math.max(1, Math.floor(hostCharacters) || 1)) : 0;
@@ -399,7 +483,8 @@ export class MemoryStore {
       };
       state.rng = makeRng(state.seed);
       this.sessions.set(state.id, { state, commands: {} });
-      this.save(state.id);
+      const published = await this.persistShared(state.id, { from: -1 });
+      if (published !== "ok") return this.unreachableResult();
       return { ...this.result(this.sessions.get(state.id)!, authUserId), recoveryCode };
     });
   }
@@ -419,7 +504,9 @@ export class MemoryStore {
       const existing = bucket.state.memberships.find((entry) => entry.authUserId === authUserId);
       if (existing) {
         existing.lastSeen = new Date().toISOString();
-        this.save(bucket.state.id);
+        const published = await this.persistShared(bucket.state.id, { heal: true });
+        if (published === "unavailable") return this.unreachableResult();
+        if (published === "stale") return this.conflict(bucket.state.id, authUserId);
         return this.result(bucket, authUserId, { recoveryCode: null });
       }
       const now = new Date().toISOString();
@@ -436,8 +523,11 @@ export class MemoryStore {
           displayName: "Shared display",
           skipUntilSeen: false,
         });
+        const base = bucket.state.revision;
         bucket.state.revision += 1;
-        this.save(bucket.state.id);
+        const published = await this.persistShared(bucket.state.id, { from: base });
+        if (published === "unavailable") return this.unreachableResult();
+        if (published === "stale") return this.conflict(bucket.state.id, authUserId);
         this.emit(bucket.state.id);
         return this.result(bucket, authUserId, { recoveryCode });
       }
@@ -469,8 +559,11 @@ export class MemoryStore {
         });
         if (bucket.state.log.length > 200) bucket.state.log.splice(0, bucket.state.log.length - 200);
       }
+      const base = bucket.state.revision;
       bucket.state.revision += 1;
-      this.save(bucket.state.id);
+      const published = await this.persistShared(bucket.state.id, { from: base });
+      if (published === "unavailable") return this.unreachableResult();
+      if (published === "stale") return this.conflict(bucket.state.id, authUserId);
       this.emit(bucket.state.id);
       return this.result(bucket, authUserId, { recoveryCode });
     });
@@ -491,8 +584,11 @@ export class MemoryStore {
       membership.authUserId = authUserId;
       membership.lastSeen = new Date().toISOString();
       membership.skipUntilSeen = false;
+      const base = bucket.state.revision;
       bucket.state.revision += 1;
-      this.save(bucket.state.id);
+      const published = await this.persistShared(bucket.state.id, { from: base });
+      if (published === "unavailable") return this.unreachableResult();
+      if (published === "stale") return this.conflict(bucket.state.id, authUserId);
       this.emit(bucket.state.id);
       return this.result(bucket, authUserId, { recoveryCode: null });
     });
@@ -509,7 +605,14 @@ export class MemoryStore {
           const current = this.result(bucket, authUserId);
           return { ...current, ok: false, error: { code: "command_id_reused", message: "That command id was already used for a different edit." } };
         }
-        return { ...this.result(bucket, authUserId), replayed: true };
+        const published = await this.persistShared(sessionId, { heal: true });
+        if (published === "unavailable") return this.unreachableResult();
+        if (published === "stale") {
+          const now = this.sessions.get(sessionId);
+          if (now?.commands[commandId]?.hash === hash) return { ...this.result(now, authUserId), replayed: true };
+          return this.conflict(sessionId, authUserId);
+        }
+        return { ...this.result(this.sessions.get(sessionId) ?? bucket, authUserId), replayed: true };
       }
       const actor = actorFrom(bucket.state, authUserId);
       if (!actor) return { ok: false, error: { code: "not_member", message: "You are not part of this adventure." } };
@@ -531,7 +634,8 @@ export class MemoryStore {
         };
       }
       if (!reduced.unchanged) {
-        reduced.state.revision = bucket.state.revision + 1;
+        const base = bucket.state.revision;
+        reduced.state.revision = base + 1;
         for (const entry of reduced.state.log) {
           if (entry.revision < 0) {
             entry.revision = reduced.state.revision;
@@ -542,7 +646,9 @@ export class MemoryStore {
         if (membership) membership.lastSeen = new Date().toISOString();
         bucket.state = reduced.state;
         bucket.commands[commandId] = { hash, revision: reduced.state.revision };
-        this.save(sessionId);
+        const published = await this.persistShared(sessionId, { from: base });
+        if (published === "unavailable") return this.unreachableResult();
+        if (published === "stale") return this.conflict(sessionId, authUserId);
       }
       return this.result(bucket, authUserId);
     }, sessionId);
@@ -606,7 +712,9 @@ export class MemoryStore {
       if (!bucket) return this.absent(sessionId);
       const actor = actorFrom(bucket.state, authUserId);
       if (!actor?.isHost) return { ok: false, error: { code: "not_host", message: "Only the host can delete an adventure." } };
+      const joinCode = bucket.state.joinCode;
       this.sessions.delete(sessionId);
+      await removeSharedSession(sessionId, joinCode).catch(() => undefined);
       this.removed.add(sessionId);
       this.dirty.delete(sessionId);
       this.save();
@@ -638,9 +746,12 @@ export class MemoryStore {
         return { ok: false, error: { code: "not_host", message: "Only the host who created the backup can restore it." } };
       }
       const restored = structuredClone(backup.state);
-      restored.revision = bucket.state.revision + 1;
+      const base = bucket.state.revision;
+      restored.revision = base + 1;
       bucket.state = restored;
-      this.save(sessionId);
+      const published = await this.persistShared(sessionId, { from: base });
+      if (published === "unavailable") return this.unreachableResult();
+      if (published === "stale") return this.conflict(sessionId, authUserId);
       return this.result(bucket, authUserId);
     }, sessionId);
   }

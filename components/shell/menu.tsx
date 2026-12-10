@@ -16,6 +16,9 @@ interface ListedGame {
 export function Menu() {
   const [sessions, setSessions] = useState<ListedGame[] | null>(null);
   const [listError, setListError] = useState(false);
+  const [pending, setPending] = useState<string | "all" | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(false);
   useEffect(() => {
     void (async () => {
       try {
@@ -29,6 +32,27 @@ export function Menu() {
       }
     })();
   }, []);
+
+  async function remove(ids: string[]) {
+    setDeleting(true);
+    setDeleteError(false);
+    const removed: string[] = [];
+    let failed = false;
+    for (const id of ids) {
+      try {
+        const response = await fetch(`/api/digital/sessions/${id}`, { method: "DELETE" });
+        if (response.ok || response.status === 404) removed.push(id);
+        else failed = true;
+      } catch {
+        failed = true;
+      }
+    }
+    setSessions((current) => (current ?? []).filter((session) => !removed.includes(session.id)));
+    setDeleteError(failed);
+    setPending(null);
+    setDeleting(false);
+  }
+
   return (
     <div className="menu-stage">
       <PetalDrift />
@@ -75,19 +99,41 @@ export function Menu() {
           <p className="muted">No adventure is open in this browser yet. Create one or join with a code.</p>
         ) : null}
         {sessions?.length ? (
-          <ul>
-            {sessions.map((session) => (
-              <li key={session.id}>
-                <Link className="continue-link" href={`/digital/${session.id}`}>
-                  <span>
-                    <strong>Round {session.round}</strong>
-                    <br />
-                    <span className="small">{session.phase}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul>
+              {sessions.map((session) => (
+                <li key={session.id} className="continue-row">
+                  <Link className="continue-link" href={`/digital/${session.id}`}>
+                    <span>
+                      <strong>Round {session.round}</strong>
+                      <br />
+                      <span className="small">{session.phase}</span>
+                    </span>
+                  </Link>
+                  {pending === session.id ? (
+                    <>
+                      <button className="secondary" type="button" disabled={deleting} onClick={() => void remove([session.id])}>Delete it</button>
+                      <button className="secondary" type="button" disabled={deleting} onClick={() => setPending(null)}>Keep</button>
+                    </>
+                  ) : (
+                    <button className="secondary" type="button" disabled={deleting || pending === "all"} onClick={() => setPending(session.id)}>Delete</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {pending === "all" ? (
+              <div className="stack">
+                <p>Delete every adventure saved in this browser?</p>
+                <div className="button-row">
+                  <button className="btn-primary" type="button" disabled={deleting} onClick={() => void remove(sessions.map((session) => session.id))}>Delete them</button>
+                  <button className="secondary" type="button" disabled={deleting} onClick={() => setPending(null)}>Keep them</button>
+                </div>
+              </div>
+            ) : (
+              <button className="secondary" type="button" disabled={deleting} onClick={() => setPending("all")}>Delete past adventures</button>
+            )}
+            {deleteError ? <p className="error" role="alert">One adventure could not be deleted. Try again.</p> : null}
+          </>
         ) : null}
       </Panel>
     </div>

@@ -48,3 +48,26 @@ test("the digital board stays usable on a phone width", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
 });
+
+test("past adventures can be deleted from the menu", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/digital");
+  await page.getByRole("button", { name: "Begin digital game" }).click();
+  await expect(page.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /Round 1/ })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+  expect(overflow).toBe(false);
+  await page.getByRole("button", { name: "Delete past adventures" }).click();
+  await page.getByRole("button", { name: "Keep them" }).click();
+  await expect(page.getByRole("link", { name: /Round 1/ })).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Keep", exact: true }).click();
+  await expect(page.getByRole("link", { name: /Round 1/ })).toBeVisible();
+  const href = await page.getByRole("link", { name: /Round 1/ }).getAttribute("href");
+  await page.getByRole("button", { name: "Delete past adventures" }).click();
+  await page.getByRole("button", { name: "Delete them" }).click();
+  await expect(page.getByText("No adventure is open in this browser yet.")).toBeVisible();
+  await page.goto(href ?? "/digital/missing");
+  await expect(page.getByRole("heading", { name: "The Way Is Barred" })).toBeVisible();
+});

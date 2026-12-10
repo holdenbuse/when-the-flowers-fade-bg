@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ENEMY_ACTIONS } from "@/digital/content/enemy-actions";
 import { actionLegal, resolveIntention, summonFor } from "@/digital/engine/enemy";
@@ -5,7 +8,7 @@ import { applyCommand, createGame, fingerprint, replay } from "@/digital/engine/
 import { changeFading, healEnemy, hurtEnemy } from "@/digital/engine/ops";
 import { parseCommand } from "@/digital/server/command";
 import { readJson } from "@/lib/client/read-json";
-import { commandDigital, createDigital, joinDigital } from "@/digital/server/sessions";
+import { commandDigital, createDigital, deleteDigital, joinDigital, listDigital, readDigital } from "@/digital/server/sessions";
 import { project } from "@/digital/server/view";
 import type { Command, CreateOptions, GameState } from "@/digital/engine/types";
 
@@ -140,6 +143,21 @@ describe("library, corruption, bosses, and seats", () => {
       ],
     } : options("no"), [{ command: { id: "d", type: "defend" }, seatId: "p1" }]);
     expect(replayed.hash).toBe(own.hash);
+  });
+
+  it("deletes an adventure for a seated player and leaves it for anyone else", async () => {
+    const created = await createDigital({ controllerId: "host", settings, heroes: ["orin"], open: 1 });
+    await joinDigital(created.id, "guest");
+    expect((await listDigital("host")).some((entry) => entry.id === created.id)).toBe(true);
+    expect(await deleteDigital(created.id, "stranger")).toBe(false);
+    expect(await readDigital(created.id, "host")).not.toBeNull();
+    expect(await deleteDigital("not-an-id", "host")).toBe(false);
+    expect(await deleteDigital(created.id, "guest")).toBe(true);
+    expect(await readDigital(created.id, "host")).toBeNull();
+    expect(existsSync(join(process.cwd(), "digital", "store", "runtime", `${created.id}.json`))).toBe(false);
+    expect(existsSync(join(tmpdir(), "wtff-digital", `${created.id}.json`))).toBe(false);
+    expect((await listDigital("host")).some((entry) => entry.id === created.id)).toBe(false);
+    expect((await listDigital("guest")).some((entry) => entry.id === created.id)).toBe(false);
   });
 
   it("names an empty reply instead of a parse error", async () => {

@@ -33,5 +33,6 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 - The digital setup, join, and board use the existing portraits, castle map, enemy cards, and frames.
 - Open seats are boxes from 0 to 5. Zero starts the game. One to five shows a join code before the board.
 - The board is one page: character, the room, the castle, objectives, the party, and the log.
+- Continue Adventure can delete one saved game, or every game saved in this browser.
 - No production deploy, no graphics pass, and no human playtest.
 

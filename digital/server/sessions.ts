@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
@@ -168,6 +168,35 @@ export async function joinDigital(id: string, controllerId: string): Promise<{ o
   touch(held);
   await persist(held);
   return { ok: true, view: viewOf(held, controllerId) };
+}
+
+export async function deleteDigital(id: string, controllerId: string): Promise<boolean> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return false;
+  const held = await load(id);
+  if (!held) return false;
+  if (!held.state.players.some((player) => player.controllerId === controllerId)) return false;
+  sessions().delete(id);
+  for (const dir of DIRS) {
+    try {
+      unlinkSync(join(dir, `${id}.json`));
+    } catch {
+      // This directory already has no copy.
+    }
+  }
+  try {
+    const store = await remote();
+    if (!store) return true;
+    await store.delete(`game:${id}`);
+    const owners = [...new Set(held.state.players.map((player) => player.controllerId).filter((owner) => owner && owner !== "open"))];
+    for (const owner of owners) {
+      const key = `owner:${owner}`;
+      const current = ((await store.get(key)) as string[] | null) ?? [];
+      await store.set(key, current.filter((entry) => entry !== id), { ttl: 60 * 60 * 12, name: "digital-owner" });
+    }
+  } catch {
+    // Memory and disk no longer have the adventure.
+  }
+  return true;
 }
 
 export async function resetDigital(id: string, controllerId: string): Promise<DigitalView | null> {

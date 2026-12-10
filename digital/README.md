@@ -4,7 +4,7 @@ This is the game. Home, Create Adventure, Join Adventure, and Continue open it. 
 
 Rules version `digital-1`. Catalog version `digital-candidate-1`. Saves live in process memory (`__wtffDigital`) and, when the disk allows, JSON files under `digital/store/runtime/` or `/tmp/wtff-digital`. On Vercel they also use the cache namespace `wtff-digital`. A save that cannot be written does not erase the JSON reply. The seat cookie is `wtff_digital`, not `wtff_seat`.
 
-Create Adventure asks for 0–5 open seats. Zero enters the castle immediately. One to five stays on a join code until the host chooses Enter the castle. The board shows the character, the current room, the castle, objectives, the party, and the log on one page.
+Create Adventure asks for 0–5 open seats. Zero enters the castle immediately. One to five stays on a join code until the host chooses Enter the castle. The board shows the character, the current room, the castle, objectives, the party, and the log on one page. Continue Adventure can delete one saved game, or every game saved in this browser. A delete removes it from memory, disk, and the `wtff-digital` cache.
 
 When the original card catalog arrives, place it at `digital/source/` and record its checksum in [CONTENT_COVERAGE.md](../CONTENT_COVERAGE.md). Until then, 21 roadmap clauses are `specified` and the other executable rows are `candidate`.
 

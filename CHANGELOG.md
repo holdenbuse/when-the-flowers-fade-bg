@@ -30,5 +30,6 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 - One thousand exact-engine games finished with no cutoff: 658 wins, 342 losses. A win and a loss replayed to the same hash. See [BALANCE_REPORT.md](BALANCE_REPORT.md).
 - `/digital` can start a game, move, defend, restore, and accept a second browser on an open seat.
 - Home Create Adventure, Join Adventure, and Continue open this game. A failed save still returns JSON, and a hosted game is stored in the `wtff-digital` cache, separate from companion sessions.
+- The digital setup, join, and board use the existing portraits, castle map, enemy cards, and frames.
 - No production deploy, no graphics pass, and no human playtest.
 

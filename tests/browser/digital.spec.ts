@@ -8,6 +8,7 @@ test("a solo digital adventure can move, defend, and restore", async ({ page }) 
   await page.getByRole("button", { name: "Begin digital game" }).click();
   await expect(page.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
   await expect(page.getByText("No enemies here.")).toBeVisible();
+  await page.getByRole("tab", { name: "Castle" }).click();
   await page.getByRole("button", { name: "Move to Library" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
   await page.getByRole("button", { name: "Defend" }).click();
@@ -42,6 +43,7 @@ test("the digital board stays usable on a phone width", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBe(false);
+  await page.getByRole("tab", { name: "Castle" }).click();
   await page.getByRole("button", { name: "Move to Library" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();

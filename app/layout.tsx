@@ -43,7 +43,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <main id="main">{children}</main>
           <footer className="site-footer">
             <Flourish width={70} />
-            <span>The cards are the gameplay. The table is the world. The website is the engine.</span>
+            <span>The castle plays the rules. You choose the actions.</span>
             <Flourish width={70} />
           </footer>
         </div>

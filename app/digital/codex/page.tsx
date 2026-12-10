@@ -1,23 +1,39 @@
 import Link from "next/link";
 import { CARDS, HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
-import { Panel } from "@/components/ui/frame";
+import { Portrait } from "@/components/portrait";
+import { Panel, ScreenTitle } from "@/components/ui/frame";
 
 export default function CodexPage() {
   const specified = CARDS.filter((card) => card.provenance === "specified");
   return (
-    <main className="gate-layout stack">
-      <Panel title="Codex" kicker={CARDS.length + " executable rows"}>
-        <p><Link href="/digital">Back to the digital game</Link></p>
-        <p>{specified.length} cards use the written clauses. The rest are versioned as digital-candidate-1 because the source CSV is not in this repo. Candidate text matches the steps the engine runs.</p>
+    <div className="page stack">
+      <ScreenTitle title="Card Codex" subtitle={`${specified.length} written clauses · ${CARDS.length} cards the castle can play`} />
+      <Panel tone="parchment" vines>
+        <p>The portraits are the heroes. Cards with a written clause are listed below. The other rows are playable stand-ins until the source catalog is in the repo, and their text matches the steps the castle runs.</p>
+        <p><Link href="/digital">Create Adventure</Link></p>
+      </Panel>
+      <div className="char-grid" aria-label="Heroes">
         {HERO_ORDER.map((hero) => (
-          <p key={hero}>{HERO_NAME[hero]}: {CARDS.filter((card) => card.owner === hero).length} cards.</p>
+          <article key={hero} className="char-card">
+            <Portrait artKey={hero} name={HERO_NAME[hero]} size="fill" />
+            <span className="char-plate">
+              <span className="char-name">{HERO_NAME[hero]}</span>
+              <span className="char-meta">{CARDS.filter((card) => card.owner === hero).length} cards</span>
+            </span>
+          </article>
         ))}
+      </div>
+      <Panel tone="night" title="Specified clauses" icon="book">
+        <div className="enemy-row">
+          {specified.map((card) => (
+            <article key={card.id} className="enemy-card">
+              <h3 className="enemy-name">{card.name}</h3>
+              <p className="enemy-sub">{card.id} · {card.ap} AP · {card.mana} Mana</p>
+              <div className="parchment-inset enemy-intent"><p>{card.text}</p></div>
+            </article>
+          ))}
+        </div>
       </Panel>
-      <Panel title="Specified clauses">
-        {specified.map((card) => (
-          <p key={card.id}><strong>{card.id}</strong> {card.name}. {card.ap} AP, {card.mana} Mana. {card.text}</p>
-        ))}
-      </Panel>
-    </main>
+    </div>
   );
 }

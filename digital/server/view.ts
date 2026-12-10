@@ -1,6 +1,8 @@
+import { BOSSES } from "@/content/bosses/catalog";
+import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
 import { fingerprint } from "@/digital/engine/game";
-import type { CardDef, GameState, PlayerState } from "@/digital/engine/types";
+import type { CardDef, EnemyState, GameState, PlayerState } from "@/digital/engine/types";
 
 export interface CardFace {
   iid: string;
@@ -47,17 +49,27 @@ export interface DigitalView {
     cleared: boolean;
     progress: number;
     progressNeed: number;
+    family: string;
+    x: number;
+    y: number;
   }[];
   enemies: {
     id: string;
+    defId: string;
     name: string;
     roomId: string;
+    family: string;
+    artKey: string;
+    blurb: string;
     hp: number;
     maxHp: number;
     ward: number;
+    marks: number;
     defeated: boolean;
     boss: boolean;
     intention: string | null;
+    phaseLabel: string | null;
+    passiveText: string | null;
     forecast?: string;
   }[];
   players: {
@@ -109,6 +121,24 @@ function pendingView(state: GameState, yours: string[]): DigitalView["pending"] 
   };
 }
 
+function roomPoint(index: number): { x: number; y: number } {
+  const cols = 4;
+  const row = Math.floor(index / cols);
+  const col = index % cols;
+  return { x: row % 2 === 0 ? col : cols - 1 - col, y: row };
+}
+
+function enemyFace(enemy: EnemyState): Pick<DigitalView["enemies"][number], "artKey" | "blurb" | "phaseLabel" | "passiveText" | "marks"> {
+  const marks = enemy.genericMarks + Object.values(enemy.marks).reduce((sum, value) => sum + value, 0);
+  if (enemy.boss) {
+    const boss = BOSSES.find((entry) => entry.id === enemy.defId);
+    const phase = boss?.phases.find((entry) => entry.id === enemy.phaseId);
+    return { artKey: enemy.defId, blurb: boss?.publicBlurb ?? enemy.name, phaseLabel: phase?.label ?? null, passiveText: phase?.passive ?? null, marks };
+  }
+  const def = ENEMIES.find((entry) => entry.id === enemy.defId);
+  return { artKey: def?.artKey ?? `enemy-${enemy.defId.toLowerCase()}`, blurb: def?.publicBlurb ?? enemy.name, phaseLabel: null, passiveText: null, marks };
+}
+
 function face(def: CardDef, iid: string): CardFace {
   const needsEnemy = def.steps.some((step) => step.op === "damage" || step.op === "mark" || step.op === "consume" || step.op === "convert" || step.op === "echo");
   return { iid, defId: def.id, name: def.name, text: def.text, ap: def.ap, mana: def.mana, essence: def.essence, timing: def.timing, kind: def.kind, needsEnemy };
@@ -146,13 +176,15 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     hash: fingerprint(state),
     tutorial: state.tutorial,
     practice: state.practice,
-    rooms: state.rooms.map((room) => ({
+    rooms: state.rooms.map((room, index) => ({
       id: room.id, name: room.name, kind: room.kind, links: room.links, discovered: room.discovered,
       restored: room.restored, lost: room.lost, cleared: room.cleared, progress: room.progress, progressNeed: room.progressNeed,
+      family: room.family, ...roomPoint(index),
     })),
     enemies: state.enemies.map((enemy) => ({
-      id: enemy.id, name: enemy.name, roomId: enemy.roomId, hp: enemy.hp, maxHp: enemy.maxHp, ward: enemy.ward,
-      defeated: enemy.defeated, boss: enemy.boss, intention: enemy.intention?.text ?? null,
+      id: enemy.id, defId: enemy.defId, name: enemy.name, roomId: enemy.roomId, family: enemy.family,
+      hp: enemy.hp, maxHp: enemy.maxHp, ward: enemy.ward, defeated: enemy.defeated, boss: enemy.boss,
+      intention: enemy.intention?.text ?? null, ...enemyFace(enemy),
       ...(inspected && enemy.forecast ? { forecast: enemy.forecast.text } : {}),
     })),
     players: state.players.map((player) => {

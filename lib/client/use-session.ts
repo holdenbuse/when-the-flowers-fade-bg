@@ -12,6 +12,8 @@ interface SessionBody {
 
 export function useSession(sessionId: string) {
   const revision = useRef(0);
+  const hasSnapshot = useRef(false);
+  const refreshing = useRef(false);
   const [snapshot, setSnapshot] = useState<PublicSnapshot | null>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +29,7 @@ export function useSession(sessionId: string) {
     if (body.snapshot) {
       setSnapshot(body.snapshot);
       revision.current = body.snapshot.revision;
+      hasSnapshot.current = true;
     }
     if (body.viewer) setViewer(body.viewer);
     if (body.recoveryCode) {
@@ -35,28 +38,36 @@ export function useSession(sessionId: string) {
     }
   }, [sessionId]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (thorough = true) => {
+    if (refreshing.current) return;
+    refreshing.current = true;
     let lastMessage = "The castle could not be reached. This screen will try again.";
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      try {
-        const response = await fetch(`/api/sessions/${sessionId}/snapshot`);
-        const body = (await response.json()) as SessionBody;
-        if (response.ok) {
-          apply(body);
-          setConnected(true);
-          setError(null);
-          return;
+    const attempts = thorough || !hasSnapshot.current ? 4 : 1;
+    try {
+      for (let attempt = 0; attempt < attempts; attempt += 1) {
+        try {
+          const response = await fetch(`/api/sessions/${sessionId}/snapshot`);
+          const body = (await response.json()) as SessionBody;
+          if (response.ok) {
+            apply(body);
+            setConnected(true);
+            setError(null);
+            return;
+          }
+          lastMessage = body.error?.message ?? lastMessage;
+          const retryable = body.error?.code === "invalid" || body.error?.code === "unavailable" || response.status >= 500;
+          if (!retryable) break;
+        } catch {
+          lastMessage = "The castle could not be reached. This screen will try again.";
         }
-        lastMessage = body.error?.message ?? lastMessage;
-        const retryable = body.error?.code === "invalid" || body.error?.code === "unavailable" || response.status >= 500;
-        if (!retryable) break;
-      } catch {
-        lastMessage = "The castle could not be reached. This screen will try again.";
+        if (attempt < attempts - 1) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
       }
-      if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+      setConnected(false);
+      if (hasSnapshot.current) return;
+      setError(lastMessage);
+    } finally {
+      refreshing.current = false;
     }
-    setError(lastMessage);
-    setConnected(false);
   }, [apply, sessionId]);
 
   useEffect(() => {
@@ -98,11 +109,15 @@ export function useSession(sessionId: string) {
     const pulse = setInterval(() => {
       void fetch(`/api/sessions/${sessionId}/pulse`, { method: "POST" });
     }, 20000);
+    const poll = setInterval(() => {
+      void refresh(false);
+    }, 4000);
     return () => {
       closed = true;
       source?.close();
       void channel?.unsubscribe();
       clearInterval(pulse);
+      clearInterval(poll);
     };
   }, [refresh, sessionId]);
 
@@ -136,14 +151,18 @@ export function useSession(sessionId: string) {
         setError(null);
         return true;
       }
-      if ((body.error?.code === "revision_conflict" || body.error?.code === "unavailable") && attempt < 2) continue;
+      const code = body.error?.code;
+      if ((code === "revision_conflict" || code === "unavailable" || code === "invalid") && attempt < 2) {
+        if (code !== "revision_conflict") await refresh(false);
+        continue;
+      }
       setPending(false);
       setError(body.error?.message ?? "The edit was not saved.");
       return false;
     }
     setPending(false);
     return false;
-  }, [apply, sessionId]);
+  }, [apply, refresh, sessionId]);
 
   return { snapshot, viewer, error, pending, connected, recoveryCode, send, refresh, setError };
 }

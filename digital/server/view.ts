@@ -94,7 +94,7 @@ export interface DigitalView {
     hand?: CardFace[];
   }[];
   market: { id: string; title: string; offers: { id: string; defId: string; name: string; price: number; text: string; kind: string }[] }[];
-  pending: { kind: string; prompt: string; yours: boolean; options: { id: string; label: string }[] } | null;
+  pending: { kind: string; prompt: string; yours: boolean; seatIds: string[]; options: { id: string; label: string }[] } | null;
   log: { n: number; text: string }[];
   openSeats: { id: string; name: string; heroId: string }[];
 }
@@ -103,13 +103,14 @@ function pendingView(state: GameState, yours: string[]): DigitalView["pending"] 
   const pending = state.pending;
   if (!pending) return null;
   if (pending.kind === "option") {
-    return { kind: pending.kind, prompt: pending.prompt, yours: yours.includes(pending.seatId), options: pending.options };
+    return { kind: pending.kind, prompt: pending.prompt, yours: yours.includes(pending.seatId), seatIds: yours.filter((id) => id === pending.seatId), options: pending.options };
   }
   if (pending.kind === "consent") {
     return {
       kind: pending.kind,
       prompt: pending.prompt,
       yours: pending.seatIds.some((id) => yours.includes(id) && !pending.answers[id]),
+      seatIds: pending.seatIds.filter((id) => yours.includes(id) && !pending.answers[id]),
       options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }],
     };
   }
@@ -117,6 +118,7 @@ function pendingView(state: GameState, yours: string[]): DigitalView["pending"] 
     kind: pending.kind,
     prompt: pending.prompt,
     yours: pending.seatIds.some((id) => yours.includes(id) && !pending.passed.includes(id)),
+    seatIds: pending.seatIds.filter((id) => yours.includes(id) && !pending.passed.includes(id)),
     options: [{ id: "pass", label: "Pass" }],
   };
 }
@@ -205,7 +207,7 @@ export function project(sessionId: string, state: GameState, controllerId: strin
       }),
     })),
     pending: pendingView(state, yours),
-    log: state.log.slice(-12).map((event) => ({ n: event.n, text: event.text })),
+    log: state.log.slice(-12).map((event) => ({ n: event.n, text: event.type === "draw" && !yours.includes(event.targetId ?? "") ? `${state.players.find((player) => player.id === event.targetId)?.name ?? "A character"} draws a card.` : event.text })),
     openSeats: state.players.filter((player) => player.controllerId === "open").map((player) => ({ id: player.id, name: player.name, heroId: player.heroId })),
   };
 }

@@ -34,5 +34,10 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 - Open seats are boxes from 0 to 5. Zero starts the game. One to five shows a join code before the board.
 - The board is one page: character, the room, the castle, objectives, the party, and the log.
 - Continue Adventure can delete one saved game, or every game saved in this browser.
+
+### Correction C00
+
+- Integrated the three untested review commits for targeting, reactions, readiness, and boss complexity. A save from another catalog version is refused and left unchanged.
+- The original 305-card CSV and the ability manual are still absent, so later correction milestones are not started.
 - No production deploy, no graphics pass, and no human playtest.
 

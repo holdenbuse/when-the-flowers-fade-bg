@@ -2,7 +2,7 @@ import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
 import { fingerprint } from "@/digital/engine/game";
-import type { CardDef, EnemyState, GameState, PlayerState } from "@/digital/engine/types";
+import type { CardDef, DigitalSettings, EnemyState, GameEvent, GameState, MarkKind, PlayerState } from "@/digital/engine/types";
 
 export interface CardFace {
   iid: string;
@@ -38,6 +38,9 @@ export interface DigitalView {
   hash: string;
   tutorial: boolean;
   practice: boolean;
+  settings: DigitalSettings;
+  /** Recent engine events for presentation. Private draws carry no card id for other seats. */
+  events: PresentedEvent[];
   rooms: {
     id: string;
     name: string;
@@ -65,9 +68,12 @@ export interface DigitalView {
     maxHp: number;
     ward: number;
     marks: number;
+    markKinds: Record<MarkKind, number>;
     defeated: boolean;
     boss: boolean;
     intention: string | null;
+    intentionTargets: string[];
+    intentionGlobal: boolean;
     phaseLabel: string | null;
     passiveText: string | null;
     forecast?: string;
@@ -97,6 +103,37 @@ export interface DigitalView {
   pending: { kind: string; prompt: string; yours: boolean; seatIds: string[]; options: { id: string; label: string }[] } | null;
   log: { n: number; text: string }[];
   openSeats: { id: string; name: string; heroId: string }[];
+}
+
+export interface PresentedEvent {
+  n: number;
+  type: string;
+  text: string;
+  amount?: number;
+  absorbed?: number;
+  sourceId?: string;
+  targetId?: string;
+}
+
+function privateDraw(state: GameState, event: GameEvent, yours: string[]): boolean {
+  return event.type === "draw" && !yours.includes(event.targetId ?? "");
+}
+
+function eventText(state: GameState, event: GameEvent, yours: string[]): string {
+  return privateDraw(state, event, yours) ? `${state.players.find((player) => player.id === event.targetId)?.name ?? "A character"} draws a card.` : event.text;
+}
+
+function presentEvent(state: GameState, event: GameEvent, yours: string[]): PresentedEvent {
+  const hidden = privateDraw(state, event, yours);
+  return {
+    n: event.n,
+    type: event.type,
+    text: eventText(state, event, yours),
+    ...(event.amount !== undefined ? { amount: event.amount } : {}),
+    ...(event.absorbed !== undefined ? { absorbed: event.absorbed } : {}),
+    ...(event.sourceId !== undefined && !hidden ? { sourceId: event.sourceId } : {}),
+    ...(event.targetId !== undefined ? { targetId: event.targetId } : {}),
+  };
 }
 
 function pendingView(state: GameState, yours: string[]): DigitalView["pending"] {
@@ -178,6 +215,8 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     hash: fingerprint(state),
     tutorial: state.tutorial,
     practice: state.practice,
+    settings: state.settings,
+    events: state.log.slice(-40).map((event) => presentEvent(state, event, yours)),
     rooms: state.rooms.map((room, index) => ({
       id: room.id, name: room.name, kind: room.kind, links: room.links, discovered: room.discovered,
       restored: room.restored, lost: room.lost, cleared: room.cleared, progress: room.progress, progressNeed: room.progressNeed,
@@ -186,7 +225,8 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     enemies: state.enemies.map((enemy) => ({
       id: enemy.id, defId: enemy.defId, name: enemy.name, roomId: enemy.roomId, family: enemy.family,
       hp: enemy.hp, maxHp: enemy.maxHp, ward: enemy.ward, defeated: enemy.defeated, boss: enemy.boss,
-      intention: enemy.intention?.text ?? null, ...enemyFace(enemy),
+      intention: enemy.intention?.text ?? null, intentionTargets: enemy.intention?.targetIds ?? [], intentionGlobal: enemy.intention?.global ?? false,
+      markKinds: { ...enemy.marks }, ...enemyFace(enemy),
       ...(inspected && enemy.forecast ? { forecast: enemy.forecast.text } : {}),
     })),
     players: state.players.map((player) => {
@@ -207,7 +247,7 @@ export function project(sessionId: string, state: GameState, controllerId: strin
       }),
     })),
     pending: pendingView(state, yours),
-    log: state.log.slice(-12).map((event) => ({ n: event.n, text: event.type === "draw" && !yours.includes(event.targetId ?? "") ? `${state.players.find((player) => player.id === event.targetId)?.name ?? "A character"} draws a card.` : event.text })),
+    log: state.log.slice(-12).map((event) => ({ n: event.n, text: eventText(state, event, yours) })),
     openSeats: state.players.filter((player) => player.controllerId === "open").map((player) => ({ id: player.id, name: player.name, heroId: player.heroId })),
   };
 }

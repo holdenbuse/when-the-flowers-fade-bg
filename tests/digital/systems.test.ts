@@ -1,7 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMY_ACTIONS } from "@/digital/content/enemy-actions";
 import { actionLegal, resolveIntention, summonFor } from "@/digital/engine/enemy";
 import { applyCommand, createGame, fingerprint, replay } from "@/digital/engine/game";
@@ -10,7 +11,7 @@ import { parseCommand } from "@/digital/server/command";
 import { readJson } from "@/lib/client/read-json";
 import { commandDigital, createDigital, deleteDigital, joinDigital, listDigital, readDigital } from "@/digital/server/sessions";
 import { project } from "@/digital/server/view";
-import type { Command, CreateOptions, GameState } from "@/digital/engine/types";
+import { PHASE_FLOW, type Command, type CreateOptions, type GameState } from "@/digital/engine/types";
 
 const settings = { difficulty: 1 as const, complexity: 4 as const, durationRooms: 4 as const };
 
@@ -143,6 +144,33 @@ describe("library, corruption, bosses, and seats", () => {
       ],
     } : options("no"), [{ command: { id: "d", type: "defend" }, seatId: "p1" }]);
     expect(replayed.hash).toBe(own.hash);
+  });
+
+  it("opens on the action phase and keeps bosses inside the chosen complexity", () => {
+    expect(PHASE_FLOW.map((phase) => phase.id)).toEqual(["preparation", "intention", "action", "library", "enemy", "cleanup"]);
+    expect(PHASE_FLOW.filter((phase) => phase.playerDecides).map((phase) => phase.id)).toEqual(["action", "library"]);
+    const state = createGame(options("phase"));
+    expect(state.phase).toBe("action");
+    for (let index = 0; index < 30; index += 1) {
+      const game = createGame(options(`boss-gate-${index}`, ["orin"], { settings: { difficulty: 1, complexity: 1, durationRooms: 4 } }));
+      const boss = BOSSES.find((entry) => entry.id === game.bossId);
+      expect(boss?.minComplexity).toBeLessThanOrEqual(1);
+      expect(boss?.minDifficulty).toBeLessThanOrEqual(1);
+      expect(boss?.minDurationRooms).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it("does not load a save written for another catalog", async () => {
+    const created = await createDigital({ controllerId: "host", settings, heroes: ["orin"] });
+    const bag = globalThis as unknown as { __wtffDigital?: Map<string, unknown> };
+    bag.__wtffDigital?.delete(created.id);
+    const file = [join(process.cwd(), "digital", "store", "runtime", `${created.id}.json`), join(tmpdir(), "wtff-digital", `${created.id}.json`)].find((path) => existsSync(path));
+    expect(file).toBeTruthy();
+    const saved = JSON.parse(readFileSync(file!, "utf8")) as { state: { catalogVersion: string } };
+    saved.state.catalogVersion = "not-this-catalog";
+    writeFileSync(file!, JSON.stringify(saved));
+    expect(await readDigital(created.id, "host")).toBeNull();
+    expect(JSON.parse(readFileSync(file!, "utf8")).state.catalogVersion).toBe("not-this-catalog");
   });
 
   it("deletes an adventure for a seated player and leaves it for anyone else", async () => {

@@ -1,6 +1,6 @@
 # Milestone 19 — Release checkpoint
 
-Status: candidate recorded; not approved to deploy
+Status: historical. Pull request 13 merged to `main` at `89da0930b373a5d0341a0242f89e9347e30e5d14` and was deployed. This file records the checkpoint as written. It is not permission to change that deployment.
 
 Base / head commit: parent `85f9bf09069832ba5d2750da90c744e373f17bb1`. Head is the commit that contains this file, on `cursor/digital-m00-audit-08d7`, pull request 13.
 
@@ -37,10 +37,10 @@ Open defects:
 - Tutorial, practice reset, and a full browser victory are unscripted.
 - Two-process save failover is untested.
 
-Owner decisions required: do not deploy this to the current production app. A deploy is a separate yes. Supply the card CSV before calling the catalog official. A human pilot is required before a release claim.
+Owner decisions required: the deploy of pull request 13 already happened. Further production changes still need a separate yes. Supply the card CSV before calling the catalog official. A human pilot is required before a release claim.
 
 Acceptance criteria met / unmet: the checklist, the test report, the balance table, the known limits, and a playable local candidate are met. Approval to deploy is unmet on purpose.
 
-Rollback/checkpoint reference: leave pull request 13 unmerged. `main` and the archive tag stay the companion. Deleting `digital/store/runtime` drops local digital saves only.
+Rollback/checkpoint reference: pull request 13 is merged. The archive tag still points at `076bf2686c49bfd9968c7827b1baa6f0a8896995`. Deleting `digital/store/runtime` drops local digital saves only.
 
 Next milestone allowed only if exit gate satisfied or owner approves documented exception. There is no Milestone 20 in the roadmap. The next action is Holden's review.

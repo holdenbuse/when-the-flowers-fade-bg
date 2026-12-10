@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
 import { applyCommand, createGame, fingerprint } from "@/digital/engine/game";
-import type { Command, CreateOptions, DigitalSettings, GameState, HeroId } from "@/digital/engine/types";
+import { CATALOG_VERSION, RULES_VERSION, type Command, type CreateOptions, type DigitalSettings, type GameState, type HeroId } from "@/digital/engine/types";
 import { project, type DigitalView } from "@/digital/server/view";
 
 const RUNTIME = join(process.cwd(), "digital", "store", "runtime");
@@ -78,7 +78,12 @@ async function persist(held: Held): Promise<void> {
   }
 }
 
-function remember(held: Held): Held {
+function supported(state: GameState): boolean {
+  return state.schemaVersion === 1 && state.rulesVersion === RULES_VERSION && state.catalogVersion === CATALOG_VERSION;
+}
+
+function remember(held: Held): Held | null {
+  if (!supported(held.state)) return null;
   sessions().set(held.id, held);
   return held;
 }
@@ -109,6 +114,7 @@ export async function createDigital(input: {
     practice: Boolean(input.practice),
   };
   const held = remember({ id: randomUUID(), options, state: createGame(options), activeMs: 0, touchedAt: Date.now() });
+  if (!held) throw new Error("This engine cannot start a game on the current rules version.");
   await persist(held);
   return { id: held.id, view: viewOf(held, input.controllerId) };
 }
@@ -212,12 +218,13 @@ export async function resetDigital(id: string, controllerId: string): Promise<Di
 
 async function load(id: string): Promise<Held | null> {
   const live = sessions().get(id);
-  if (live) return live;
+  if (live) return supported(live.state) ? live : null;
   for (const dir of DIRS) {
     try {
       const parsed = JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")) as Saved;
       if (!parsed?.state || !parsed.options) continue;
-      return remember({ id, options: parsed.options, state: parsed.state, activeMs: parsed.activeMs ?? 0, touchedAt: Date.now() });
+      const held = remember({ id, options: parsed.options, state: parsed.state, activeMs: parsed.activeMs ?? 0, touchedAt: Date.now() });
+      if (held) return held;
     } catch {
       // This directory does not have the adventure.
     }

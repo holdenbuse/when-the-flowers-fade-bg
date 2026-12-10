@@ -6,6 +6,16 @@ export const SCHEMA_VERSION = 1;
 
 export type HeroId = "orin" | "rowan" | "mira" | "tilly" | "white-prince" | "arthur" | "old-stranger";
 export type Phase = "preparation" | "intention" | "action" | "library" | "enemy" | "cleanup" | "result";
+
+/** The six round phases. Preparation, intention, and cleanup always finish inside the command that ended the previous decision. Enemy resolution does the same, and pauses only while a reaction window is open. Action and Library are the decision phases. Result is terminal and is not a seventh click. */
+export const PHASE_FLOW: { id: Exclude<Phase, "result">; playerDecides: boolean }[] = [
+  { id: "preparation", playerDecides: false },
+  { id: "intention", playerDecides: false },
+  { id: "action", playerDecides: true },
+  { id: "library", playerDecides: true },
+  { id: "enemy", playerDecides: false },
+  { id: "cleanup", playerDecides: false },
+];
 export type MarkKind = "growth" | "radiance" | "resonance";
 export type Category = "Damage" | "Ward" | "Heal" | "Mark";
 export type Zone = "deck" | "hand" | "discard" | "resolving" | "equipped" | "attached" | "exhausted" | "retired";

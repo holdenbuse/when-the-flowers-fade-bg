@@ -5,30 +5,26 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icons";
 import { Panel } from "@/components/ui/frame";
 import { Flourish, Lily, PetalDrift } from "@/components/ui/ornaments";
-import { phaseLabel } from "@/lib/ui/display";
-import type { Phase } from "@/lib/domain/public";
+import { readJson } from "@/lib/client/read-json";
 
-interface ListedSession {
+interface ListedGame {
   id: string;
-  joinCode: string;
-  status: string;
-  phase: string;
   round: number;
-  role: string;
-  label: string;
-  lastSeen?: string;
+  phase: string;
 }
 
 export function Menu() {
-  const [sessions, setSessions] = useState<ListedSession[] | null>(null);
+  const [sessions, setSessions] = useState<ListedGame[] | null>(null);
   const [listError, setListError] = useState(false);
+  const [pending, setPending] = useState<string | "all" | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState(false);
   useEffect(() => {
     void (async () => {
       try {
-        await fetch("/api/auth/anonymous", { method: "POST" });
-        const response = await fetch("/api/sessions");
+        const response = await fetch("/api/digital/sessions");
         if (!response.ok) throw new Error("sessions unavailable");
-        const body = (await response.json()) as { sessions?: ListedSession[] };
+        const body = await readJson<{ sessions?: ListedGame[] }>(response);
         setSessions(body.sessions ?? []);
       } catch {
         setListError(true);
@@ -36,6 +32,27 @@ export function Menu() {
       }
     })();
   }, []);
+
+  async function remove(ids: string[]) {
+    setDeleting(true);
+    setDeleteError(false);
+    const removed: string[] = [];
+    let failed = false;
+    for (const id of ids) {
+      try {
+        const response = await fetch(`/api/digital/sessions/${id}`, { method: "DELETE" });
+        if (response.ok || response.status === 404) removed.push(id);
+        else failed = true;
+      } catch {
+        failed = true;
+      }
+    }
+    setSessions((current) => (current ?? []).filter((session) => !removed.includes(session.id)));
+    setDeleteError(failed);
+    setPending(null);
+    setDeleting(false);
+  }
+
   return (
     <div className="menu-stage">
       <PetalDrift />
@@ -44,12 +61,12 @@ export function Menu() {
         <div className="menu-title">
           <Lily size={92} className="lily-crest" />
           <h1 id="menu-title">When the<br />Flowers Fade</h1>
-          <p className="menu-kicker">DIGITAL COMPANION</p>
+          <p className="menu-kicker">THE ADVENTURE</p>
           <Flourish width={260} />
-          <p className="menu-tag">A Cooperative Tabletop Adventure</p>
+          <p className="menu-tag">A Cooperative Adventure</p>
         </div>
         <nav className="menu-actions" aria-label="Adventure">
-          <Link className="menu-plaque" href="/adventure/new">
+          <Link className="menu-plaque" href="/digital">
             <Icon name="castle" size={44} />
             <span>
               <span className="menu-plaque-title">Create Adventure</span>
@@ -58,7 +75,7 @@ export function Menu() {
             </span>
             <Icon name="arrow" size={28} />
           </Link>
-          <Link className="menu-plaque" href="/join">
+          <Link className="menu-plaque" href="/digital/join">
             <Icon name="party" size={44} />
             <span>
               <span className="menu-plaque-title">Join Adventure</span>
@@ -79,34 +96,46 @@ export function Menu() {
         {sessions === null ? <p className="muted">Looking for adventures in this browser…</p> : null}
         {listError ? <p className="error" role="alert">This browser could not reach the castle. Check your connection, then reload. A failed lookup does not start a new adventure.</p> : null}
         {sessions?.length === 0 && !listError ? (
-          <p className="muted">No adventure is open in this browser yet. Create one, join with a game code, or <Link href="/join">recover a seat</Link> with the recovery code from this seat.</p>
+          <p className="muted">No adventure is open in this browser yet. Create one or join with a code.</p>
         ) : null}
         {sessions?.length ? (
-          <ul>
-            {sessions.map((session) => (
-              <li key={session.id}>
-                <Link className="continue-link" href={hrefFor(session)}>
-                  <span>
-                    <strong>{session.label}</strong>
-                    <br />
-                    <span className="small">{session.role === "display" ? "Shared display" : session.role === "table" ? "Table" : "Player"} · {session.status} · {session.round ? `Round ${session.round} · ` : ""}{phaseLabel(session.phase as Phase)}{session.lastSeen ? ` · last active ${new Date(session.lastSeen).toLocaleString()}` : ""}</span>
-                  </span>
-                  <span className="badge">{session.joinCode}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul>
+              {sessions.map((session) => (
+                <li key={session.id} className="continue-row">
+                  <Link className="continue-link" href={`/digital/${session.id}`}>
+                    <span>
+                      <strong>Round {session.round}</strong>
+                      <br />
+                      <span className="small">{session.phase}</span>
+                    </span>
+                  </Link>
+                  {pending === session.id ? (
+                    <>
+                      <button className="secondary" type="button" disabled={deleting} onClick={() => void remove([session.id])}>Delete it</button>
+                      <button className="secondary" type="button" disabled={deleting} onClick={() => setPending(null)}>Keep</button>
+                    </>
+                  ) : (
+                    <button className="secondary" type="button" disabled={deleting || pending === "all"} onClick={() => setPending(session.id)}>Delete</button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {pending === "all" ? (
+              <div className="stack">
+                <p>Delete every adventure saved in this browser?</p>
+                <div className="button-row">
+                  <button className="btn-primary" type="button" disabled={deleting} onClick={() => void remove(sessions.map((session) => session.id))}>Delete them</button>
+                  <button className="secondary" type="button" disabled={deleting} onClick={() => setPending(null)}>Keep them</button>
+                </div>
+              </div>
+            ) : (
+              <button className="secondary" type="button" disabled={deleting} onClick={() => setPending("all")}>Delete past adventures</button>
+            )}
+            {deleteError ? <p className="error" role="alert">One adventure could not be deleted. Try again.</p> : null}
+          </>
         ) : null}
       </Panel>
     </div>
   );
-}
-
-function hrefFor(session: ListedSession): string {
-  if (session.status === "lobby") return `/session/${session.id}/lobby`;
-  if (session.status === "completed") return `/session/${session.id}/results`;
-  if (session.role === "display") return `/session/${session.id}/display`;
-  if (session.role === "table") return session.status === "setup" ? `/session/${session.id}/setup` : `/session/${session.id}/display`;
-  if (session.status === "setup") return `/session/${session.id}/setup`;
-  return `/session/${session.id}/play`;
 }

@@ -252,9 +252,10 @@ a { color: inherit; }
 .site-footer .flourish { color: var(--gold-600); }
 
 /* ---------- Page scaffolding ---------- */
-.page { width: min(1280px, calc(100% - 24px)); margin: 0 auto; padding: 22px 0 40px; position: relative; }
+.page { width: min(1280px, calc(100% - 24px)); margin: 0 auto; padding: 22px 0 40px; position: relative; overflow-x: clip; }
 .page-narrow { width: min(760px, calc(100% - 24px)); }
 .stack { display: grid; gap: var(--space-4); align-content: start; }
+.stack > * { min-width: 0; }
 .stack-sm { display: grid; gap: var(--space-2); align-content: start; }
 .row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .row-between { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; }
@@ -1141,6 +1142,9 @@ dialog.sheet > .frame { max-height: calc(100vh - 60px); overflow: auto; }
 
 .continue-list { width: min(620px, 100%); text-align: left; }
 .continue-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.continue-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; min-width: 0; }
+.continue-row .continue-link { flex: 1; min-width: 0; }
+.continue-row .secondary { flex: 0 0 auto; }
 .continue-link {
   display: flex;
   align-items: center;
@@ -1158,7 +1162,7 @@ dialog.sheet > .frame { max-height: calc(100vh - 60px); overflow: auto; }
 .continue-link strong { font-family: var(--font-display); font-size: 1.15rem; }
 
 /* ---------- Gate layouts (create, join) ---------- */
-.gate-layout { display: grid; gap: 18px; width: min(1320px, calc(100% - 24px)); margin: 0 auto; padding: 18px 0 40px; align-items: start; }
+.gate-layout { display: grid; gap: 18px; width: min(1320px, calc(100% - 24px)); margin: 0 auto; padding: 18px 0 40px; align-items: start; overflow-x: clip; }
 .gate-nav { display: grid; gap: 6px; align-content: start; }
 .gate-nav { padding: 10px; }
 .gate-nav a {
@@ -1229,6 +1233,7 @@ p.error { display: block; padding: 10px 14px; border-radius: var(--radius); bord
 .qr-frame img { display: block; }
 
 .mat-layout { display: grid; gap: 14px; align-items: start; }
+.mat-layout > * { min-width: 0; }
 .mat-header { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
 .mat-header .portrait { width: clamp(84px, 22vw, 128px); }
 .mat-header h1 { font-size: clamp(2rem, 6vw, 2.6rem); font-style: italic; color: var(--ink); }

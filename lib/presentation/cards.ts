@@ -172,3 +172,10 @@ export const KEYWORD_HELP: Record<string, string> = {
   reaction: "Played when an enemy is about to act, not during your turn.",
   pierce: "This damage ignores Ward.",
 };
+
+const COLLECTION_SUFFIX = / (FND|ARC|ARTI|FOR|LEG)$/;
+
+/** Shared catalog names carry a collection code; the card frame already shows the collection. */
+export function cardName(name: string): string {
+  return name.replace(COLLECTION_SUFFIX, "");
+}

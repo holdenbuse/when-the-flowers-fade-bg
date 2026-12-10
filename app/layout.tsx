@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Cinzel, Cormorant_Garamond, EB_Garamond } from "next/font/google";
-import { Preferences } from "@/components/shell/preferences";
-import { SiteHeader } from "@/components/shell/site-header";
-import { Flourish, Lily, Wisteria } from "@/components/ui/ornaments";
+import { SiteChromeFooter, SiteChromeHeader } from "@/components/shell/chrome";
+import { GameRuntime } from "@/components/game/runtime";
+import { Lily, Wisteria } from "@/components/ui/ornaments";
 import "./globals.css";
+import "./game.css";
 
 const cinzel = Cinzel({ subsets: ["latin"], variable: "--font-cinzel", display: "swap" });
 const cormorant = Cormorant_Garamond({
@@ -17,18 +18,19 @@ const garamond = EB_Garamond({ subsets: ["latin"], variable: "--font-garamond", 
 
 export const metadata: Metadata = {
   title: "When the Flowers Fade",
-  description: "A cooperative adventure. The castle plays the rules. You choose the actions.",
+  description: "A cooperative fantasy adventure through a fading castle.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#101c16",
+  themeColor: "#140c1c",
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${cinzel.variable} ${cormorant.variable} ${garamond.variable}`}>
       <body>
-        <Preferences />
+        <GameRuntime />
         <div className="backdrop-decor" aria-hidden>
           <Wisteria height={150} className="wisteria-l" />
           <Wisteria height={110} className="wisteria-l2" />
@@ -39,13 +41,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         </div>
         <div className="app-root">
           <a className="skip" href="#main">Skip to content</a>
-          <SiteHeader />
+          <SiteChromeHeader />
           <main id="main">{children}</main>
-          <footer className="site-footer">
-            <Flourish width={70} />
-            <span>The castle plays the rules. You choose the actions.</span>
-            <Flourish width={70} />
-          </footer>
+          <SiteChromeFooter />
         </div>
       </body>
     </html>

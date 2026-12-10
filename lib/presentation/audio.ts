@@ -81,6 +81,12 @@ class AudioDirector {
       if (!Ctor) return;
       this.ctx = new Ctor();
       this.build();
+      const theme = this.themeKey;
+      const ambience = this.ambienceKey;
+      this.themeKey = "silence";
+      this.ambienceKey = "none";
+      this.setTheme(theme);
+      this.setAmbience(ambience);
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
     this.applySettings(readSettings());

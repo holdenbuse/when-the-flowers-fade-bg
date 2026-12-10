@@ -1,0 +1,331 @@
+import { bossPhase } from "@/content/bosses/hollow-king";
+import { BOSSES } from "@/content/bosses/catalog";
+import { CARD_BY_ID } from "@/digital/content/cards";
+import { nextInt } from "@/lib/domain/rng";
+import type { CardDef, EnemyState, GameEvent, GameState, PlayerState } from "@/digital/engine/types";
+import { RuleError } from "@/digital/engine/types";
+
+export const PLAYER_WARD_CAP = 6;
+export const ENEMY_WARD_CAP = 8;
+export const BOSS_WARD_CAP = 10;
+export const AP_CAP = 6;
+export const MANA_CAP = 4;
+export const ESSENCE_CAP = 15;
+export const HARMONY_CAP = 3;
+export const MARK_CAP = 3;
+export const COUNTER_CAP = 3;
+export const FADING_LIMIT = 10;
+
+export function say(state: GameState, type: string, text: string, extra: Omit<GameEvent, "n" | "type" | "text"> = {}): GameEvent {
+  const event: GameEvent = { n: state.nextEvent, type, text, ...extra };
+  state.nextEvent += 1;
+  state.log.push(event);
+  if (state.log.length > 80) state.log.splice(0, state.log.length - 80);
+  return event;
+}
+
+export function livingPlayers(state: GameState, roomId?: string): PlayerState[] {
+  return state.players.filter((player) => !player.downed && player.hp > 0 && (roomId ? player.roomId === roomId : true));
+}
+
+export function livingEnemies(state: GameState, roomId?: string): EnemyState[] {
+  return state.enemies.filter((enemy) => !enemy.defeated && enemy.hp > 0 && (roomId ? enemy.roomId === roomId : true));
+}
+
+export function playerById(state: GameState, id: string | undefined): PlayerState | undefined {
+  return state.players.find((player) => player.id === id);
+}
+
+export function enemyById(state: GameState, id: string | undefined): EnemyState | undefined {
+  return state.enemies.find((enemy) => enemy.id === id);
+}
+
+function finishIfWiped(state: GameState): void {
+  if (state.outcome) return;
+  if (state.players.length > 0 && state.players.every((player) => player.downed || player.hp <= 0)) {
+    state.outcome = { kind: "defeat", reason: "Everyone is down." };
+    state.phase = "result";
+    say(state, "defeat", "Everyone is down. The adventure is lost.");
+  }
+}
+
+export function hurtPlayer(state: GameState, player: PlayerState, raw: number, sourceId: string, pierce = false): { absorbed: number; hp: number } {
+  if (player.downed || player.hp <= 0) return { absorbed: 0, hp: 0 };
+  if (player.preventNext) {
+    player.preventNext = false;
+    say(state, "prevent", `${player.name} prevents the damage.`, { sourceId, targetId: player.id });
+    return { absorbed: 0, hp: 0 };
+  }
+  let remaining = Math.max(0, raw);
+  let absorbed = 0;
+  if (!pierce && player.ward > 0 && remaining > 0) {
+    absorbed = Math.min(player.ward, remaining);
+    player.ward -= absorbed;
+    remaining -= absorbed;
+  }
+  const hp = Math.min(player.hp, remaining);
+  player.hp -= hp;
+  if (player.barrierRound === state.round) {
+    const gained = addWardPlayer(state, player, 2);
+    player.barrierRound = 0;
+    say(state, "barrier", `${player.name}'s barrier grants ${gained} Ward.`, { targetId: player.id, amount: gained });
+  }
+  if (player.hp <= 0) {
+    player.hp = 0;
+    player.downed = true;
+    say(state, "downed", `${player.name} is down.`, { targetId: player.id, sourceId, amount: hp, absorbed });
+  } else {
+    say(state, "damage", `${player.name} takes ${hp} damage${absorbed ? ` (${absorbed} absorbed by Ward)` : ""}.`, { targetId: player.id, sourceId, amount: hp, absorbed });
+  }
+  if (player.reflection > 0) {
+    const reflected = player.reflection;
+    player.reflection = 0;
+    const attacker = enemyById(state, sourceId);
+    if (attacker && !attacker.defeated) hurtEnemy(state, attacker, reflected, player.id);
+  }
+  finishIfWiped(state);
+  return { absorbed, hp };
+}
+
+export function hurtEnemy(state: GameState, enemy: EnemyState, raw: number, sourceId: string, pierce = false): { absorbed: number; hp: number } {
+  if (enemy.defeated || enemy.hp <= 0) return { absorbed: 0, hp: 0 };
+  if (enemy.preventNext) {
+    enemy.preventNext = false;
+    say(state, "prevent", `${enemy.name} prevents the damage.`, { sourceId, targetId: enemy.id });
+    return { absorbed: 0, hp: 0 };
+  }
+  let remaining = Math.max(0, raw);
+  let absorbed = 0;
+  if (!pierce && enemy.ward > 0 && remaining > 0) {
+    absorbed = Math.min(enemy.ward, remaining);
+    enemy.ward -= absorbed;
+    remaining -= absorbed;
+  }
+  const hp = Math.min(enemy.hp, remaining);
+  enemy.hp -= hp;
+  const credit = playerById(state, sourceId);
+  if (credit && hp + absorbed > 0 && !enemy.damagedBy.includes(credit.id)) enemy.damagedBy.push(credit.id);
+  if (enemy.boss && enemy.defId === "hollow-king" && enemy.phaseId === "high" && !enemy.answered && hp + absorbed > 0) {
+    enemy.answered = true;
+    addWardEnemy(state, enemy, 2);
+    say(state, "passive", "The crown answers the first blow with 2 Ward.", { targetId: enemy.id, amount: 2 });
+  }
+  if (enemy.barrierRound === state.round) {
+    const gained = addWardEnemy(state, enemy, 2);
+    enemy.barrierRound = 0;
+    say(state, "barrier", `${enemy.name} gains ${gained} Ward from its barrier.`, { targetId: enemy.id, amount: gained });
+  }
+  say(state, "damage", `${enemy.name} takes ${hp} damage${absorbed ? ` (${absorbed} absorbed by Ward)` : ""}.`, { targetId: enemy.id, sourceId, amount: hp, absorbed });
+  if (enemy.hp <= 0) {
+    enemy.hp = 0;
+    enemy.defeated = true;
+    enemy.intention = null;
+    enemy.marks = { growth: 0, radiance: 0, resonance: 0 };
+    say(state, "defeat-enemy", `${enemy.name} is defeated.`, { targetId: enemy.id, sourceId });
+    const room = state.rooms.find((entry) => entry.id === enemy.roomId);
+    if (room && livingEnemies(state, room.id).length === 0 && (room.kind === "combat" || room.kind === "final")) {
+      if (room.kind === "combat" && !room.cleared) state.encountersCleared += 1;
+      room.cleared = true;
+      if (room.kind === "combat") grantRoomReward(state, room, credit);
+    }
+  }
+  if (enemy.reflection > 0 && credit) {
+    const reflected = enemy.reflection;
+    enemy.reflection = 0;
+    hurtPlayer(state, credit, reflected, enemy.id);
+  }
+  if (enemy.boss) syncBossPhase(state, enemy);
+  return { absorbed, hp };
+}
+
+export function healPlayer(state: GameState, player: PlayerState, amount: number, sourceId: string): number {
+  if (player.downed || amount <= 0) {
+    say(state, "heal", `${player.name} receives no healing.`, { targetId: player.id, sourceId, amount: 0 });
+    return 0;
+  }
+  const before = player.hp;
+  player.hp = Math.min(player.maxHp, player.hp + amount);
+  const gained = player.hp - before;
+  const wasted = amount - gained;
+  say(state, "heal", `${player.name} heals ${gained}${wasted ? ` (${wasted} wasted)` : ""}.`, { targetId: player.id, sourceId, amount: gained });
+  return gained;
+}
+
+export function healEnemy(state: GameState, enemy: EnemyState, amount: number, sourceId: string): number {
+  if (enemy.defeated || enemy.hp <= 0 || amount <= 0) return 0;
+  if (enemy.hp >= enemy.maxHp) {
+    say(state, "heal", `${enemy.name} is already at full health.`, { targetId: enemy.id, sourceId, amount: 0 });
+    return 0;
+  }
+  const before = enemy.hp;
+  enemy.hp = Math.min(enemy.maxHp, enemy.hp + amount);
+  const gained = enemy.hp - before;
+  say(state, "heal", `${enemy.name} heals ${gained}.`, { targetId: enemy.id, sourceId, amount: gained });
+  if (enemy.boss) syncBossPhase(state, enemy);
+  return gained;
+}
+
+export function addWardPlayer(state: GameState, player: PlayerState, amount: number): number {
+  const before = player.ward;
+  player.ward = Math.min(PLAYER_WARD_CAP, player.ward + Math.max(0, amount));
+  return player.ward - before;
+}
+
+export function addWardEnemy(state: GameState, enemy: EnemyState, amount: number): number {
+  const cap = enemy.boss ? BOSS_WARD_CAP : ENEMY_WARD_CAP;
+  const before = enemy.ward;
+  enemy.ward = Math.min(cap, enemy.ward + Math.max(0, amount));
+  return enemy.ward - before;
+}
+
+export function gainEssence(player: PlayerState, amount: number): number {
+  const before = player.essence;
+  player.essence = Math.min(ESSENCE_CAP, player.essence + amount);
+  return player.essence - before;
+}
+
+export function changeFading(state: GameState, amount: number, sourceId: string): number {
+  const before = state.fading;
+  state.fading = Math.max(0, state.fading + amount);
+  const delta = state.fading - before;
+  say(state, "fading", delta >= 0 ? `Fading advances by ${delta} to ${state.fading}.` : `Fading falls by ${-delta} to ${state.fading}.`, { sourceId, amount: delta });
+  if (amount > 0 && state.settings.complexity >= 4) {
+    for (const threshold of [2, 4]) {
+      if (before < threshold && state.fading >= threshold && !state.fadingCrossed.includes(threshold)) {
+        state.fadingCrossed.push(threshold);
+        drawCorruption(state);
+      }
+    }
+  }
+  if (state.fading >= FADING_LIMIT && !state.outcome) {
+    state.outcome = { kind: "defeat", reason: "Fading reached 10." };
+    state.phase = "result";
+    say(state, "defeat", "Fading reaches 10. The adventure is lost.", { amount: state.fading });
+  }
+  return delta;
+}
+
+function drawCorruption(state: GameState): void {
+  const next = state.corruptionReserve.shift();
+  if (!next) {
+    say(state, "corruption", "The corruption reserve is empty.");
+    return;
+  }
+  const seat = livingPlayers(state)[0] ?? state.players[0];
+  if (!seat) return;
+  const iid = `c${state.nextIid}`;
+  state.nextIid += 1;
+  state.cards[iid] = { iid, defId: next, ownerId: seat.id, zone: "hand" };
+  seat.hand.push(iid);
+  say(state, "corruption", `${seat.name} draws ${next}.`, { targetId: seat.id, sourceId: next });
+  const def = CARD_BY_ID.get(next);
+  if (def) applyCorruption(state, seat, def);
+}
+
+export function applyCorruption(state: GameState, player: PlayerState, def: CardDef): void {
+  say(state, "corruption", def.text, { targetId: player.id, sourceId: def.id });
+  if (def.id === "COR-01") player.hp = Math.max(0, player.hp - 1);
+  if (def.id === "COR-02") player.nextManaPenalty += 1;
+  if (def.id === "COR-03") {
+    const others = player.hand.filter((iid) => state.cards[iid]?.defId !== def.id);
+    if (others.length > 0) {
+      const rolled = nextInt(state.rng.ai, others.length);
+      state.rng.ai = rolled.state;
+      const iid = others[rolled.n]!;
+      player.hand = player.hand.filter((entry) => entry !== iid);
+      const card = state.cards[iid];
+      if (card) {
+        card.zone = "discard";
+        player.discard.push(iid);
+      }
+      say(state, "discard", `${player.name} discards a card to ${def.name}.`, { targetId: player.id, sourceId: def.id });
+    }
+  }
+  if (def.id === "COR-04") player.ap = Math.max(0, player.ap - 1);
+  if (def.id === "COR-05") player.nextDrawPenalty += 1;
+  if (def.id === "COR-06") player.essence = Math.max(0, player.essence - 1);
+  if (def.id === "COR-07") player.ward = Math.max(0, player.ward - 2);
+  if (def.id === "COR-08") player.silencePending = true;
+  if (def.id === "COR-09") {
+    player.hp = Math.max(0, player.hp - 1);
+    player.ward = Math.max(0, player.ward - 1);
+  }
+  if (def.id === "COR-10") player.taxPending = true;
+  if (def.id === "COR-11") changeFading(state, 1, player.id);
+  if (def.id === "COR-12") player.hp = Math.max(0, player.hp - 2);
+  if (player.hp <= 0) {
+    player.hp = 0;
+    player.downed = true;
+    finishIfWiped(state);
+  }
+}
+
+export function grantRoomReward(state: GameState, room: { rewardClaimed: boolean; kind: string; name: string }, credit: PlayerState | undefined): void {
+  if (room.rewardClaimed || room.kind === "entrance" || room.kind === "final") return;
+  if (state.settings.complexity < 3) {
+    room.rewardClaimed = true;
+    return;
+  }
+  const actor = credit ?? livingPlayers(state)[0];
+  if (!actor) return;
+  const gained = gainEssence(actor, state.settings.complexity >= 5 ? 3 : 2);
+  room.rewardClaimed = true;
+  say(state, "reward", `${actor.name} gains ${gained} Essence from ${room.name}.`, { targetId: actor.id, amount: gained });
+}
+
+export function syncBossPhase(state: GameState, enemy: EnemyState): void {
+  if (!enemy.boss || enemy.defeated) return;
+  const def = BOSSES.find((boss) => boss.id === enemy.defId);
+  if (!def) return;
+  const phase = bossPhase(def, enemy.hp, enemy.maxHp);
+  if (!phase) return;
+  const order = ["high", "mid", "low"];
+  const from = Math.max(0, order.indexOf(enemy.phaseId));
+  const to = Math.max(from, order.indexOf(phase.id));
+  for (let cursor = from + (enemy.phasesEntered.includes(enemy.phaseId) ? 1 : 0); cursor <= to; cursor += 1) {
+    const id = order[cursor]!;
+    if (enemy.phasesEntered.includes(id)) continue;
+    const defPhase = def.phases.find((entry) => entry.id === id);
+    enemy.phaseId = id;
+    enemy.phasesEntered.push(id);
+    const index = order.indexOf(id);
+    say(state, "phase", `${enemy.name} enters ${defPhase?.label ?? id}. ${phaseRule(enemy.defId, index)}`, { targetId: enemy.id });
+    applyBossEntry(state, enemy, index);
+  }
+  enemy.phaseId = phase.id;
+}
+
+function phaseRule(bossId: string, index: number): string {
+  if (bossId === "hollow-king" && index === 0) return "The first blow each round is answered with Ward.";
+  if (bossId === "hollow-king" && index === 1) return "Each standing character will refresh 1 less Mana next round.";
+  if (bossId === "hollow-king" && index === 2) return "Innate abilities are silenced while this phase lasts.";
+  if (index === 0) return "Allies in the room gain 1 Ward.";
+  if (index === 1) return "Its next damaging action gains 2 damage.";
+  return "Fading advances by 1.";
+}
+
+function applyBossEntry(state: GameState, enemy: EnemyState, index: number): void {
+  if (enemy.defId === "hollow-king") {
+    if (index === 1) {
+      for (const player of livingPlayers(state)) player.nextManaPenalty += 1;
+    }
+    if (index === 2) {
+      for (const player of state.players) player.passiveSilenced = true;
+    }
+    return;
+  }
+  if (index === 0) {
+    for (const ally of livingEnemies(state, enemy.roomId)) {
+      if (ally.id !== enemy.id) addWardEnemy(state, ally, 1);
+    }
+  } else if (index === 1) {
+    enemy.nextDamageBonus += 2;
+  } else {
+    changeFading(state, 1, enemy.id);
+  }
+}
+
+export function requirePlay(state: GameState): void {
+  if (state.paused) throw new RuleError("paused", "The adventure is paused.");
+  if (state.outcome || state.phase === "result") throw new RuleError("over", "This adventure is already over.");
+}

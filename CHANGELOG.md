@@ -21,5 +21,13 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 
 - Archived the physical companion at `076bf2686c49bfd9968c7827b1baa6f0a8896995`. No companion behavior changed.
 - Stored the digital roadmap and wrote the decision register, content coverage, test matrix, and Milestone 00 checkpoint.
-- The 305-row card catalog and the ability manual are not in the repository. Those IDs are not reconciled, and Milestone 01 has not started.
+- The 305-row card catalog and the ability manual are not in the repository. Those IDs are not reconciled.
+
+### Milestones 01–19 — digital rules, simulation, and a playable board
+
+- Added a pure rules reducer under `digital/` (`digital-1`, catalog `digital-candidate-1`). It does not write the companion session store.
+- 305 executable card rows: 21 roadmap clauses are specified; the rest are candidates because the source CSV is absent.
+- One thousand exact-engine games finished with no cutoff: 658 wins, 342 losses. A win and a loss replayed to the same hash. See [BALANCE_REPORT.md](BALANCE_REPORT.md).
+- `/digital` can start a game, move, defend, restore, and accept a second browser on an open seat. The companion menu link is "Digital game".
+- No production deploy, no graphics pass, and no human playtest.
 

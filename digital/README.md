@@ -1,16 +1,14 @@
-# Digital game workspace
+# Digital game
 
-This directory is the home of the automated game. It is empty of engine code on purpose.
+The automated game lives here and under `app/digital` and `app/api/digital`. The physical companion keeps using `lib/`, the companion routes, and `supabase/migrations/0001_session_authority.sql`. This game does not write `private.save_bucket`, the production Vercel cache, or a live companion session.
 
-The physical companion keeps using `lib/`, `app/`, `content/`, and `supabase/migrations/0001_session_authority.sql`. Digital milestones add rules, cards, and saves here. They do not write `private.save_bucket`, the production Vercel cache, or a live player's session.
+Rules version `digital-1`. Catalog version `digital-candidate-1`. Saves are JSON files in `digital/store/runtime/`, which is gitignored, plus the process memory map `__wtffDigital`. The seat cookie is `wtff_digital`, not `wtff_seat`.
 
-Until an approved isolated database exists, digital saves stay in a local store under this directory. No migration was applied for Milestone 00.
+When the original card catalog arrives, place it at `digital/source/` and record its checksum in [CONTENT_COVERAGE.md](../CONTENT_COVERAGE.md). Until then, 21 roadmap clauses are `specified` and the other executable rows are `candidate`.
 
-When the original card catalog arrives, place the file at `digital/source/` and record its checksum in [CONTENT_COVERAGE.md](../CONTENT_COVERAGE.md). Keep four layers separate:
+Four layers stay separate:
 
-1. Source draft — the immutable catalog and ability manual.
-2. Canonical digital definition — executable effects, with the original ID preserved.
-3. Display text — what the player reads.
-4. Balance configuration — numbers that can change between adventures without rewriting card text.
-
-Do not generate the 305 missing rows from memory. The in-repository enemy, action, and boss catalogs are instructional companion data, not that card catalog.
+1. Source draft — the missing catalog and ability manual.
+2. Canonical digital definition — `digital/content` and `digital/engine`.
+3. Display text — the card `text` field, which matches the steps the engine runs.
+4. Balance configuration — [BALANCE_REPORT.md](../BALANCE_REPORT.md). No number was retuned from that report.

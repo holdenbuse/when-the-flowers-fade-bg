@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node ./node_modules/@playwright/test/cli.js test",
+    "simulate": "vitest run tests/digital/thousand.test.ts",
     "portraits": "node scripts/build-portraits.mjs"
   },
   "dependencies": {

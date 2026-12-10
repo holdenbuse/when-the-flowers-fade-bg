@@ -71,6 +71,7 @@ export function Menu() {
         <div className="menu-minor">
           <Link className="btn secondary" href="#continue"><Icon name="bookmark" size={18} />Continue Adventure</Link>
           <Link className="btn secondary" href="/rules"><Icon name="question" size={18} />How to Play</Link>
+          <Link className="btn secondary" href="/digital">Digital game</Link>
           <Link className="btn secondary" href="/settings"><Icon name="gear" size={18} />Settings</Link>
         </div>
       </section>

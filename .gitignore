@@ -12,3 +12,4 @@ test-results
 *.log
 tsconfig.tsbuildinfo
 .vercel
+digital/store/runtime

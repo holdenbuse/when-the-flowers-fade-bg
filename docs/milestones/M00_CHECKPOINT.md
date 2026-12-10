@@ -1,12 +1,14 @@
 # Milestone 00 — Preserve and audit the existing project
 
-Status: blocked
+Status: passed for isolation, with the source-catalog gate still open
 
-The audit and the isolation are done. The exit gate is not fully satisfied, because the 305 source card IDs cannot be reconciled. Milestone 01 is not started.
+The audit and the isolation are done. The 305 source card IDs were not in the repository. Holden then directed this pull request to continue through milestones 01–19. Unspecified rows are catalog `digital-candidate-1`, not a transcription. That exception is recorded in [DECISIONS.md](../../DECISIONS.md). The sentences below describe the audit as it was when this checkpoint was first written.
 
 Base / head commit: `076bf2686c49bfd9968c7827b1baa6f0a8896995` (merge of pull request 12, "Merge pull request #12 from holdenbuse/cursor/shared-adventure-08d7"). The archive tag `archive/physical-companion-2026-12-10` points at that commit. The previously reviewed commit `0cbd6f1517972b1f9ca5b6e9b728c8f6ef1d0efa` is the parent of the shared-adventure work. From that commit to this one, seven files changed: `lib/client/use-session.ts`, `lib/server/shared-sessions.ts`, `lib/server/store.ts`, `package.json`, `package-lock.json`, `tests/unit/shared-session.test.ts`, and `vercel.json` (612 insertions, 44 deletions). That is the regional shared-session cache. It is not a rules change.
 
 Rules / catalog / generator / schema versions: content version 2, generator version 1, schema `supabase/migrations/0001_session_authority.sql` only (`private.save_bucket`). No new migration. Digital rules version is unset because no digital engine exists.
+
+Later commits on this same branch set rules `digital-1` and catalog `digital-candidate-1`. That engine is not part of the audit commit this section describes.
 
 Scope completed: read the attached master roadmap in full; recorded HEAD, routes, commands, catalogs, tests, and deployment; tagged the unmodified companion; opened this branch from that commit; wrote the required documents. Did not change gameplay, graphics, production settings, or live sessions.
 

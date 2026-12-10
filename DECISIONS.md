@@ -9,7 +9,9 @@ Statuses mean what the roadmap says they mean.
 
 The physical companion's locks stay on the archive tag: no card database, no stored Fading value, no automatic effect resolution, and public intentions only. Those locks apply to the companion. The digital roadmap supersedes them for code under `digital/`. This milestone changes neither set of rules.
 
-Owner for every row is Holden. A row becomes a release rule only when Holden approves it. "Test" names the milestone that must prove the row. No digital-rules test exists yet.
+Owner for every row is Holden. A row becomes a release rule only when Holden approves it. "Test" names the milestone that must prove the row.
+
+Holden directed this branch to continue through milestones 01–19 without the source CSV. Unspecified card rows are catalog `digital-candidate-1` with provenance `candidate`. That is an exception to the Milestone 00 source-reconciliation gate, not a claim that the printed cards were transcribed. The tests named below now exist and run on the digital reducer.
 
 | ID | Topic | Status | Baseline | Test |
 | --- | --- | --- | --- | --- |

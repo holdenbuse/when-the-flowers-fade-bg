@@ -56,4 +56,30 @@ These tests drive the companion. They do not play a card, resolve an enemy actio
 
 Section C of [DIGITAL_GAME_ROADMAP.md](DIGITAL_GAME_ROADMAP.md) is the regression list for later milestones. Every box is open, because this milestone did not change rules.
 
-Milestones 01 through 19 have no tests yet. Milestone 01 does not start until the checkpoint's unmet source-catalog gate is cleared or Holden records an exception.
+## Digital tests after Holden said to continue
+
+| Command | Result |
+| --- | --- |
+| `npx vitest run --exclude tests/digital/thousand.test.ts` | 10 files, 49 tests, all passed. |
+| `npx vitest run tests/digital/thousand.test.ts` | 1 file, 1 test, passed in 141.6 s. 1,000 finished games, 0 cutoffs. A win and a loss replayed to the same hash. |
+| `npx tsc --noEmit` | Passed. |
+| `npx eslint .` | Passed. |
+| `npm run test:browser` | 10 tests, all passed, in 42.3 s. Seven companion tests and three digital tests. |
+
+| File | Tests | What they lock |
+| --- | ---: | --- |
+| `tests/digital/engine.test.ts` | 12 | Replay hash, illegal command leaves state unchanged, idempotent command id, caps, serialization, 305-row counts, opening hand and shuffle conservation, Orin/Rowan/Prince numbers, Ward-before-grant, five rounds, Tilly's familiar once, Grand Hall move and Library restore. |
+| `tests/digital/systems.test.ts` | 8 | Market buy moves one card and a second buyer cannot take the same offer; retirement below 8 drawable cards is refused; corruption is drawn at Fading 2, cannot be played, and cleanse returns it; Hollow King phase skip does not repeat after a heal; ally Ward stays in the room and summons cap at 4; legal enemy actions resolve; the other hand and the forecast stay off the projection; a foreign seat is rejected; the joined seat's defend replays to the same hash. |
+| `tests/digital/sim-smoke.test.ts` | 1 | Six short Hollow King adventures finish. Orin, Rowan, Tilly, and a pair win. Mira and difficulty-3 Orin lose. No rules error. |
+| `tests/digital/thousand.test.ts` | 1 | The 1,000-game matrix in [BALANCE_REPORT.md](BALANCE_REPORT.md). |
+| `tests/browser/digital.spec.ts` | 3 | Solo move, defend, and restore; a second browser joins and does not see the host hand; a 390px-wide board does not scroll sideways and Enter activates Move. |
+
+## Still not claimed
+
+- The source CSV's wording for the 284 candidate rows.
+- A numeric expected-result fixture for every enemy action.
+- The full passive matrix (negative, cap, silenced, downed, and all 21 pairs).
+- One hundred seeds for every one of the 750 setting cells.
+- A browser win and a browser loss for every hero.
+- Human play, a hosted preview, or a production deploy.
+- Multi-process failover of the digital save files.

@@ -6,13 +6,15 @@ The physical companion stays on `main` and on the tag `archive/physical-companio
 
 Read that roadmap before changing rules or content. Then read:
 
-- [docs/milestones/M00_CHECKPOINT.md](docs/milestones/M00_CHECKPOINT.md) — current gate
+- [docs/milestones/M00_CHECKPOINT.md](docs/milestones/M00_CHECKPOINT.md) — audit, with the source-catalog exception
+- [BALANCE_REPORT.md](BALANCE_REPORT.md) — 1,000 exact-engine games
+- [docs/milestones/M19_CHECKPOINT.md](docs/milestones/M19_CHECKPOINT.md) — release checkpoint. Production is not deployed.
 - [DECISIONS.md](DECISIONS.md) — candidate rules, each with an owner and a status
 - [CONTENT_COVERAGE.md](CONTENT_COVERAGE.md) — what is actually in the repository
 - [TEST_MATRIX.md](TEST_MATRIX.md) — what the current tests cover
 - [digital/README.md](digital/README.md) — where the digital game lives
 
-Milestone 00 is the audit. Milestone 01 has not started. The 305-row card catalog and the ability manual are not in this repository, so those source IDs are not reconciled. Do not invent the missing cards, and do not replace a printed effect with a simpler one.
+Milestone 00 isolated the companion. Holden then said to put milestones 01–19 on this pull request and to continue after each tested milestone. The 305-row source CSV and the ability manual are still absent. The engine therefore ships 305 executable rows as catalog `digital-candidate-1`. Twenty-one clauses whose numbers are written in the roadmap stay exact. The other rows are candidates, not a transcription. Do not describe a candidate row as printed card text.
 
 Do not add artwork, animation, or a visual redesign. A separate effort owns graphics.
 

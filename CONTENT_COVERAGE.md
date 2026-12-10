@@ -8,15 +8,17 @@ The original card catalog and ability manual are absent. Searched: this reposito
 
 ## Source card catalog
 
-| Group | Required | In this repository | Notes |
-| --- | ---: | ---: | --- |
-| Heroes | 7 | 7 names, 0 passives | `lib/domain/characters.ts`: Orin, Rowan, Mira, Tilly, White Prince, Old Stranger, Arthur. Each summary says the innate stays on the physical card. |
-| Starter abilities | 56 | 0 | Not imported. |
-| Personal Library abilities | 84 | 0 | Not imported. |
-| Evolution abilities | 28 | 0 | Not imported. |
-| Shared Library abilities | 125 | 0 | Not imported. |
-| Corruption | 12 | 0 | Not imported. |
-| Total source rows | 305 | 0 | Blocked until the CSV is placed in `digital/source/`. |
+The CSV is still absent. The digital engine has 305 executable rows in `digital/content/cards.ts` at catalog `digital-candidate-1`. They are not a reconciliation of the missing file.
+
+| Group | Required | Executable rows | Specified clauses | Notes |
+| --- | ---: | ---: | ---: | --- |
+| Heroes | 7 | 7 passives in `digital/engine/game.ts` | 7 | Companion `lib/domain/characters.ts` still has names only. |
+| Starter abilities | 56 | 56 | ORI-01, ORI-03, ROW-02, MIR-01, MIR-02, MIR-05, TIL-01, TIL-03, WPR-01–05, ART-02, OLD-04 | Other starters are candidates. Opening hand is 01–04. |
+| Personal Library abilities | 84 | 84 | MIR-09, MIR-23, OLD-17 | Mira's personal slot 9 is the reaction MIR-09. MIR-23 is the shared-bell id. |
+| Evolution abilities | 28 | 28 | 0 | Each replaces starter 01–04 and adds 2 to a damage step. Price 3. |
+| Shared Library abilities | 125 | 125 | FOR-13, FOR-14, FOR-15 | FND 30, ARC 25, ARTI 25, FOR 25, LEG 20. |
+| Corruption | 12 | 12 | 0 | COR-01–COR-12. On-draw penalties run. They cannot be played. |
+| Total | 305 | 305 | 21 | Provenance `candidate` on the other 284. |
 
 ## Companion catalogs that do exist
 
@@ -39,7 +41,7 @@ Content version is 2. Generator version is 1.
 
 Families of 10: Nature N01–N10, Crystal C01–C10, Spirit S01–S10, Royal R01–R10, Fading F01–F10.
 
-Specified action lists, marked in code: C03 Crystal Guardian, S07 Forgotten Scholar, R06 Palace Enchanter, S01 Forgotten Spirit, N01 Withered Bloom, N03 Hollow Treant. The other 44 are proposed from each specialty. None of the 50 resolve an effect. The public blurb is a generated sentence, not manual prose.
+Specified action lists, marked in code: C03 Crystal Guardian, S07 Forgotten Scholar, R06 Palace Enchanter, S01 Forgotten Spirit, N01 Withered Bloom, N03 Hollow Treant. The other 44 are proposed from each specialty. The digital engine in `digital/engine/enemy.ts` executes the 46 action IDs. The companion still does not. The public blurb is a generated sentence, not manual prose.
 
 ### Actions — 46/46 instruction IDs
 
@@ -49,7 +51,7 @@ D09 says "rounding unresolved." X03 Disarm assumes a physical hand. Both are ope
 
 ### Bosses — 30/30 named, 0/30 with executed phases
 
-Hollow King, base HP 36, is the specified Volume I boss and is also in the random pool. The other 29 are provisional: six Nature, six Crystal, six Spirit, six Royal, five Fading (`briar-regent` through `still-garden`). Each has three HP-ratio bands (above two thirds, through one third, at or below one third). Crossing a band does not resolve an effect.
+Hollow King, base HP 36, is the specified Volume I boss and is also in the random pool. The other 29 are provisional: six Nature, six Crystal, six Spirit, six Royal, five Fading (`briar-regent` through `still-garden`). Each has three HP-ratio bands (above two thirds, through one third, at or below one third). The digital engine enters each skipped band once. Healing back does not re-fire the entry. Hollow King's bands are the crown, the mana penalty, and silence. Other bosses use a shared entry: ally Ward, a damage bonus, then Fading +1. Flavor sentences stay display text.
 
 ### Rooms — 24 placeholders, not a 50-card roster
 
@@ -64,9 +66,9 @@ T-ESSENCE, T-WARD, T-AP, T-MANA, T-EPIC, T-LEGEND. Each tells the table to type 
 | Layer | Where it is now |
 | --- | --- |
 | Source draft | Missing CSV and ability manual. Companion catalogs above are a different source. |
-| Canonical digital definition | Not started. No executable card semantics. |
-| Display text | Companion blurbs and action instructions. Several still say "physical." |
-| Balance configuration | `proposedConfig()` only. Unapproved. Digital candidates are in [DECISIONS.md](DECISIONS.md), not copied into the config. |
+| Canonical digital definition | `digital/content/cards.ts` and `digital/engine`. 21 specified clauses, 284 candidates, rules `digital-1`. |
+| Display text | Card `text` matches the steps the engine runs. Companion blurbs are unchanged. |
+| Balance configuration | [BALANCE_REPORT.md](BALANCE_REPORT.md) records the policy agent's results. No candidate number was retuned from it. `proposedConfig()` is still the companion. |
 
 ## Hidden data and manual overrides
 

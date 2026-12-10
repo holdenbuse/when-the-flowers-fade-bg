@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+import { ENEMY_ACTIONS } from "@/digital/content/enemy-actions";
+import { actionLegal, resolveIntention, summonFor } from "@/digital/engine/enemy";
+import { applyCommand, createGame, fingerprint, replay } from "@/digital/engine/game";
+import { changeFading, healEnemy, hurtEnemy } from "@/digital/engine/ops";
+import { parseCommand } from "@/digital/server/command";
+import { commandDigital, createDigital, joinDigital } from "@/digital/server/sessions";
+import { project } from "@/digital/server/view";
+import type { Command, CreateOptions, GameState } from "@/digital/engine/types";
+
+const settings = { difficulty: 1 as const, complexity: 4 as const, durationRooms: 4 as const };
+
+function options(seed: string, heroes: CreateOptions["seats"][number]["heroId"][] = ["orin"], extra: Partial<CreateOptions> = {}): CreateOptions {
+  return {
+    seed,
+    settings,
+    seats: heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: index === 0 ? "host" : "guest", name: heroId })),
+    ...extra,
+  };
+}
+
+function play(state: GameState, command: Command, seat = "p1") {
+  const result = applyCommand(state, command, seat);
+  expect(result.ok, result.message).toBe(true);
+  return result.state;
+}
+
+describe("library, corruption, bosses, and seats", () => {
+  it("buys a card into the discard and refuses a second buyer of the same offer", () => {
+    let state = createGame(options("market", ["orin"]));
+    state = play(state, { id: "move", type: "move", roomId: "room-1" });
+    state = play(state, { id: "finish", type: "finish" });
+    expect(state.phase).toBe("library");
+    const row = state.market[0]!;
+    state.players[0]!.essence = 15;
+    const offer = row.offers.find((entry) => entry.price <= 15);
+    expect(offer).toBeTruthy();
+    const before = row.stock.length + row.offers.length;
+    state = play(state, { id: "buy", type: "buy", offerId: offer!.id });
+    const after = state.market[0]!;
+    expect(after.stock.length + after.offers.length).toBe(before - 1);
+    expect(after.offers.some((entry) => entry.id === offer!.id)).toBe(false);
+    expect(state.players[0]!.discard.some((iid) => state.cards[iid]?.defId === offer!.defId)).toBe(true);
+    const again = applyCommand(state, { id: "buy-2", type: "buy", offerId: offer!.id }, "p1");
+    expect(again.ok).toBe(false);
+  });
+
+  it("rejects retirement that would leave fewer than 8 drawable cards", () => {
+    const state = createGame(options("retire", ["orin"], { settings: { difficulty: 1, complexity: 1, durationRooms: 4 } }));
+    const moved = play(state, { id: "move", type: "move", roomId: "room-1" });
+    const library = play(moved, { id: "finish", type: "finish" });
+    const iid = library.players[0]!.hand[0]!;
+    const result = applyCommand(library, { id: "retire", type: "retire", cardIid: iid }, "p1");
+    expect(result.ok).toBe(false);
+    expect(result.state.players[0]!.hand).toContain(iid);
+  });
+
+  it("draws corruption at the first crossing of 2 and will not play it", () => {
+    const state = createGame(options("corrupt"));
+    state.fading = 1;
+    changeFading(state, 1, "p1");
+    expect(state.fading).toBe(2);
+    const drawn = state.players[0]!.hand.map((iid) => state.cards[iid]?.defId).find((id) => id?.startsWith("COR-"));
+    expect(drawn).toBeTruthy();
+    const iid = state.players[0]!.hand.find((entry) => state.cards[entry]?.defId === drawn)!;
+    const played = applyCommand(state, { id: "nope", type: "play", cardIid: iid }, "p1");
+    expect(played.ok).toBe(false);
+    state.players[0]!.essence = 2;
+    const cleansed = play(state, { id: "clean", type: "cleanse", cardIid: iid });
+    expect(cleansed.players[0]!.hand.includes(iid)).toBe(false);
+    expect(cleansed.corruptionReserve).toContain(drawn);
+  });
+
+  it("enters skipped boss phases once and does not repeat them after a heal", () => {
+    const state = createGame(options("boss", ["white-prince"], { fixture: { enemies: [{ defId: "hollow-king", hp: 12, boss: true }] } }));
+    const king = state.enemies[0]!;
+    hurtEnemy(state, king, 9, "p1");
+    expect(king.phasesEntered).toEqual(["high", "mid", "low"]);
+    expect(state.players[0]!.nextManaPenalty).toBe(1);
+    expect(state.players[0]!.passiveSilenced).toBe(true);
+    healEnemy(state, king, 12, "p1");
+    expect(king.phasesEntered).toEqual(["high", "mid", "low"]);
+    expect(state.players[0]!.nextManaPenalty).toBe(1);
+  });
+
+  it("keeps ally support in the room and caps summons", () => {
+    const state = createGame(options("local", ["orin"], { settings: { difficulty: 5, complexity: 1, durationRooms: 4 }, fixture: { enemies: [{ defId: "N01", hp: 4 }, { defId: "N02", hp: 4 }] } }));
+    state.enemies[1]!.roomId = "other-room";
+    expect(actionLegal(state, state.enemies[0]!, "S03").ok).toBe(false);
+    state.enemies[1]!.roomId = "room-0";
+    const legal = actionLegal(state, state.enemies[0]!, "S03");
+    expect(legal.targetIds).toEqual([state.enemies[1]!.id]);
+    for (let n = 0; n < 5; n += 1) summonFor(state, state.enemies[0]!);
+    expect(state.enemies.filter((enemy) => !enemy.defeated && enemy.roomId === "room-0").length).toBeLessThanOrEqual(4);
+  });
+
+  it("resolves every enemy action that is legal in a two-hero room", () => {
+    const state = createGame(options("actions", ["orin", "mira"], { settings: { difficulty: 5, complexity: 5, durationRooms: 4 }, fixture: { enemies: [{ defId: "N01", hp: 8 }, { defId: "N02", hp: 6 }] } }));
+    state.players[0]!.essence = 8;
+    state.players[0]!.mana = 4;
+    state.players[1]!.mana = 4;
+    state.enemies[0]!.damagedBy = ["p1"];
+    for (const action of ENEMY_ACTIONS) {
+      const legal = actionLegal(state, state.enemies[0]!, action.id);
+      if (!legal.ok) continue;
+      state.enemies[0]!.intention = { actionId: action.id, targetIds: legal.targetIds, copiedActionId: legal.copiedActionId, text: action.text, global: false };
+      state.pending = null;
+      expect(() => resolveIntention(state, state.enemies[0]!)).not.toThrow();
+    }
+  });
+
+  it("hides the forecast and the other hand, and rejects a foreign seat", () => {
+    const hidden = createGame(options("hidden", ["orin", "mira"], { settings: { difficulty: 1, complexity: 1, durationRooms: 4 } }));
+    const library = play(hidden, { id: "move", type: "move", roomId: "room-1" });
+    const spawned = play(library, { id: "move-2", type: "move", roomId: "room-2" });
+    const secret = project("hidden", spawned, "host", 0);
+    expect(secret.enemies.length).toBeGreaterThan(0);
+    expect(secret.enemies.every((enemy) => enemy.forecast === undefined)).toBe(true);
+    expect(secret.players.find((player) => player.id === "p2")?.hand).toBeUndefined();
+    expect(secret.players.find((player) => player.id === "p1")?.hand?.length).toBeGreaterThan(0);
+    const created = createDigital({ controllerId: "aaa", settings: { difficulty: 1, complexity: 1, durationRooms: 4 }, heroes: ["orin"], open: 1, seed: "seat" });
+    const joined = joinDigital(created.id, "bbb");
+    expect(joined.ok).toBe(true);
+    expect(joined.view.you).toEqual(["p2"]);
+    expect(joined.view.players.find((player) => player.id === "p1")?.hand).toBeUndefined();
+    expect(JSON.stringify(joined.view.enemies)).not.toContain("forecast");
+    const stolen = commandDigital(created.id, "bbb", { id: "x", type: "defend" }, "p1");
+    expect(stolen.ok).toBe(false);
+    const before = stolen.hash;
+    const own = commandDigital(created.id, "aaa", { id: "d", type: "defend" }, "p1");
+    expect(own.ok).toBe(true);
+    expect(own.hash).not.toBe(before);
+    const replayed = replay(own.view ? {
+      seed: "seat",
+      settings: { difficulty: 1, complexity: 1, durationRooms: 4 },
+      seats: [
+        { id: "p1", heroId: "orin", controllerId: "aaa", name: "Orin" },
+        { id: "p2", heroId: "rowan", controllerId: "bbb", name: "Rowan" },
+      ],
+    } : options("no"), [{ command: { id: "d", type: "defend" }, seatId: "p1" }]);
+    expect(replayed.hash).toBe(own.hash);
+  });
+
+  it("parses a move and refuses a command with no seat", () => {
+    const parsed = parseCommand({ seatId: "p1", command: { id: "m", type: "move", roomId: "room-1" } });
+    expect("command" in parsed && parsed.command.type).toBe("move");
+    expect(parseCommand({ command: { id: "m", type: "defend" } })).toEqual({ error: "Choose a seat." });
+    const state = createGame(options("hash"));
+    expect(fingerprint(state)).toBe(fingerprint(structuredClone(state)));
+  });
+});

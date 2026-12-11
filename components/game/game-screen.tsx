@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { CARDS } from "@/digital/content/cards";
+import { MANUAL } from "@/digital/content/manual";
 import type { CardFace, DigitalView } from "@/digital/server/view";
 import { EffectLayer } from "@/components/game/effects";
 import { Glyph } from "@/components/game/emblems";
@@ -59,7 +61,8 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const [hint, setHint] = useState<string | null>(null);
   const [spendPetal, setSpendPetal] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [panel, setPanel] = useState<null | "map" | "log" | "menu" | "settings" | "history" | "surrender" | "risk">(null);
+  const [panel, setPanel] = useState<null | "map" | "log" | "menu" | "settings" | "history" | "surrender" | "risk" | "passive" | "codex">(null);
+  const [codexQuery, setCodexQuery] = useState("");
   const [libraryHidden, setLibraryHidden] = useState(false);
   const [cinematic, setCinematic] = useState<{ heroId: string; defId: string; key: number } | null>(null);
   const [banners, setBanners] = useState<BannerItem[]>([]);
@@ -555,7 +558,6 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     const entry = view2.rooms.find((candidate) => candidate.id === id);
     return entry?.discovered ? entry.name : "Unexplored";
   };
-  const restorable = Boolean(room && room.cleared && !room.restored && !room.lost && room.kind !== "entrance");
   const libraryOpen = view2.phase === "library" && !libraryHidden && !view2.outcome;
   const fadeStyle = { "--fade-sat": fade.saturation, "--fade-bright": fade.brightness, "--fade-vignette": fade.vignette, "--fade-accent": fade.accent, "--fade-portrait": fade.portraitSaturation, "--env-tint": env.tint } as CSSProperties;
   const prompt = (() => {
@@ -638,7 +640,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       <PartyRail view={view2} activeId={seat?.id ?? null} roomOf={roomName} onSwitch={(id) => { setSeatId(id); setMode(null); }} />
 
       <section className="command-deck" aria-label="Your turn">
-        {seat ? <HeroHud player={seat} /> : <div className="hero-hud spectator"><p>You are watching this adventure.</p></div>}
+        {seat ? <HeroHud player={seat} recorded={seat.recorded} onPassive={() => setPanel("passive")} /> : <div className="hero-hud spectator"><p>You are watching this adventure.</p></div>}
         <div className="deck-center">
           {prompt ? (
             <div className={`play-prompt${prompt.bad ? " is-bad" : ""}${canReact ? " is-reaction" : ""}`} role="status">
@@ -671,14 +673,14 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           }} title="1 AP · deal 1 damage">
             <Glyph name="sword" size={20} /><span>Strike</span><small>1 AP</small>
           </button>
-          <button type="button" className="act-btn act-defend" disabled={busy || !canAct || (seat?.ap ?? 0) < 1} onClick={() => void commit({ type: "defend" })} title="1 AP · gain 2 Ward">
+          <button type="button" className="act-btn act-defend" disabled={busy || !canAct || (seat?.ap ?? 0) < 1 || liveEnemies.length === 0} onClick={() => void commit({ type: "defend" })} title="1 AP · gain 2 Ward. Only during a fight.">
             <Glyph name="ward" size={20} /><span>Defend</span><small>1 AP</small>
           </button>
-          {restorable ? (
-            <button type="button" className="act-btn act-restore" disabled={busy || !canAct || (seat?.ap ?? 0) < 1 || (seat?.mana ?? 0) < 2} onClick={() => void commit({ type: "restore" })} title="1 AP and 2 Mana">
-              <Glyph name="lily" size={20} /><span>Restore room</span><small>1 AP · 2 Mana</small>
+          {room?.choices.map((choice) => (
+            <button key={choice.id} type="button" className="act-btn act-restore" disabled={busy || !canAct || !choice.legal} title={choice.reason ?? choice.detail} onClick={() => void commit({ type: "decide", optionId: choice.id as "restore" | "essence" | "recover" | "relic" })}>
+              <Glyph name={choice.id === "restore" ? "lily" : choice.id === "recover" ? "heal" : "essence"} size={20} /><span>{choice.id === "restore" ? "Restore room" : choice.label}</span><small>{choice.detail}</small>
             </button>
-          ) : null}
+          ))}
           {room?.kind === "research" && !room.cleared ? (
             <button type="button" className="act-btn act-research" disabled={busy || !canAct || (seat?.ap ?? 0) < 1} onClick={() => void commit({ type: "progress" })}>
               <Glyph name="eye" size={20} /><span>Research {room.progress}/{room.progressNeed}</span><small>1 AP</small>
@@ -694,8 +696,18 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
               <Glyph name="heal" size={20} /><span>Rescue {ally.name}</span><small>2 AP</small>
             </button>
           ))}
+          {mode?.kind === "card" ? (
+            <button type="button" className="act-btn" disabled={busy || !canAct} onClick={() => void commit({ type: "discard", cardIid: mode.iid })} title="Discard one card. Nothing is drawn. Once each combat round.">
+              <Glyph name="scroll" size={20} /><span>Discard</span><small>Once</small>
+            </button>
+          ) : null}
+          {seat?.heroId === "old-stranger" && liveEnemies.length > 0 ? (
+            <button type="button" className="act-btn act-inspect" disabled={busy || !canAct || (seat.fate ?? 0) < 1} onClick={() => void commit({ type: "delay", enemyId: (focusEnemy && liveEnemies.some((enemy) => enemy.id === focusEnemy) ? focusEnemy : liveEnemies[0]!.id) })} title="Spend 1 Fate to delay this enemy's intention until next round.">
+              <Glyph name="hourglass" size={20} /><span>Delay</span><small>1 Fate</small>
+            </button>
+          ) : null}
           {seat?.heroId === "old-stranger" ? (
-            <button type="button" className="act-btn act-inspect" disabled={busy || !canAct} onClick={() => void commit({ type: "inspect" })}>
+            <button type="button" className="act-btn act-inspect" disabled={busy || !canAct || liveEnemies.length === 0} onClick={() => void commit({ type: "inspect" })}>
               <Glyph name="fate" size={20} /><span>Read forecast</span>
             </button>
           ) : null}
@@ -757,6 +769,29 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       ) : null}
       {panel === "history" ? <StoryHistory story={story} entries={storyLog.entries} onClose={() => setPanel(null)} /> : null}
       {panel === "settings" ? <Modal title="Settings" kicker="Presentation" onClose={() => setPanel(null)} wide><SettingsPanel /></Modal> : null}
+      {panel === "passive" && seat ? (
+        <Modal title={seat.passive.name} kicker={seat.passive.state} onClose={() => setPanel(null)}>
+          <p>{seat.passive.text}</p>
+          <p className="small">{seat.passive.detail}</p>
+          {seat.recorded ? <p className="small">Recorded category: {seat.recorded}.</p> : null}
+          <button type="button" className="btn-ghost" onClick={() => { setCodexQuery(seat.passive.name); setPanel("codex"); }}>Open in the Codex</button>
+        </Modal>
+      ) : null}
+      {panel === "codex" ? (
+        <Modal title="Codex" kicker="The rules of this adventure" onClose={() => setPanel(null)} wide>
+          <label className="codex-search">Search
+            <input value={codexQuery} onChange={(event) => setCodexQuery(event.target.value)} placeholder="Growth, Ward, a card name" />
+          </label>
+          <div className="glossary">
+            {MANUAL.filter((entry) => !codexQuery.trim() || `${entry.title} ${entry.text}`.toLowerCase().includes(codexQuery.trim().toLowerCase())).map((entry) => (
+              <article key={entry.id} className="gloss"><b>{entry.title}</b><p>{entry.text}</p></article>
+            ))}
+            {CARDS.filter((card) => codexQuery.trim() && `${card.name} ${card.text} ${card.id}`.toLowerCase().includes(codexQuery.trim().toLowerCase())).slice(0, 12).map((card) => (
+              <article key={card.id} className="gloss"><b>{card.name}</b><small>{card.collection} · {card.ap} AP{card.mana ? ` · ${card.mana} Mana` : ""}</small><p>{card.text}</p></article>
+            ))}
+          </div>
+        </Modal>
+      ) : null}
       {panel === "risk" ? (
         <Modal title={room?.name ?? "A risk"} kicker="Face the risk" onClose={() => setPanel(null)}>
           <div className="risk-options">
@@ -772,7 +807,8 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
             <button type="button" className="btn-gold" onClick={() => setPanel(null)}><Glyph name="play" size={16} />Resume</button>
             <button type="button" className="btn-ghost" onClick={() => setPanel("history")}><Glyph name="history" size={16} />Story so far</button>
             <button type="button" className="btn-ghost" onClick={() => setPanel("settings")}><Glyph name="gear" size={16} />Settings</button>
-            <a className="btn-ghost" href="/digital/codex" target="_blank" rel="noreferrer"><Glyph name="book" size={16} />Codex</a>
+            <button type="button" className="btn-ghost" onClick={() => setPanel("codex")}><Glyph name="book" size={16} />Codex</button>
+            <a className="btn-ghost" href="/digital/codex" target="_blank" rel="noreferrer"><Glyph name="scroll" size={16} />Full Codex</a>
             {!view2.paused && seat ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void (async () => { await commit({ type: "pause", paused: true }); setPanel(null); })()}><Glyph name="pause" size={16} />Pause for everyone</button> : null}
             <p className="small muted">Join code <b>{view2.id}</b> · {phaseLabel(view2.phase)} · Round {view2.round}</p>
             <Link className="btn-ghost" href={`/digital/${sessionId}?classic=1`}><Glyph name="scroll" size={16} />Classic board</Link>

@@ -1,15 +1,16 @@
 import { bossPhase } from "@/content/bosses/hollow-king";
 import { BOSSES } from "@/content/bosses/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
+import { ESSENCE_ON_KILL, HAND_LIMIT } from "@/digital/engine/economy";
 import { nextInt } from "@/lib/domain/rng";
-import type { CardDef, EnemyState, GameEvent, GameState, PlayerState } from "@/digital/engine/types";
+import type { CardDef, EnemyState, GameEvent, GameState, PlayerState, RoomState } from "@/digital/engine/types";
 import { RuleError } from "@/digital/engine/types";
 
 export const PLAYER_WARD_CAP = 6;
 export const ENEMY_WARD_CAP = 8;
 export const BOSS_WARD_CAP = 10;
 export const AP_CAP = 6;
-export const MANA_CAP = 4;
+export const MANA_CAP = 5;
 export const ESSENCE_CAP = 15;
 export const HARMONY_CAP = 3;
 export const MARK_CAP = 3;
@@ -122,12 +123,11 @@ export function hurtEnemy(state: GameState, enemy: EnemyState, raw: number, sour
     enemy.intention = null;
     enemy.marks = { growth: 0, radiance: 0, resonance: 0 };
     say(state, "defeat-enemy", `${enemy.name} is defeated.`, { targetId: enemy.id, sourceId });
-    const room = state.rooms.find((entry) => entry.id === enemy.roomId);
-    if (room && livingEnemies(state, room.id).length === 0 && (room.kind === "combat" || room.kind === "final")) {
-      if (room.kind === "combat" && !room.cleared) state.encountersCleared += 1;
-      room.cleared = true;
-      if (room.kind === "combat") grantRoomReward(state, room, credit);
+    if (credit && !credit.downed) {
+      const gained = gainEssence(credit, ESSENCE_ON_KILL);
+      if (gained > 0) say(state, "reward", `${credit.name} gains ${gained} Essence for defeating ${enemy.name}.`, { targetId: credit.id, amount: gained, sourceId: enemy.id });
     }
+    closeRoomIfClear(state, enemy.roomId);
   }
   if (enemy.reflection > 0 && credit) {
     const reflected = enemy.reflection;
@@ -215,9 +215,11 @@ function drawCorruption(state: GameState): void {
   if (!seat) return;
   const iid = `c${state.nextIid}`;
   state.nextIid += 1;
-  state.cards[iid] = { iid, defId: next, ownerId: seat.id, zone: "hand" };
-  seat.hand.push(iid);
-  say(state, "corruption", `${seat.name} draws ${next}.`, { targetId: seat.id, sourceId: next });
+  const full = seat.hand.length >= HAND_LIMIT;
+  state.cards[iid] = { iid, defId: next, ownerId: seat.id, zone: full ? "discard" : "hand" };
+  if (full) seat.discard.push(iid);
+  else seat.hand.push(iid);
+  say(state, "corruption", full ? `${seat.name}'s hand is full. ${next} goes to the discard. Its curse still applies.` : `${seat.name} draws ${next}.`, { targetId: seat.id, sourceId: next });
   const def = CARD_BY_ID.get(next);
   if (def) applyCorruption(state, seat, def);
 }
@@ -260,17 +262,47 @@ export function applyCorruption(state: GameState, player: PlayerState, def: Card
   }
 }
 
-export function grantRoomReward(state: GameState, room: { rewardClaimed: boolean; kind: string; name: string }, credit: PlayerState | undefined): void {
-  if (room.rewardClaimed || room.kind === "entrance" || room.kind === "final") return;
-  if (state.settings.complexity < 3) {
-    room.rewardClaimed = true;
+const FIGHTS = new Set(["combat", "minor", "elite", "final"]);
+
+/** When every enemy in the room is gone, revive downed allies once and open the room's decision. A full party wipe is not revived. */
+export function closeRoomIfClear(state: GameState, roomId: string): void {
+  const room = state.rooms.find((entry) => entry.id === roomId);
+  if (!room || !FIGHTS.has(room.kind)) return;
+  if (livingEnemies(state, room.id).length > 0) return;
+  if (state.players.every((player) => player.downed || player.hp <= 0)) return;
+  if (!room.recoveryDone) {
+    room.recoveryDone = true;
+    for (const player of state.players.filter((entry) => entry.roomId === room.id && entry.downed)) {
+      player.downed = false;
+      player.hp = Math.ceil(player.maxHp / 2);
+      player.cannotActUntil = 0;
+      player.combatLocked = true;
+      player.finished = true;
+      say(state, "rescue", `${player.name} is revived at ${player.hp} HP and can act again next turn.`, { targetId: player.id, amount: player.hp, sourceId: room.id });
+    }
+  }
+  if (room.kind === "final") {
+    room.cleared = true;
+    room.restored = true;
+    room.decision = "restore";
+    if (!state.outcome) {
+      state.outcome = { kind: "victory", reason: "The final chamber is cleared." };
+      state.phase = "result";
+      say(state, "victory", "The final chamber is still. The adventure is won.");
+    }
     return;
   }
-  const actor = credit ?? livingPlayers(state)[0];
-  if (!actor) return;
-  const gained = gainEssence(actor, state.settings.complexity >= 5 ? 3 : 2);
+  if (!room.cleared) {
+    room.cleared = true;
+    state.encountersCleared += 1;
+    if (room.eligible && !room.decision) room.decision = "pending";
+  }
+}
+
+export function grantRoomReward(state: GameState, room: RoomState): void {
+  if (room.rewardClaimed || room.kind === "entrance" || room.kind === "final") return;
   room.rewardClaimed = true;
-  say(state, "reward", `${actor.name} gains ${gained} Essence from ${room.name}.`, { targetId: actor.id, amount: gained });
+  if (room.eligible && !room.decision && room.cleared) room.decision = "pending";
 }
 
 export function syncBossPhase(state: GameState, enemy: EnemyState): void {

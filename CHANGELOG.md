@@ -41,6 +41,15 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 - The original 305-card CSV and the ability manual are still absent, so later correction milestones are not started.
 - No production deploy, no graphics pass, and no human playtest.
 
+### Playtest corrections
+
+- Rules `digital-2`, catalog `digital-playtest-2`, schema 2. A `digital-1` save stays on disk and is not rewritten.
+- A cleared fight revives downed heroes in that room at half health, rounded up, once. A total wipe is still a defeat. Mid-combat rescue is unchanged.
+- Hands keep unplayed cards. The live economy is configuration A: 3 AP, 1 Mana per combat round, draw 2, hand limit 6, Mana cap 5. Ending a quiet turn does not draw, grant Essence, or refresh Mana. Economy B and C were simulated and not adopted.
+- Restoring a room is a one-time party choice. At complexity 3 and above the other choices spend the room. A choice that would make the final chamber unreachable is refused.
+- Castles branch. The shared Library is 60 distinct cards, not 125 renamed patterns.
+- The active character's passive opens from the battle screen, and the Codex can be searched without leaving the adventure.
+
 ### Presentation pass
 
 - Digital adventures now open in an immersive battle screen: side-view stage, fanned hand, castle map, in-game Library, story intro, boss intro, and a results screen built only from the recorded view. `?classic=1` keeps the previous board.

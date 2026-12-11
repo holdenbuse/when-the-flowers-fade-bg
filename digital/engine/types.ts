@@ -1,8 +1,8 @@
 import type { RngState } from "@/lib/domain/rng";
 
-export const RULES_VERSION = "digital-1";
-export const CATALOG_VERSION = "digital-candidate-1";
-export const SCHEMA_VERSION = 1;
+export const RULES_VERSION = "digital-2";
+export const CATALOG_VERSION = "digital-playtest-2";
+export const SCHEMA_VERSION = 2;
 
 export type HeroId = "orin" | "rowan" | "mira" | "tilly" | "white-prince" | "arthur" | "old-stranger";
 export type Phase = "preparation" | "intention" | "action" | "library" | "enemy" | "cleanup" | "result";
@@ -70,6 +70,8 @@ export interface CardDef {
   steps: Step[];
   replaces?: string;
   exhaust?: boolean;
+  /** Extra damage dealt by the action this enchantment is attached to. */
+  enchantBonus?: number;
   provenance: "specified" | "candidate";
   opening?: boolean;
 }
@@ -143,6 +145,10 @@ export interface PlayerState {
   passiveUsed: { mira: boolean; tilly: boolean; rowan: boolean; orin: boolean; prince: boolean; arthur: boolean; stranger: boolean };
   rescued: string[];
   cannotActUntil: number;
+  /** Revived at the end of a fight. Cards, strikes, and Defend wait for the next combat action. */
+  combatLocked: boolean;
+  discardedThisRound: boolean;
+  delayUsed: boolean;
   roomId: string;
   hand: string[];
   deck: string[];
@@ -192,7 +198,9 @@ export interface Intention {
   text: string;
 }
 
-export type RoomKind = "entrance" | "library" | "combat" | "research" | "risk" | "final";
+export type RoomKind = "entrance" | "library" | "combat" | "minor" | "elite" | "sanctuary" | "garden" | "treasury" | "discovery" | "research" | "risk" | "final";
+export type RoomThreat = "none" | "minor" | "standard" | "elite" | "boss";
+export type RoomDecision = "pending" | "restore" | "essence" | "recover" | "relic";
 
 export interface RoomState {
   id: string;
@@ -209,6 +217,11 @@ export interface RoomState {
   progressNeed: number;
   rewardClaimed: boolean;
   family: string;
+  threat: RoomThreat;
+  rewardHint: string;
+  decision: RoomDecision | null;
+  /** Post-combat revival already happened. Entering again does not revive anyone. */
+  recoveryDone: boolean;
 }
 
 export interface Offer {
@@ -273,7 +286,9 @@ export type PendingContext =
   | { type: "familiar"; targetIds: string[] }
   | { type: "petal"; targetId: string }
   | { type: "redirect"; enemyId: string; allyId: string; cardIid: string; refund: { ap: number; mana: number; essence: number } }
-  | { type: "choice"; cardIid: string; ownerId: string };
+  | { type: "choice"; cardIid: string; ownerId: string }
+  | { type: "record" }
+  | { type: "room"; roomId: string; optionId: string; actorId: string };
 
 export interface Streams {
   map: RngState;
@@ -322,6 +337,9 @@ export interface GameState {
   practice: boolean;
   paused: boolean;
   activeMs: number;
+  economy: "A" | "B" | "C";
+  /** The Library phase was already offered for the current visit. */
+  libraryVisitUsed: boolean;
 }
 
 export interface CreateOptions {
@@ -332,6 +350,7 @@ export interface CreateOptions {
   fixture?: { enemies: { defId: string; hp?: number; boss?: boolean }[] };
   tutorial?: boolean;
   practice?: boolean;
+  economy?: "A" | "B" | "C";
 }
 
 export type Command =
@@ -340,6 +359,9 @@ export type Command =
   | { id: string; type: "defend" }
   | { id: string; type: "move"; roomId: string }
   | { id: string; type: "restore" }
+  | { id: string; type: "decide"; optionId: "restore" | "essence" | "recover" | "relic" }
+  | { id: string; type: "discard"; cardIid: string }
+  | { id: string; type: "delay"; enemyId: string }
   | { id: string; type: "progress" }
   | { id: string; type: "rescue"; allyId: string }
   | { id: string; type: "finish" }

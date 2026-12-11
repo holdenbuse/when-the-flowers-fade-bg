@@ -309,3 +309,21 @@ export function speakerFor(heroIds: string[], moment: Moment, seed: number): str
   if (!able.length) return null;
   return able[hashString(`${moment}:${seed}`) % able.length]!;
 }
+
+const SEEN_BOSSES = "wtff-seen-bosses";
+
+/** Boss definitions this browser has met, so the Codex can reveal them. */
+export function seenBosses(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_BOSSES) ?? "[]") as string[];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberBoss(defId: string): void {
+  const seen = seenBosses();
+  if (seen.includes(defId)) return;
+  localStorage.setItem(SEEN_BOSSES, JSON.stringify([...seen, defId]));
+}

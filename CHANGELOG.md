@@ -41,3 +41,9 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 - The original 305-card CSV and the ability manual are still absent, so later correction milestones are not started.
 - No production deploy, no graphics pass, and no human playtest.
 
+### Presentation pass
+
+- Digital adventures now open in an immersive battle screen: side-view stage, fanned hand, castle map, in-game Library, story intro, boss intro, and a results screen built only from the recorded view. `?classic=1` keeps the previous board.
+- Home, setup, join, Characters, Library, Codex, and Settings use the same presentation. The tabletop companion is unchanged.
+- Enemy cut-outs ship for 41 of 50 enemies. Boss pictures are still placeholders. Music is original synthesis.
+- Checkpoints V00–V14 are in `docs/presentation/`. No production deploy.

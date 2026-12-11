@@ -987,9 +987,13 @@
   .hero-hud { grid-template-columns: 42px 1fr; padding: 6px 8px; border-radius: 12px; }
   .hud-medallion { width: 42px; height: 42px; }
   .hud-name small, .hud-deck { display: none; }
-  .action-dock { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 2px; scroll-snap-type: x proximity; }
-  .act-btn { flex: 0 0 auto; scroll-snap-align: start; padding: 6px 10px; }
-  .act-end { order: -1; }
+  .action-dock { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .act-btn { padding: 6px 8px; min-height: 44px; }
+  .act-btn small { display: none; }
+  .act-end { order: -1; grid-column: span 1; }
+  .room-calm { max-width: 52vw; padding: 8px 12px; gap: 4px; }
+  .room-calm p { font-size: 0.82rem; }
+  .room-calm svg { width: 20px; height: 20px; }
   .hand { justify-content: flex-start; overflow-x: auto; overflow-y: visible; height: calc(var(--card-w) * 1.45); padding: 10px 10px 0; scroll-snap-type: x mandatory; align-items: flex-start; }
   .hand-slot { margin: 0 4px; transform: none; scroll-snap-align: center; }
   .hand-slot:hover, .hand-slot:focus-within { transform: none; margin: 0 4px; }

@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Glyph } from "@/components/game/emblems";
 import { sfx } from "@/components/game/runtime";
 import { Plate, ScreenShell } from "@/components/game/screen-shell";
-import { BOSSES } from "@/content/bosses/catalog";
-import { ENEMIES } from "@/content/enemies/catalog";
+import type { CodexBoss, CodexEnemy } from "@/digital/server/codex";
 import { KEYWORD_HELP } from "@/lib/presentation/cards";
 import { enemyIllustration, INTENT_GLYPH, type IntentKind } from "@/lib/presentation/enemies";
+import { seenBosses } from "@/lib/presentation/stories";
 import { fadingStage } from "@/lib/presentation/world";
 
 const FAMILY: Record<string, string> = { nature: "Garden", crystal: "Crystal", spirit: "Spirit", royal: "Royal", fading: "Fading" };
@@ -41,8 +41,13 @@ const RESOURCES = [
   { glyph: "ward", name: "Ward", text: "Absorbs damage before HP." },
 ];
 
-export function CodexScreen() {
+export function CodexScreen({ catalog }: { catalog: { enemies: CodexEnemy[]; bosses: CodexBoss[] } }) {
   const [tab, setTab] = useState<Tab>("bestiary");
+  const [seen, setSeen] = useState<string[]>([]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSeen(seenBosses()), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
     <ScreenShell backdrop="/art/environments/observatory.webp" title="Codex" kicker="What the castle has taught us" theme="library" ambience="observatory">
       <div className="codex">
@@ -56,7 +61,7 @@ export function CodexScreen() {
         <div className="codex-body" key={tab}>
           {tab === "bestiary" ? (
             <div className="bestiary">
-              {ENEMIES.map((enemy) => (
+              {catalog.enemies.map((enemy) => (
                 <article key={enemy.id} className={`beast fam-${enemy.family} rarity-${enemy.rarity}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={enemyIllustration({ artKey: enemy.artKey, defId: enemy.id, boss: false })} alt="" loading="lazy" />
@@ -71,14 +76,24 @@ export function CodexScreen() {
           ) : null}
           {tab === "bosses" ? (
             <div className="bestiary bosses">
-              {BOSSES.map((boss) => (
+              <p className="small muted codex-note">{seen.length} of {catalog.bosses.length} bosses met in this browser. The others stay sealed until you face them.</p>
+              {catalog.bosses.map((boss) => seen.includes(boss.id) ? (
                 <article key={boss.id} className={`beast is-boss fam-${boss.family}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={enemyIllustration({ artKey: boss.id, defId: boss.id, boss: true })} alt="" loading="lazy" />
                   <div className="beast-text">
                     <b>{boss.name}</b>
-                    <small>{FAMILY[boss.family]} · {boss.phases.length} {boss.phases.length === 1 ? "phase" : "phases"} · <Glyph name="hp" size={11} /> {boss.baseHp}</small>
+                    <small>{FAMILY[boss.family]} · {boss.phases} {boss.phases === 1 ? "phase" : "phases"} · <Glyph name="hp" size={11} /> {boss.baseHp}</small>
                     <span>{boss.publicBlurb}</span>
+                  </div>
+                </article>
+              ) : (
+                <article key={boss.id} className={`beast is-boss is-sealed fam-${boss.family}`} aria-label="A boss not yet met">
+                  <span className="beast-seal" aria-hidden><Glyph name="lock" size={34} /></span>
+                  <div className="beast-text">
+                    <b>Unknown</b>
+                    <small>{FAMILY[boss.family]} family</small>
+                    <span>Not yet met.</span>
                   </div>
                 </article>
               ))}

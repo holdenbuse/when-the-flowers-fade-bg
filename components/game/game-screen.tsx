@@ -20,7 +20,7 @@ import { audio, type ThemeKey } from "@/lib/presentation/audio";
 import { collectionOf, defOf, targetingFor, cardName } from "@/lib/presentation/cards";
 import type { Cue } from "@/lib/presentation/cues";
 import { enemyIllustration } from "@/lib/presentation/enemies";
-import { hashString, lineFor, speakerFor, storyFor, type Moment } from "@/lib/presentation/stories";
+import { hashString, lineFor, speakerFor, storyFor, type Moment, rememberBoss } from "@/lib/presentation/stories";
 import { useGameSettings } from "@/lib/presentation/settings";
 import { environmentFor, fadingStage } from "@/lib/presentation/world";
 
@@ -268,6 +268,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   useEffect(() => {
     if (!bossHere || introDone !== true || bossIntro) return;
     const seenKey = `wtff-boss-${sessionId}-${bossHere.id}`;
+    rememberBoss(bossHere.defId);
     if (stored(seenKey)) return;
     remember(seenKey);
     const line = story.bossIntro.replace("{boss}", bossHere.name);
@@ -567,7 +568,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       if (plan.step === "enemy") return { text: `${cardName(def?.name ?? "")}: choose an enemy`, sub: "Click a glowing enemy, or drag the card onto it." };
       if (plan.step === "ally") return { text: `${cardName(def?.name ?? "")}: choose an ally`, sub: "Click a glowing ally." };
       if (plan.step === "host") return { text: `${cardName(def?.name ?? "")}: choose a card to enchant`, sub: "Click a glowing card in your hand." };
-      return { text: def ? cardName(def.name) : "", sub: "Click the card again or press Enter to play." };
+      return { text: def ? cardName(def.name) : "", sub: "Choose the card again, or press Enter, to play it." };
     }
     return null;
   })();

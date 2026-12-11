@@ -168,3 +168,19 @@ Treasures are instructions, not cards. Optional art:
 - [ ] Scene webp files
 - [ ] Treasure webp files, if the table wants them
 - [ ] No gameplay file edited in order to swap a picture
+
+## Presentation layer
+
+The immersive game reads these files in addition to the portraits and enemy illustrations above.
+
+- Hero stage sprites — `public/art/sprites/<hero-id>.webp`. Transparent full-body cut-outs.
+- Enemy stage sprites — `public/art/enemy-sprites/<id>.webp`, for example `C03.webp`. Optional. If the file is missing or fails to load, the stage uses the framed illustration from `public/art/enemies`.
+- Boss stage sprites — `public/art/boss-sprites/<boss-id>.webp`. Optional. If missing, the stage uses `public/art/bosses/<boss-id>.webp`.
+- Room paintings — `public/art/environments/grand-hall.webp`, `library.webp`, `nature.webp`, `crystal.webp`, `spirit.webp`, `royal.webp`, `fading.webp`, `observatory.webp`, `final.webp`.
+- Castle map — `public/art/environments/castle-map.webp`.
+- Menu painting — `public/art/scenes/heroes.webp`.
+- Card motifs — `public/art/cards/*.webp`. Shared by many cards. The frame, emblem, and name tell collections apart.
+
+Cut-outs that were not good enough to ship, so the framed illustration is used instead: N01, N10, S06, S10, R10, F03, F07, F09, F10.
+
+Boss files in `public/art/bosses` are vector placeholders. Replacing `hollow-king.webp` and the other 29 files is the highest-value art change. Do not edit gameplay code to swap a picture.

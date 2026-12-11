@@ -1,5 +1,5 @@
-import { DigitalSetup } from "@/components/digital/setup";
+import { SetupScreen } from "@/components/game/setup-screen";
 
 export default function DigitalPage() {
-  return <DigitalSetup />;
+  return <SetupScreen />;
 }

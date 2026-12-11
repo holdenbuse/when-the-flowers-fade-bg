@@ -1,37 +1,61 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function startSolo(page: Page) {
+  await page.goto("/digital");
+  await page.getByRole("button", { name: "Overview" }).click();
+  await page.getByRole("button", { name: "Enter the castle" }).click();
+  await page.waitForURL(/\/digital\/[0-9a-f-]+/);
+}
+
+async function skipIntro(page: Page) {
+  await expect(page.getByRole("button", { name: "Skip" })).toBeVisible();
+  await page.keyboard.press("Escape");
+}
 
 test("a solo digital adventure can move, defend, and restore", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  await page.getByRole("link", { name: "Create Adventure" }).click();
-  await expect(page.getByRole("heading", { name: "Create Adventure" })).toBeVisible();
-  await page.getByRole("button", { name: "Begin digital game" }).click();
-  await expect(page.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
-  await expect(page.getByText("No enemies here.")).toBeVisible();
-  await page.getByRole("button", { name: "Move to Library" }).click();
-  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.getByRole("link", { name: "Begin Adventure" }).click();
+  await expect(page.getByRole("heading", { name: "Begin Adventure" })).toBeVisible();
+  await page.getByRole("button", { name: "Overview" }).click();
+  await page.getByRole("button", { name: "Enter the castle" }).click();
+  await page.waitForURL(/\/digital\/[0-9a-f-]+/);
+  await skipIntro(page);
+  await expect(page.getByRole("main", { name: "Grand Hall battlefield" })).toBeVisible();
+  await expect(page.getByText("The Grand Hall is quiet. Choose a door on the map.")).toBeVisible();
+  await page.getByRole("button", { name: "Travel" }).click();
+  await page.getByRole("button", { name: /Unexplored/ }).click();
+  await expect(page.getByRole("main", { name: "Library battlefield" })).toBeVisible();
   await page.getByRole("button", { name: "Defend" }).click();
+  await page.getByRole("button", { name: "Adventure log (L)" }).click();
   await expect(page.getByText(/defends for 2 Ward/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Restore this room" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Restore room" }).click();
+  await page.getByRole("button", { name: "Adventure log (L)" }).click();
   await expect(page.getByText(/restores Library/).first()).toBeVisible();
 });
 
 test("a second browser joins an open seat without seeing the host hand", async ({ browser }) => {
   const host = await browser.newPage();
   await host.goto("/digital");
-  await host.getByRole("group", { name: "Open seats for friends" }).getByRole("radio", { name: "1", exact: true }).click();
-  await host.getByRole("button", { name: "Begin digital game" }).click();
-  await expect(host.getByRole("heading", { name: "Friends can join" })).toBeVisible();
+  await host.getByRole("radiogroup", { name: "Open seats for friends" }).getByRole("radio", { name: "1", exact: true }).click();
+  await host.getByRole("button", { name: "Overview" }).click();
+  await host.getByRole("button", { name: "Open the gate" }).click();
+  await expect(host.getByRole("heading", { name: "Friends Can Join" })).toBeVisible();
   const code = (await host.getByLabel("Join code", { exact: true }).innerText()).trim();
   const guest = await browser.newPage();
   await guest.goto("/digital/join");
   await guest.getByLabel("Join code").fill(code);
-  await guest.getByRole("button", { name: "Join digital game" }).click();
-  await expect(guest.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
-  await expect(guest.getByRole("button", { name: "Play Wild Growth" })).toHaveCount(0);
+  await guest.getByRole("button", { name: "Join the party" }).click();
+  await guest.waitForURL(/\/digital\/[0-9a-f-]+/);
+  await skipIntro(guest);
+  await expect(guest.getByRole("main", { name: "Grand Hall battlefield" })).toBeVisible();
+  await expect(guest.getByRole("button", { name: /Wild Growth/ })).toHaveCount(0);
   await host.getByRole("button", { name: "Enter the castle" }).click();
-  await expect(host.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
+  await skipIntro(host);
+  await expect(host.getByRole("main", { name: "Grand Hall battlefield" })).toBeVisible();
   await host.getByRole("button", { name: "Defend" }).click();
+  await guest.getByRole("button", { name: "Adventure log (L)" }).click();
   await expect(guest.getByText(/defends for 2 Ward/).first()).toBeVisible();
   await host.close();
   await guest.close();
@@ -39,35 +63,35 @@ test("a second browser joins an open seat without seeing the host hand", async (
 
 test("the digital board stays usable on a phone width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/digital");
-  await page.getByRole("button", { name: "Begin digital game" }).click();
-  await expect(page.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
+  await startSolo(page);
+  await skipIntro(page);
+  await expect(page.getByRole("main", { name: "Grand Hall battlefield" })).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBe(false);
-  await page.getByRole("button", { name: "Move to Library" }).focus();
+  await page.getByRole("button", { name: "Travel" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+  await page.getByRole("button", { name: /Unexplored/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main", { name: "Library battlefield" })).toBeVisible();
 });
 
 test("past adventures can be deleted from the menu", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/digital");
-  await page.getByRole("button", { name: "Begin digital game" }).click();
-  await expect(page.getByRole("heading", { name: "Grand Hall" })).toBeVisible();
+  await startSolo(page);
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /Round 1/ })).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  const dialog = page.getByRole("dialog", { name: "Continue" });
+  const link = dialog.getByRole("link", { name: /Round 1/ });
+  await expect(link).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBe(false);
-  await page.getByRole("button", { name: "Delete past adventures" }).click();
-  await page.getByRole("button", { name: "Keep them" }).click();
-  await expect(page.getByRole("link", { name: /Round 1/ })).toBeVisible();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
-  await page.getByRole("button", { name: "Keep", exact: true }).click();
-  await expect(page.getByRole("link", { name: /Round 1/ })).toBeVisible();
-  const href = await page.getByRole("link", { name: /Round 1/ }).getAttribute("href");
-  await page.getByRole("button", { name: "Delete past adventures" }).click();
-  await page.getByRole("button", { name: "Delete them" }).click();
-  await expect(page.getByText("No adventure is open in this browser yet.")).toBeVisible();
+  const href = await link.getAttribute("href");
+  await dialog.getByRole("button", { name: /Delete/ }).click();
+  await dialog.getByRole("button", { name: "Keep", exact: true }).click();
+  await expect(link).toBeVisible();
+  await dialog.getByRole("button", { name: /Delete/ }).click();
+  await dialog.getByRole("button", { name: "Delete forever" }).click();
+  await expect(page.getByText("No adventure is saved in this browser yet.")).toBeVisible();
   await page.goto(href ?? "/digital/missing");
   await expect(page.getByRole("heading", { name: "The Way Is Barred" })).toBeVisible();
 });

@@ -1,0 +1,155 @@
+"use client";
+
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import type { DigitalView } from "@/digital/server/view";
+import { Filigree, Glyph } from "@/components/game/emblems";
+import { audio } from "@/lib/presentation/audio";
+import { heroIdentity, portraitFor } from "@/lib/presentation/heroes";
+import { environmentFor, MAP_BACKDROP } from "@/lib/presentation/world";
+
+type Room = DigitalView["rooms"][number];
+
+const KIND_GLYPH: Record<string, string> = {
+  entrance: "door",
+  library: "book",
+  combat: "sword",
+  research: "eye",
+  risk: "flag",
+  final: "crown",
+};
+
+const KIND_LABEL: Record<string, string> = {
+  entrance: "Entrance",
+  library: "Library",
+  combat: "Encounter",
+  research: "Research",
+  risk: "Risk",
+  final: "Final chamber",
+};
+
+export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onClose, seenKey }: {
+  view: DigitalView;
+  currentRoomId: string | null;
+  canTravel: boolean;
+  onTravel: (roomId: string) => void;
+  onClose: () => void;
+  seenKey: string;
+}) {
+  const [zoom, setZoom] = useState(1);
+  const [note, setNote] = useState<string | null>(null);
+  const [seen] = useState<Set<string>>(() => {
+    if (typeof window === "undefined") return new Set();
+    try {
+      return new Set(JSON.parse(localStorage.getItem(seenKey) ?? "[]") as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const discovered = useMemo(() => new Set(view.rooms.filter((room) => room.discovered).map((room) => room.id)), [view.rooms]);
+  useEffect(() => {
+    localStorage.setItem(seenKey, JSON.stringify([...discovered]));
+    if ([...discovered].some((id) => !seen.has(id)) && seen.size) audio().sfx("discover");
+  }, [discovered, seen, seenKey]);
+
+  const fogged = view.rooms.filter((room) => !room.discovered && room.links.some((id) => discovered.has(id)));
+  const visible = [...view.rooms.filter((room) => room.discovered), ...fogged];
+  const visibleIds = new Set(visible.map((room) => room.id));
+  const cols = Math.max(...view.rooms.map((room) => room.x)) + 1;
+  const rows = Math.max(...view.rooms.map((room) => room.y)) + 1;
+  const pos = (room: Room) => ({ left: `${((room.x + 0.5) / cols) * 100}%`, top: `${((room.y + 0.5) / rows) * 100}%` });
+  const current = view.rooms.find((room) => room.id === currentRoomId);
+  const edges: [Room, Room][] = [];
+  for (const room of visible) {
+    for (const id of room.links) {
+      const other = view.rooms.find((entry) => entry.id === id);
+      if (other && visibleIds.has(other.id) && room.id < other.id && (room.discovered || other.discovered)) edges.push([room, other]);
+    }
+  }
+
+  function travel(room: Room) {
+    if (!current || !current.links.includes(room.id)) {
+      setNote(room.id === current?.id ? "You are here." : "That room is not connected to yours.");
+      audio().sfx("error");
+      return;
+    }
+    if (room.kind === "final" && !view.finalUnlocked) {
+      setNote(`The final chamber stays sealed until ${view.restoreGoal} rooms are restored.`);
+      audio().sfx("error");
+      return;
+    }
+    if (!canTravel) {
+      setNote("Traveling costs 1 AP during your turn.");
+      audio().sfx("error");
+      return;
+    }
+    onTravel(room.id);
+  }
+
+  return (
+    <div className="map-overlay" role="dialog" aria-modal="true" aria-label="Castle map">
+      <div className="map-frame">
+        <Filigree />
+        <header className="map-head">
+          <span className="modal-kicker">The enchanted castle</span>
+          <h2>Castle Map</h2>
+          <span className="map-legend">
+            <span><Glyph name="lily" size={14} />{view.restored}/{view.restoreGoal} restored</span>
+            <span><Glyph name={view.finalUnlocked ? "crown" : "lock"} size={14} />{view.finalUnlocked ? "Final chamber open" : "Final chamber sealed"}</span>
+          </span>
+          <span className="map-zoom">
+            <button type="button" className="icon-btn" onClick={() => setZoom((value) => Math.max(0.7, value - 0.15))} aria-label="Zoom out">−</button>
+            <button type="button" className="icon-btn" onClick={() => setZoom((value) => Math.min(1.8, value + 0.15))} aria-label="Zoom in">+</button>
+            <button type="button" className="icon-btn modal-close" onClick={onClose} aria-label="Close map"><Glyph name="close" size={18} /></button>
+          </span>
+        </header>
+        <div className="map-viewport" onWheel={(event) => setZoom((value) => Math.max(0.7, Math.min(1.8, value - event.deltaY * 0.001)))}>
+          <div className="map-canvas" style={{ "--zoom": zoom, backgroundImage: `url(${MAP_BACKDROP})` } as CSSProperties}>
+            <svg className="map-edges" viewBox={`0 0 ${cols * 100} ${rows * 100}`} preserveAspectRatio="none" aria-hidden>
+              {edges.map(([a, b]) => {
+                const open = a.discovered && b.discovered;
+                const here = (a.id === currentRoomId || b.id === currentRoomId);
+                return <line key={`${a.id}-${b.id}`} className={`${open ? "open" : "fog"}${here ? " here" : ""}`} x1={(a.x + 0.5) * 100} y1={(a.y + 0.5) * 100} x2={(b.x + 0.5) * 100} y2={(b.y + 0.5) * 100} />;
+              })}
+            </svg>
+            {visible.map((room) => {
+              const isFog = !room.discovered;
+              const isHere = room.id === currentRoomId;
+              const linked = Boolean(current?.links.includes(room.id));
+              const locked = room.kind === "final" && !view.finalUnlocked;
+              const env = environmentFor(room);
+              const party = view.players.filter((player) => player.roomId === room.id);
+              const foes = room.discovered ? view.enemies.filter((enemy) => enemy.roomId === room.id && !enemy.defeated) : [];
+              const boss = foes.some((enemy) => enemy.boss);
+              const isNew = room.discovered && seen.size > 0 && !seen.has(room.id);
+              const name = isFog ? (room.kind === "final" ? "A sealed door" : "Unexplored") : room.name;
+              const classes = ["map-room", isFog ? "" : `kind-${room.kind}`, isFog ? "" : `fam-${room.family}`, isFog ? "is-fog" : "", isHere ? "is-here" : "", linked ? "is-linked" : "", locked ? "is-locked" : "", !isFog && room.restored ? "is-restored" : "", !isFog && room.lost ? "is-lost" : "", !isFog && room.cleared ? "is-cleared" : "", isNew ? "is-new" : "", linked && canTravel && !locked ? "can-travel" : ""].filter(Boolean).join(" ");
+              return (
+                <button key={room.id} type="button" className={classes} style={pos(room)} onClick={() => travel(room)} aria-label={`${name}. ${isFog ? "Not yet explored." : `${KIND_LABEL[room.kind] ?? room.kind}. ${room.restored ? "Restored." : room.lost ? "Lost." : room.cleared ? "Clear." : foes.length ? `${foes.length} enemies.` : ""}`}${isHere ? " You are here." : linked ? (locked ? " Sealed." : " Travel for 1 AP.") : ""}`}>
+                  <span className="map-medallion" style={isFog ? undefined : { backgroundImage: `url(${env.src})` }}>
+                    <Glyph name={isFog ? (room.kind === "final" ? "lock" : "eye") : locked ? "lock" : KIND_GLYPH[room.kind] ?? "door"} size={22} />
+                  </span>
+                  <span className="map-name">{name}</span>
+                  {room.restored ? <span className="map-flag flag-restored"><Glyph name="lily" size={12} /></span> : null}
+                  {room.lost ? <span className="map-flag flag-lost"><Glyph name="fading" size={12} /></span> : null}
+                  {foes.length ? <span className={`map-flag flag-foes${boss ? " boss" : ""}`}><Glyph name={boss ? "crown" : "sword"} size={12} />{foes.length}</span> : null}
+                  {room.kind === "research" && room.discovered && !room.cleared ? <span className="map-flag flag-progress">{room.progress}/{room.progressNeed}</span> : null}
+                  {party.length ? (
+                    <span className="map-party">
+                      {party.map((player) => (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img key={player.id} src={portraitFor(player.heroId)} alt="" title={player.name} style={{ borderColor: heroIdentity(player.heroId)?.colors[0] }} />
+                      ))}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <footer className="map-foot">
+          {note ? <p role="status">{note}</p> : <p>Choose a connected room to travel there for 1 AP. Unexplored rooms stay hidden until someone enters.</p>}
+        </footer>
+      </div>
+    </div>
+  );
+}

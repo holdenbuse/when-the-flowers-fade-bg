@@ -1,5 +1,5 @@
-import { Menu } from "@/components/shell/menu";
+import { MainMenu } from "@/components/game/main-menu";
 
 export default function HomePage() {
-  return <Menu />;
+  return <MainMenu />;
 }

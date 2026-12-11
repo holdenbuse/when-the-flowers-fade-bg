@@ -106,7 +106,7 @@ export function chooseCommand(state: GameState, seatId: string, serial: number, 
       const card = ward();
       if (card) return card;
     }
-    if (policy !== "retain" && player.ward === 0 && player.ap > 0 && player.hp <= (policy === "defensive" ? 10 : 6)) {
+    if (player.ward === 0 && player.ap > 0 && player.hp <= (policy === "defensive" ? 10 : 6)) {
       const defend: Command = { id, type: "defend" };
       if (accepts(state, defend, seatId)) return defend;
     }

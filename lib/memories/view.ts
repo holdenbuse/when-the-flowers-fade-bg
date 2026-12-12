@@ -61,6 +61,8 @@ export function toBook(profile: ProfileRecord, adventures: AdventureJournal[], d
         level: progress.level,
         xp: formatXp(progress.into),
         need: formatXp(progress.need),
+        xpRaw: progress.into.toString(),
+        needRaw: progress.need.toString(),
         lifetimeXp: formatXp(record.xp),
         adventures: record.adventures,
         victories: record.victories,

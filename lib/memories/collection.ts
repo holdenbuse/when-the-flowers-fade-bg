@@ -2,7 +2,10 @@ import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID, CARDS, HERO_NAME } from "@/digital/content/cards";
 import type { HeroId } from "@/digital/engine/types";
+import { artFor, artSrc } from "@/lib/presentation/cards";
+import { enemyIllustration } from "@/lib/presentation/enemies";
 import { STORIES } from "@/lib/presentation/stories";
+import { environmentSrc } from "@/lib/presentation/world";
 import { HERO_IDS } from "@/lib/memories/types";
 
 export interface CollectionEntry {
@@ -21,12 +24,12 @@ export interface CollectionCategory {
 }
 
 const ROOM_KINDS = [
-  { id: "entrance", name: "Entrance" },
-  { id: "library", name: "Library" },
-  { id: "combat", name: "Combat" },
-  { id: "research", name: "Research" },
-  { id: "risk", name: "Risk" },
-  { id: "final", name: "Final chamber" },
+  { id: "entrance", name: "Entrance", art: "grand-hall" },
+  { id: "library", name: "Library", art: "library" },
+  { id: "combat", name: "Combat", art: "nature" },
+  { id: "research", name: "Research", art: "observatory" },
+  { id: "risk", name: "Risk", art: "fading" },
+  { id: "final", name: "Final chamber", art: "final" },
 ];
 
 let cached: CollectionCategory[] | null = null;
@@ -41,7 +44,7 @@ export function collectionCategories(): CollectionCategory[] {
       category,
       id: card.id,
       name: card.name,
-      art: null,
+      art: artSrc(artFor(card)),
       detail: card.text,
     })),
   });
@@ -65,25 +68,25 @@ export function collectionCategories(): CollectionCategory[] {
       id: "enemies",
       label: "Enemies",
       rule: "An enemy is discovered when your party encounters that enemy.",
-      entries: ENEMIES.map((enemy) => ({ category: "enemies", id: enemy.id, name: enemy.name, art: enemy.artKey, detail: enemy.specialty })),
+      entries: ENEMIES.map((enemy) => ({ category: "enemies", id: enemy.id, name: enemy.name, art: enemyIllustration({ artKey: enemy.artKey, defId: enemy.id, boss: false }), detail: enemy.specialty })),
     },
     {
       id: "bosses",
       label: "Bosses",
       rule: "A boss is discovered when your party faces that boss.",
-      entries: BOSSES.map((boss) => ({ category: "bosses", id: boss.id, name: boss.name, art: boss.id, detail: boss.publicBlurb })),
+      entries: BOSSES.map((boss) => ({ category: "bosses", id: boss.id, name: boss.name, art: enemyIllustration({ artKey: boss.id, defId: boss.id, boss: true }), detail: boss.publicBlurb })),
     },
     {
       id: "rooms",
       label: "Room types",
       rule: "A room type is discovered when one of your characters enters it.",
-      entries: ROOM_KINDS.map((room) => ({ category: "rooms", id: room.id, name: room.name, art: null, detail: "" })),
+      entries: ROOM_KINDS.map((room) => ({ category: "rooms", id: room.id, name: room.name, art: environmentSrc(room.art), detail: "" })),
     },
     {
       id: "stories",
       label: "Stories",
       rule: "A story is discovered by playing an adventure that tells it. Winning it is a separate accomplishment.",
-      entries: STORIES.map((story) => ({ category: "stories", id: story.id, name: story.title, art: null, detail: story.motivation })),
+      entries: STORIES.map((story) => ({ category: "stories", id: story.id, name: story.title, art: environmentSrc(story.art), detail: story.motivation })),
     },
   ];
   return cached;

@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { createGame, fingerprint } from "@/digital/engine/game";
 import type { EnemyState, GameState, HeroId } from "@/digital/engine/types";
 import { evaluateAchievements } from "@/lib/memories/achievements";
+import { collectionCategories } from "@/lib/memories/collection";
 import { ACCOUNT_CURVE, MASTERY_CURVE } from "@/lib/memories/config";
 import { cosmeticById, isEquippable, pendingArtwork } from "@/lib/memories/definitions";
 import { levelFromXp, prestigeRank, roman, shownLevel, xpForNextLevel, xpToReachLevel } from "@/lib/memories/levels";
@@ -224,6 +226,20 @@ describe("rewards do not invent power or unfinished art", () => {
     profile.lifetime.victories = 0;
     evaluateAchievements(profile, NOW);
     expect(profile.achievements["first-blossom"]?.completedAt).toBe(earned);
+  });
+
+  it("stores collection pictures as files that exist", () => {
+    const root = fileURLToPath(new URL("../../public", import.meta.url));
+    const categories = collectionCategories();
+    expect(categories.length).toBeGreaterThan(0);
+    for (const category of categories) {
+      expect(category.entries.length).toBeGreaterThan(0);
+      for (const entry of category.entries) {
+        expect(entry.art, `${category.id}:${entry.id}`).toMatch(/^\/art\/.+\.(webp|svg)$/);
+        if (!entry.art) throw new Error(`${category.id}:${entry.id} has no picture`);
+        expect(existsSync(`${root}${entry.art}`), entry.art).toBe(true);
+      }
+    }
   });
 
   it("keeps a level 1 and a high-level start on the same combat numbers", () => {

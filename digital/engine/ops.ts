@@ -126,7 +126,7 @@ export function hurtEnemy(state: GameState, enemy: EnemyState, raw: number, sour
     if (room && livingEnemies(state, room.id).length === 0 && (room.kind === "combat" || room.kind === "final")) {
       if (room.kind === "combat" && !room.cleared) state.encountersCleared += 1;
       room.cleared = true;
-      if (room.kind === "combat") grantRoomReward(state, room, credit);
+      if (room.kind === "combat") grantRoomReward(state, room);
     }
   }
   if (enemy.reflection > 0 && credit) {
@@ -260,17 +260,18 @@ export function applyCorruption(state: GameState, player: PlayerState, def: Card
   }
 }
 
-export function grantRoomReward(state: GameState, room: { rewardClaimed: boolean; kind: string; name: string }, credit: PlayerState | undefined): void {
+export function grantRoomReward(state: GameState, room: { rewardClaimed: boolean; kind: string; name: string }): void {
   if (room.rewardClaimed || room.kind === "entrance" || room.kind === "final") return;
   if (state.settings.complexity < 3) {
     room.rewardClaimed = true;
     return;
   }
-  const actor = credit ?? livingPlayers(state)[0];
-  if (!actor) return;
-  const gained = gainEssence(actor, state.settings.complexity >= 5 ? 3 : 2);
+  if (state.players.length === 0) return;
+  const amount = state.settings.complexity >= 5 ? 3 : 2;
   room.rewardClaimed = true;
-  say(state, "reward", `${actor.name} gains ${gained} Essence from ${room.name}.`, { targetId: actor.id, amount: gained });
+  let gained = 0;
+  for (const member of state.players) gained += gainEssence(member, amount);
+  say(state, "reward", gained > 0 ? `The party gains ${amount} Essence from ${room.name}.` : "The party is already at the Essence cap.", { amount: gained > 0 ? amount : 0 });
 }
 
 export function syncBossPhase(state: GameState, enemy: EnemyState): void {

@@ -31,6 +31,26 @@ function play(state: GameState, command: Command, seat = "p1") {
 }
 
 describe("library, corruption, bosses, and seats", () => {
+  it("gives cleared-room Essence to every party member, including a downed hero in another room", () => {
+    const state = createGame(options("party-essence", ["orin", "rowan", "mira"], {
+      settings: { difficulty: 1, complexity: 4, durationRooms: 4 },
+      fixture: { enemies: [{ defId: "N01", hp: 1 }] },
+    }));
+    const room = state.rooms[0]!;
+    room.rewardClaimed = false;
+    state.players[1]!.roomId = "room-away";
+    state.players[2]!.downed = true;
+    state.players[2]!.hp = 0;
+    hurtEnemy(state, state.enemies[0]!, 5, "p1");
+    expect(state.enemies[0]!.defeated).toBe(true);
+    expect(state.players.map((player) => player.essence)).toEqual([4, 4, 4]);
+    expect(state.log.some((event) => event.type === "reward" && event.text.includes("The party gains 2 Essence"))).toBe(true);
+    const again = state.enemies[0]!.hp;
+    hurtEnemy(state, state.enemies[0]!, 5, "p2");
+    expect(again).toBe(0);
+    expect(state.players.map((player) => player.essence)).toEqual([4, 4, 4]);
+  });
+
   it("buys a card into the discard and refuses a second buyer of the same offer", () => {
     let state = createGame(options("market", ["orin"]));
     state = play(state, { id: "move", type: "move", roomId: "room-1" });

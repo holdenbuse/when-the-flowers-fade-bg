@@ -35,7 +35,7 @@ const DIFFICULTY_LOOK: Record<number, { stage: string; mood: string }> = {
 const COLLECTION_ADDS: Record<number, string> = {
   1: "Natural, accessible cards. The rules you meet first.",
   2: "Adds knowledge and spellcraft cards to the Library.",
-  3: "Adds equipment and inventions. Cleared rooms also grant Essence.",
+  3: "Adds equipment and inventions. Clearing a combat room grants Essence to the whole party.",
   4: "Adds forbidden magic and Corruption, and lets you Cleanse in the Library.",
   5: "Adds legendary cards. Every system is in play.",
 };

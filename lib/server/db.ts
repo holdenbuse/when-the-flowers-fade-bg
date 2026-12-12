@@ -54,6 +54,10 @@ export function databaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL) && process.env.NODE_ENV !== "test";
 }
 
+export function sqlClient(): Sql {
+  return db();
+}
+
 export async function loadStore(): Promise<PersistedStore> {
   const sql = db();
   const sessions = await sql<{ id: string; private_state: SessionState }[]>`

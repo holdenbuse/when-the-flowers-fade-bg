@@ -6,6 +6,9 @@ import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
 import { applyCommand, createGame, fingerprint } from "@/digital/engine/game";
 import { CATALOG_VERSION, RULES_VERSION, type Command, type CreateOptions, type DigitalSettings, type GameState, type HeroId } from "@/digital/engine/types";
 import { project, type DigitalView } from "@/digital/server/view";
+import { beginAssignment, beginLedger, endAssignment, noteAbandon, noteProgress } from "@/lib/memories/play";
+import { isProfileId } from "@/lib/memories/observe";
+import type { SessionLedger } from "@/lib/memories/types";
 
 const RUNTIME = join(process.cwd(), "digital", "store", "runtime");
 const FALLBACK = join(tmpdir(), "wtff-digital");
@@ -15,6 +18,7 @@ interface Saved {
   options: CreateOptions;
   state: GameState;
   activeMs: number;
+  ledger?: SessionLedger;
 }
 
 interface Held {
@@ -23,6 +27,7 @@ interface Held {
   state: GameState;
   activeMs: number;
   touchedAt: number;
+  ledger: SessionLedger;
 }
 
 const bag = globalThis as unknown as { __wtffDigital?: Map<string, Held> };
@@ -53,7 +58,7 @@ async function remote() {
 }
 
 async function persist(held: Held): Promise<void> {
-  const saved: Saved = { options: held.options, state: held.state, activeMs: held.activeMs };
+  const saved: Saved = { options: held.options, state: held.state, activeMs: held.activeMs, ledger: held.ledger };
   for (const dir of DIRS) {
     try {
       mkdirSync(dir, { recursive: true });
@@ -91,29 +96,37 @@ function remember(held: Held): Held | null {
 export async function createDigital(input: {
   controllerId: string;
   settings: DigitalSettings;
-  heroes: HeroId[];
+  heroes?: HeroId[];
+  assigned?: { id?: string; heroId: HeroId; controllerId: string }[];
   open?: number;
   seed?: string;
   tutorial?: boolean;
   practice?: boolean;
+  hostProfileId?: string;
 }): Promise<{ id: string; view: DigitalView }> {
-  const heroes = input.heroes.slice(0, 6);
+  const assigned = input.assigned ?? [];
+  const heroes = (assigned.length ? assigned.map((seat) => seat.heroId) : input.heroes ?? []).slice(0, 6);
   if (heroes.length < 1) throw new Error("Choose at least one hero.");
-  const open = Math.max(0, Math.min(6 - heroes.length, input.open ?? 0));
+  if (new Set(heroes).size !== heroes.length) throw new Error("Each hero can be chosen once.");
+  const open = assigned.length ? 0 : Math.max(0, Math.min(6 - heroes.length, input.open ?? 0));
   const taken = new Set(heroes);
   const extras = HERO_ORDER.filter((hero) => !taken.has(hero)).slice(0, open);
-  const seats = [
-    ...heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: input.controllerId, name: HERO_NAME[heroId] })),
-    ...extras.map((heroId, index) => ({ id: `p${heroes.length + index + 1}`, heroId, controllerId: "open", name: HERO_NAME[heroId] })),
-  ];
+  const seats = assigned.length
+    ? assigned.map((seat, index) => ({ id: seat.id || `p${index + 1}`, heroId: seat.heroId, controllerId: seat.controllerId, name: HERO_NAME[seat.heroId] }))
+    : [
+      ...heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: input.controllerId, name: HERO_NAME[heroId] })),
+      ...extras.map((heroId, index) => ({ id: `p${heroes.length + index + 1}`, heroId, controllerId: "open", name: HERO_NAME[heroId] })),
+    ];
   const options: CreateOptions = {
     seed: input.seed || randomUUID(),
     settings: input.settings,
     seats,
     tutorial: Boolean(input.tutorial),
     practice: Boolean(input.practice),
+    hostProfileId: input.hostProfileId ?? input.controllerId,
   };
-  const held = remember({ id: randomUUID(), options, state: createGame(options), activeMs: 0, touchedAt: Date.now() });
+  const id = randomUUID();
+  const held = remember({ id, options, state: createGame(options), activeMs: 0, touchedAt: Date.now(), ledger: beginLedger(id, options) });
   if (!held) throw new Error("This engine cannot start a game on the current rules version.");
   await persist(held);
   return { id: held.id, view: viewOf(held, input.controllerId) };
@@ -124,6 +137,7 @@ export async function readDigital(id: string, controllerId: string): Promise<Dig
   if (!held) return null;
   if (!held.state.players.some((player) => player.controllerId === controllerId || player.controllerId === "open")) return null;
   touch(held);
+  held.ledger = await noteProgress({ ledger: held.ledger, before: held.state, after: held.state, events: [], command: null, seatId: null });
   return viewOf(held, controllerId);
 }
 
@@ -152,12 +166,16 @@ export async function commandDigital(id: string, controllerId: string, command: 
   if (!seat || seat.controllerId !== controllerId) {
     return { ok: false, view: viewOf(held, controllerId), error: "seat", message: "That seat is not yours.", hash: fingerprint(held.state) };
   }
-  const before = fingerprint(held.state);
+  const beforeHash = fingerprint(held.state);
+  const before = structuredClone(held.state);
   const result = applyCommand(held.state, command, seatId);
   if (!result.ok) {
-    return { ok: false, view: viewOf(held, controllerId), error: result.error, message: result.message, hash: before };
+    return { ok: false, view: viewOf(held, controllerId), error: result.error, message: result.message, hash: beforeHash };
   }
   held.state = result.state;
+  if (!result.replayed) {
+    held.ledger = await noteProgress({ ledger: held.ledger, before, after: held.state, events: result.events, command, seatId });
+  }
   touch(held);
   await persist(held);
   return { ok: true, view: viewOf(held, controllerId), hash: fingerprint(held.state) };
@@ -171,6 +189,7 @@ export async function joinDigital(id: string, controllerId: string): Promise<{ o
   if (!open) return { ok: false, view: viewOf(held, controllerId), message: "Every seat is taken." };
   open.controllerId = controllerId;
   held.options.seats = held.options.seats.map((seat) => seat.id === open.id ? { ...seat, controllerId } : seat);
+  if (isProfileId(controllerId)) beginAssignment(held.ledger, controllerId, open.heroId, open.id, new Date().toISOString());
   touch(held);
   await persist(held);
   return { ok: true, view: viewOf(held, controllerId) };
@@ -181,6 +200,7 @@ export async function deleteDigital(id: string, controllerId: string): Promise<b
   const held = await load(id);
   if (!held) return false;
   if (!held.state.players.some((player) => player.controllerId === controllerId)) return false;
+  held.ledger = await noteAbandon(held.ledger, held.state);
   sessions().delete(id);
   for (const dir of DIRS) {
     try {
@@ -209,7 +229,10 @@ export async function resetDigital(id: string, controllerId: string): Promise<Di
   const held = await load(id);
   if (!held) return null;
   if (!held.state.players.some((player) => player.controllerId === controllerId)) return null;
+  held.ledger = await noteAbandon(held.ledger, held.state);
+  const run = held.ledger.journaled ? held.ledger.run + 1 : held.ledger.run;
   held.state = createGame(held.options);
+  held.ledger = beginLedger(held.id, held.options, new Date().toISOString(), run);
   held.activeMs = 0;
   held.touchedAt = Date.now();
   await persist(held);
@@ -223,7 +246,7 @@ async function load(id: string): Promise<Held | null> {
     try {
       const parsed = JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")) as Saved;
       if (!parsed?.state || !parsed.options) continue;
-      const held = remember({ id, options: parsed.options, state: parsed.state, activeMs: parsed.activeMs ?? 0, touchedAt: Date.now() });
+      const held = remember({ id, options: parsed.options, state: parsed.state, activeMs: parsed.activeMs ?? 0, touchedAt: Date.now(), ledger: parsed.ledger ?? beginLedger(id, parsed.options) });
       if (held) return held;
     } catch {
       // This directory does not have the adventure.
@@ -233,7 +256,7 @@ async function load(id: string): Promise<Held | null> {
     const store = await remote();
     const parsed = store ? ((await store.get(`game:${id}`)) as Saved | null) : null;
     if (!parsed?.state || !parsed.options) return null;
-    return remember({ id, options: parsed.options, state: parsed.state, activeMs: parsed.activeMs ?? 0, touchedAt: Date.now() });
+    return remember({ id, options: parsed.options, state: parsed.state, activeMs: parsed.activeMs ?? 0, touchedAt: Date.now(), ledger: parsed.ledger ?? beginLedger(id, parsed.options) });
   } catch {
     return null;
   }
@@ -241,4 +264,22 @@ async function load(id: string): Promise<Held | null> {
 
 function emptyView(id: string): DigitalView {
   return project(id, createGame({ seed: "empty", settings: { difficulty: 1, complexity: 1, durationRooms: 4 }, seats: [{ id: "p1", heroId: "orin", controllerId: "none" }] }), "none", 0);
+}
+
+/** Moves a seat to another profile. Earlier experience stays with the previous profile. */
+export async function reassignDigital(id: string, actorId: string, seatId: string, nextControllerId: string): Promise<{ ok: boolean; message?: string }> {
+  const held = await load(id);
+  if (!held) return { ok: false, message: "This digital adventure is not on this server." };
+  const seat = held.state.players.find((player) => player.id === seatId);
+  if (!seat) return { ok: false, message: "That character is not in this adventure." };
+  const host = held.options.hostProfileId;
+  if (actorId !== seat.controllerId && actorId !== host) return { ok: false, message: "You cannot move that character." };
+  if (!isProfileId(nextControllerId)) return { ok: false, message: "Choose a profile that is playing." };
+  const at = new Date().toISOString();
+  endAssignment(held.ledger, seat.id, at);
+  beginAssignment(held.ledger, nextControllerId, seat.heroId, seat.id, at);
+  seat.controllerId = nextControllerId;
+  held.options.seats = held.options.seats.map((entry) => entry.id === seat.id ? { ...entry, controllerId: nextControllerId } : entry);
+  await persist(held);
+  return { ok: true };
 }

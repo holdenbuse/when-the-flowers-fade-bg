@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CollectionEmblem, Glyph } from "@/components/game/emblems";
 import { sfx } from "@/components/game/runtime";
 import { Plate, ScreenShell } from "@/components/game/screen-shell";
 import { HERO_ORDER } from "@/digital/content/cards";
 import type { DigitalSettings, HeroId } from "@/digital/engine/types";
-import type { DigitalView } from "@/digital/server/view";
 import { readJson } from "@/lib/client/read-json";
 import { DIFFICULTIES, DURATIONS } from "@/lib/domain/presets";
 import { COLLECTIONS, LIBRARY_COLLECTIONS } from "@/lib/presentation/cards";
@@ -55,26 +54,9 @@ export function SetupScreen() {
   const [open, setOpen] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [gate, setGate] = useState<{ id: string; view: DigitalView } | null>(null);
-  const [qr, setQr] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const maxOpen = Math.max(0, Math.min(5, 6 - heroes.length));
   const seats = Math.min(open, maxOpen);
-  const friendHeroes = HERO_ORDER.filter((hero) => !heroes.includes(hero)).slice(0, seats);
-  const gateId = gate?.id ?? null;
-
-  useEffect(() => {
-    if (!gateId) return;
-    const pull = window.setInterval(() => {
-      void (async () => {
-        const response = await fetch(`/api/digital/sessions/${gateId}`, { cache: "no-store" });
-        const body = await readJson<{ view?: DigitalView }>(response).catch(() => null);
-        if (body?.view) setGate((current) => (current && current.id === gateId ? { id: gateId, view: body.view as DigitalView } : current));
-      })();
-    }, 2000);
-    return () => window.clearInterval(pull);
-  }, [gateId]);
 
   function toggle(hero: HeroId) {
     setFocus(hero);
@@ -95,75 +77,29 @@ export function SetupScreen() {
     setError(null);
     sfx("confirm");
     try {
+      if (seats > 0 && !extra.tutorial && !extra.practice) {
+        const lobbyResponse = await fetch("/api/memories/lobbies", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ settings, partySize: heroes.length + seats, heroes }),
+        });
+        const lobbyBody = await readJson<{ lobby?: { code: string }; error?: { message?: string } }>(lobbyResponse);
+        if (!lobbyResponse.ok || !lobbyBody.lobby?.code) throw new Error(lobbyBody.error?.message ?? "The lobby did not open.");
+        router.push(`/digital/lobby/${lobbyBody.lobby.code}`);
+        return;
+      }
       const response = await fetch("/api/digital/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settings, heroes, open: extra.tutorial || extra.practice ? 0 : seats, ...extra }),
+        body: JSON.stringify({ settings, heroes, open: 0, ...extra }),
       });
-      const body = await readJson<{ id?: string; view?: DigitalView; error?: { message?: string } }>(response);
-      if (!response.ok || !body.id || !body.view) throw new Error(body.error?.message ?? "The adventure did not start.");
-      if (seats > 0 && !extra.tutorial && !extra.practice) {
-        setGate({ id: body.id, view: body.view });
-        const drawn = await fetch(`/api/digital/sessions/${body.id}/qr`);
-        const picture = await readJson<{ dataUrl?: string }>(drawn).catch(() => null);
-        if (picture?.dataUrl) setQr(picture.dataUrl);
-        setPending(false);
-        return;
-      }
+      const body = await readJson<{ id?: string; error?: { message?: string } }>(response);
+      if (!response.ok || !body.id) throw new Error(body.error?.message ?? "The adventure did not start.");
       router.push(`/digital/${body.id}`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The adventure did not start.");
       setPending(false);
     }
-  }
-
-  async function copyCode() {
-    if (!gate) return;
-    try {
-      await navigator.clipboard.writeText(gate.id);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  if (gate) {
-    const waiting = gate.view.openSeats;
-    return (
-      <ScreenShell backdrop="/art/environments/grand-hall.webp" title="Friends Can Join" kicker="At the castle gate" back={null} theme="story">
-        <Plate className="gate-plate">
-          <div className="gate-code">
-            <span className="field-label"><Glyph name="lock" size={14} /> Join code</span>
-            <strong aria-label="Join code">{gate.id}</strong>
-            <button type="button" className="btn-ghost small" onClick={() => void copyCode()}><Glyph name={copied ? "check" : "scroll"} size={14} />{copied ? "Copied" : "Copy code"}</button>
-          </div>
-          {qr ? (
-            <span className="qr-frame">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qr} alt={`QR code for join code ${gate.id}`} width={168} height={168} />
-            </span>
-          ) : <p className="small muted">The QR code is loading.</p>}
-          <p className="small">Friends open <b>Join Friends</b> and enter this code, or scan it. {waiting.length} {waiting.length === 1 ? "seat is" : "seats are"} still open. You can enter before every seat is taken.</p>
-          <div className="gate-seats" aria-label="Seats">
-            {gate.view.players.map((player) => {
-              const isOpen = waiting.some((seat) => seat.id === player.id);
-              return (
-                <span key={player.id} className={`gate-seat${isOpen ? " is-open" : ""}`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={portraitFor(player.heroId)} alt="" />
-                  <b>{player.name}</b>
-                  <small>{player.yours ? "You" : isOpen ? "Waiting…" : "Joined"}</small>
-                </span>
-              );
-            })}
-          </div>
-          <button type="button" className="btn-gold" onClick={() => { sfx("confirm"); router.push(`/digital/${gate.id}`); }}>
-            <Glyph name="door" size={18} />Enter the castle
-          </button>
-        </Plate>
-      </ScreenShell>
-    );
   }
 
   const stepIndex = STEPS.findIndex((entry) => entry.id === step);
@@ -191,13 +127,12 @@ export function SetupScreen() {
                 {HERO_ORDER.map((hero) => {
                   const identity = HEROES[hero];
                   const chosen = heroes.includes(hero);
-                  const friend = friendHeroes.includes(hero);
                   return (
-                    <button key={hero} type="button" className={`hero-pick${chosen ? " is-chosen" : ""}${friend ? " is-friend" : ""}${focus === hero ? " is-focus" : ""}`} style={{ "--hero-a": identity.colors[0], "--hero-glow": identity.colors[2] } as React.CSSProperties} aria-pressed={chosen} onClick={() => toggle(hero)} onMouseEnter={() => setFocus(hero)} onFocus={() => setFocus(hero)}>
+                    <button key={hero} type="button" className={`hero-pick${chosen ? " is-chosen" : ""}${focus === hero ? " is-focus" : ""}`} style={{ "--hero-a": identity.colors[0], "--hero-glow": identity.colors[2] } as React.CSSProperties} aria-pressed={chosen} onClick={() => toggle(hero)} onMouseEnter={() => setFocus(hero)} onFocus={() => setFocus(hero)}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={portraitFor(hero)} alt="" />
                       <span className="pick-name">{identity.name}</span>
-                      <span className="pick-tag">{chosen ? "You" : friend ? "Friend seat" : identity.title}</span>
+                      <span className="pick-tag">{chosen ? "You" : identity.title}</span>
                       {chosen ? <span className="pick-check"><Glyph name="check" size={14} /></span> : null}
                     </button>
                   );
@@ -223,7 +158,7 @@ export function SetupScreen() {
                     <button key={count} type="button" role="radio" aria-checked={seats === count} className={seats === count ? "is-on" : ""} disabled={count > maxOpen} onClick={() => { sfx("select"); setOpen(count); }}>{count}</button>
                   ))}
                 </div>
-                <p className="small muted">{heroes.length === 0 ? "Choose at least one hero to play on this device." : seats === 0 ? `You play ${heroes.length === 1 ? "one hero" : `${heroes.length} heroes`} on this device.` : `Friends will play ${friendHeroes.map((hero) => HEROES[hero].name).join(", ")}. They join with a code.`}</p>
+                <p className="small muted">{heroes.length === 0 ? "Choose at least one hero to play on this device." : seats === 0 ? `You play ${heroes.length === 1 ? "one hero" : `${heroes.length} heroes`} on this device.` : `Friends join with a code and choose their own heroes. You keep the ${heroes.length === 1 ? "hero" : "heroes"} you picked.`}</p>
               </div>
             </div>
           ) : null}
@@ -286,10 +221,9 @@ export function SetupScreen() {
                       <img src={portraitFor(hero)} alt="" /><b>{HEROES[hero].name}</b><small>You</small>
                     </span>
                   ))}
-                  {friendHeroes.map((hero) => (
-                    <span key={hero} className="ov-hero is-friend">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={portraitFor(hero)} alt="" /><b>{HEROES[hero].name}</b><small>Friend seat</small>
+                  {Array.from({ length: seats }, (_, index) => (
+                    <span key={`open-${index}`} className="ov-hero is-friend">
+                      <b>Open seat</b><small>Friend chooses</small>
                     </span>
                   ))}
                 </div>
@@ -302,7 +236,7 @@ export function SetupScreen() {
                 {error ? <p className="error" role="alert">{error}</p> : null}
                 <div className="overview-actions">
                   <button type="button" className="btn-gold big" disabled={pending || heroes.length === 0} onClick={() => void begin()}>
-                    <Glyph name="door" size={20} />{pending ? "Opening the castle…" : seats ? "Open the gate" : "Enter the castle"}
+                    <Glyph name="door" size={20} />{pending ? "Opening the castle…" : seats ? "Open the lobby" : "Enter the castle"}
                   </button>
                   <button type="button" className="btn-ghost" disabled={pending || heroes.length === 0} onClick={() => void begin({ tutorial: true })}>Tutorial</button>
                   <button type="button" className="btn-ghost" disabled={pending || heroes.length === 0} onClick={() => void begin({ practice: true })}>Practice</button>

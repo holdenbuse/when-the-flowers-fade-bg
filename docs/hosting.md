@@ -60,4 +60,6 @@ AUTH_SECRET=
 
 The deployed smoke test (create, join from a second browser, edit a counter, refresh) is still waiting on those accounts. Local browser tests cover the same flow on one Node process.
 
+Book of Memories profiles are separate from tabletop anonymous sign-in. Apply `supabase/migrations/0002_book_of_memories.sql` and set `DATABASE_URL` and `AUTH_SECRET` before treating those profiles as durable. See `docs/book-of-memories.md`. Without `DATABASE_URL`, a Vercel process keeps profiles in memory only.
+
 Realtime cost stays low because clients are not subscribed to row changes. One revision ping per committed command is the intended fan-out.

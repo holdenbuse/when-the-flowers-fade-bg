@@ -5,6 +5,7 @@ import { Glyph } from "@/components/game/emblems";
 import { sfx } from "@/components/game/runtime";
 import { Plate, ScreenShell } from "@/components/game/screen-shell";
 import type { CodexBoss, CodexEnemy } from "@/digital/server/codex";
+import { progressionCodex } from "@/lib/memories/codex";
 import { KEYWORD_HELP } from "@/lib/presentation/cards";
 import { enemyIllustration, INTENT_GLYPH, type IntentKind } from "@/lib/presentation/enemies";
 import { seenBosses } from "@/lib/presentation/stories";
@@ -17,6 +18,7 @@ const TABS = [
   { id: "keywords", label: "Keywords", glyph: "sparkle" },
   { id: "intents", label: "Intentions", glyph: "eye" },
   { id: "fading", label: "The Fading", glyph: "fading" },
+  { id: "memories", label: "Memories", glyph: "book" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -141,6 +143,16 @@ export function CodexScreen({ catalog }: { catalog: { enemies: CodexEnemy[]; bos
                 );
               })}
               <p className="codex-note">Enemy intentions, risky choices and some forbidden cards raise the Fading; a few cards lower it. The world loses its color as it climbs. At 10 the flowers have faded and the adventure is lost.</p>
+            </div>
+          ) : null}
+          {tab === "memories" ? (
+            <div className="codex-keywords">
+              {progressionCodex().map((entry) => (
+                <article key={entry.title}>
+                  <h2>{entry.title}</h2>
+                  <p>{entry.body}</p>
+                </article>
+              ))}
             </div>
           ) : null}
         </div>

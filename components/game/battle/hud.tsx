@@ -64,7 +64,7 @@ export function TopBar({ view, roomName, children }: { view: DigitalView; roomNa
 }
 
 function Orbs({ value, kind, label }: { value: number; kind: "ap" | "mana"; label: string }) {
-  const shown = Math.max(value, kind === "ap" ? 4 : 2);
+  const shown = kind === "ap" ? 6 : 5;
   return (
     <span className={`orbs orbs-${kind}`} role="img" aria-label={`${value} ${label}`} title={`${value} ${label}`}>
       {Array.from({ length: Math.min(shown, 8) }, (_, index) => <span key={index} className={`orb${index < value ? " on" : ""}`} />)}
@@ -73,7 +73,7 @@ function Orbs({ value, kind, label }: { value: number; kind: "ap" | "mana"; labe
   );
 }
 
-export function HeroHud({ player, recorded }: { player: Player; recorded?: string | null }) {
+export function HeroHud({ player, recorded, onPassive }: { player: Player; recorded?: string | null; onPassive?: () => void }) {
   const hero = heroIdentity(player.heroId);
   const style = { "--hero-a": hero?.colors[0], "--hero-glow": hero?.colors[2] } as CSSProperties;
   return (
@@ -83,7 +83,10 @@ export function HeroHud({ player, recorded }: { player: Player; recorded?: strin
         <img src={portraitFor(player.heroId)} alt="" />
       </span>
       <div className="hud-body">
-        <div className="hud-name"><b>{player.name}</b><small>{hero?.passive.name}</small></div>
+        <div className="hud-name">
+          <b>{player.name}</b>
+          {onPassive ? <button type="button" className="hud-passive" onClick={onPassive}>{player.passive?.name ?? hero?.passive.name}<small>{player.passive?.state}</small></button> : <small>{hero?.passive.name}</small>}
+        </div>
         <div className="hud-hp"><Bar value={player.hp} max={player.maxHp} kind="hp" label="HP" /><WardBadge value={player.ward} /></div>
         <div className="hud-res">
           <span className="res res-ap"><Glyph name="ap" size={15} /><span className="res-label">AP</span><Orbs value={player.ap} kind="ap" label="AP" /></span>

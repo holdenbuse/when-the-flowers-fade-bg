@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { Glyph } from "@/components/game/emblems";
 import { sfx } from "@/components/game/runtime";
 import { Plate, ScreenShell } from "@/components/game/screen-shell";
+import { CARDS } from "@/digital/content/cards";
+import { MANUAL } from "@/digital/content/manual";
+import { PASSIVES } from "@/digital/content/passives";
 import type { CodexBoss, CodexEnemy } from "@/digital/server/codex";
 import { KEYWORD_HELP } from "@/lib/presentation/cards";
 import { enemyIllustration, INTENT_GLYPH, type IntentKind } from "@/lib/presentation/enemies";
@@ -12,6 +15,8 @@ import { fadingStage } from "@/lib/presentation/world";
 
 const FAMILY: Record<string, string> = { nature: "Garden", crystal: "Crystal", spirit: "Spirit", royal: "Royal", fading: "Fading" };
 const TABS = [
+  { id: "rules", label: "Rules", glyph: "scroll" },
+  { id: "cards", label: "Cards", glyph: "book" },
   { id: "bestiary", label: "Bestiary", glyph: "skull" },
   { id: "bosses", label: "Bosses", glyph: "crown" },
   { id: "keywords", label: "Keywords", glyph: "sparkle" },
@@ -34,16 +39,18 @@ const INTENT_HELP: Record<IntentKind, string> = {
 };
 
 const RESOURCES = [
-  { glyph: "ap", name: "Action Points", text: "Spent to play cards, strike, defend, travel and restore. Refilled each round." },
-  { glyph: "mana", name: "Mana", text: "Paid by stronger cards. Restoring a room costs 2." },
-  { glyph: "essence", name: "Essence", text: "Spent in the Library to add or evolve cards." },
-  { glyph: "hp", name: "HP", text: "At 0 a hero is downed until an ally rescues them." },
-  { glyph: "ward", name: "Ward", text: "Absorbs damage before HP." },
+  { glyph: "ap", name: "Action Points", text: "Spent to play cards, strike, defend, and travel. A fight refreshes 3 AP (configuration A). Ending a quiet round does not draw cards or grant Essence. Travel costs 1 AP. Entering a new fight tops AP back up to 3." },
+  { glyph: "mana", name: "Mana", text: "Paid by stronger cards. Cap 5. Each new combat round adds 1 Mana. Quiet rooms do not." },
+  { glyph: "essence", name: "Essence", text: "Spent in the Library. Gained by defeating an enemy, by extracting a room's magic, or by a card that says so. Ending a round does not grant it." },
+  { glyph: "hp", name: "HP", text: "At 0 a hero is downed. An ally can spend 2 AP to bring them back to 2 HP; they act next round. When a fight ends and someone is still standing, every downed hero in that room returns at half health, rounded up. A total party wipe is not revived. Cleared rooms do not revive anyone again." },
+  { glyph: "ward", name: "Ward", text: "Absorbs damage before HP, up to 6. 3 Ward hit by 5 ordinary damage leaves 0 Ward and 2 HP lost. Ward clears at the end of a round. Defend is only legal during a fight." },
 ];
 
 export function CodexScreen({ catalog }: { catalog: { enemies: CodexEnemy[]; bosses: CodexBoss[] } }) {
-  const [tab, setTab] = useState<Tab>("bestiary");
+  const [tab, setTab] = useState<Tab>("rules");
+  const [query, setQuery] = useState("");
   const [seen, setSeen] = useState<string[]>([]);
+  const needle = query.trim().toLowerCase();
   useEffect(() => {
     const timer = window.setTimeout(() => setSeen(seenBosses()), 0);
     return () => window.clearTimeout(timer);
@@ -51,6 +58,9 @@ export function CodexScreen({ catalog }: { catalog: { enemies: CodexEnemy[]; bos
   return (
     <ScreenShell backdrop="/art/environments/observatory.webp" title="Codex" kicker="What the castle has taught us" theme="library" ambience="observatory">
       <div className="codex">
+        <label className="codex-search">Search
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search rules, cards, passives" />
+        </label>
         <nav className="lib-tabs codex-tabs" aria-label="Codex sections">
           {TABS.map((entry) => (
             <button key={entry.id} type="button" className={`codex-tab${tab === entry.id ? " is-on" : ""}`} aria-pressed={tab === entry.id} onClick={() => { sfx("page"); setTab(entry.id); }}>
@@ -59,6 +69,35 @@ export function CodexScreen({ catalog }: { catalog: { enemies: CodexEnemy[]; bos
           ))}
         </nav>
         <div className="codex-body" key={tab}>
+          {tab === "rules" ? (
+            <div className="glossary">
+              {MANUAL.filter((entry) => !needle || `${entry.title} ${entry.text} ${entry.category}`.toLowerCase().includes(needle)).map((entry) => (
+                <Plate key={entry.id} as="article" className="gloss">
+                  <b>{entry.title}</b>
+                  <small>{entry.category}</small>
+                  <p>{entry.text}</p>
+                </Plate>
+              ))}
+              {Object.entries(PASSIVES).filter(([, passive]) => !needle || `${passive.name} ${passive.text}`.toLowerCase().includes(needle)).map(([id, passive]) => (
+                <Plate key={id} as="article" className="gloss">
+                  <b>{passive.name}</b>
+                  <p>{passive.text}</p>
+                  <p className="small">{passive.example}</p>
+                </Plate>
+              ))}
+            </div>
+          ) : null}
+          {tab === "cards" ? (
+            <div className="glossary">
+              {CARDS.filter((card) => !needle || `${card.name} ${card.text} ${card.collection ?? ""} ${card.id}`.toLowerCase().includes(needle)).slice(0, 80).map((card) => (
+                <Plate key={card.id} as="article" className="gloss">
+                  <b>{card.name}</b>
+                  <small>{card.collection} · {card.ap} AP{card.mana ? ` · ${card.mana} Mana` : ""}{card.essence ? ` · ${card.essence} Essence` : ""}</small>
+                  <p>{card.text}</p>
+                </Plate>
+              ))}
+            </div>
+          ) : null}
           {tab === "bestiary" ? (
             <div className="bestiary">
               {catalog.enemies.map((enemy) => (

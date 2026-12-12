@@ -8,15 +8,15 @@ The original card catalog and ability manual are absent. Searched: this reposito
 
 ## Source card catalog
 
-The CSV is still absent. The digital engine has 305 executable rows in `digital/content/cards.ts` at catalog `digital-candidate-1`. They are not a reconciliation of the missing file.
+The CSV is still absent. The digital engine's executable catalog is `digital-playtest-2`: 56 starters, 84 personal, 28 evolutions, 60 shared, and 12 corruption, 240 rows in total. It is not a reconciliation of the missing file, and it is not the 180-card shared target.
 
 | Group | Required | Executable rows | Specified clauses | Notes |
 | --- | ---: | ---: | ---: | --- |
 | Heroes | 7 | 7 passives in `digital/engine/game.ts` | 7 | Companion `lib/domain/characters.ts` still has names only. |
 | Starter abilities | 56 | 56 | ORI-01, ORI-03, ROW-02, MIR-01, MIR-02, MIR-05, TIL-01, TIL-03, WPR-01–05, ART-02, OLD-04 | Other starters are candidates. Opening hand is 01–04. |
 | Personal Library abilities | 84 | 84 | MIR-09, MIR-23, OLD-17 | Mira's personal slot 9 is the reaction MIR-09. MIR-23 is the shared-bell id. |
-| Evolution abilities | 28 | 28 | 0 | Each replaces starter 01–04 and adds 2 to a damage step. Price 3. |
-| Shared Library abilities | 125 | 125 | FOR-13, FOR-14, FOR-15 | FND 30, ARC 25, ARTI 25, FOR 25, LEG 20. |
+| Evolution abilities | 28 | 28 | 0 | Each replaces starter 01–04. The first damage step gains 2; otherwise the first Ward, heal, mark, or draw gains 1. A card with none of those also grants 1 Ward. Price 3. |
+| Shared Library abilities | 180 target | 60 | FOR-13, FOR-14, FOR-15 | Foundations 16, Arcane Archives 12, Artificer 12, Forbidden Wing 10, Legendary 10. Identical effects were not copied to fill the target. |
 | Corruption | 12 | 12 | 0 | COR-01–COR-12. On-draw penalties run. They cannot be played. |
 | Total | 305 | 305 | 21 | Provenance `candidate` on the other 284. |
 

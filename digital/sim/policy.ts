@@ -41,13 +41,29 @@ function accepts(state: GameState, command: Command, seatId: string): boolean {
   return applyCommand(state, command, seatId).ok;
 }
 
-export function chooseCommand(state: GameState, seatId: string, serial: number): Command | null {
+export type SimPolicy = "aggressive" | "defensive" | "retain";
+
+function firstCard(state: GameState, player: PlayerState, seatId: string, id: string, foeId: string, match: (steps: { op: string }[]) => boolean): Command | null {
+  for (const iid of player.hand) {
+    const def = CARD_BY_ID.get(state.cards[iid]?.defId ?? "");
+    if (!def || !match(def.steps)) continue;
+    const command: Command = { id, type: "play", cardIid: iid, enemyId: foeId, allyId: seatId };
+    if (accepts(state, command, seatId)) return command;
+  }
+  return null;
+}
+
+export function chooseCommand(state: GameState, seatId: string, serial: number, policy: SimPolicy = "aggressive"): Command | null {
   if (state.outcome || state.paused) return null;
   const id = `auto-${serial}`;
   const player = state.players.find((entry) => entry.id === seatId);
   if (!player || player.downed) return null;
   if (state.pending?.kind === "reaction") return accepts(state, { id, type: "pass" }, seatId) ? { id, type: "pass" } : null;
   if (state.pending?.kind === "option" && state.pending.seatId === seatId) {
+    if (state.pending.context.type === "record") {
+      const keep = state.pending.options.find((entry) => entry.id.startsWith("keep:")) ?? state.pending.options[0];
+      if (keep) return { id, type: "answer", optionId: keep.id };
+    }
     const pay = { id, type: "answer" as const, optionId: "pay" };
     if (state.pending.context.type === "pay" && accepts(state, pay, seatId)) return pay;
     return { id, type: "answer", optionId: "fading" };
@@ -71,24 +87,32 @@ export function chooseCommand(state: GameState, seatId: string, serial: number):
   const foes = state.enemies.filter((enemy) => !enemy.defeated && enemy.roomId === player.roomId);
   if (foes.length > 0 && player.cannotActUntil <= state.round) {
     const foe = [...foes].sort((a, b) => a.hp - b.hp)[0]!;
-    if (player.hp <= 8) {
-      for (const iid of player.hand) {
-        const def = CARD_BY_ID.get(state.cards[iid]?.defId ?? "");
-        if (!def?.steps.some((step) => step.op === "heal")) continue;
-        const command: Command = { id, type: "play", cardIid: iid, enemyId: foe.id, allyId: seatId };
-        if (accepts(state, command, seatId)) return command;
+    const heal = () => firstCard(state, player, seatId, id, foe.id, (steps) => steps.some((step) => step.op === "heal"));
+    const ward = () => firstCard(state, player, seatId, id, foe.id, (steps) => steps.some((step) => step.op === "ward"));
+    const attack = () => firstCard(state, player, seatId, id, foe.id, (steps) => steps.some((step) => step.op === "damage" || step.op === "consume" || step.op === "echo"));
+    if (policy === "retain") {
+      if (player.hp <= 6) {
+        const card = heal();
+        if (card) return card;
       }
+      if (player.ap > 0 && accepts(state, { id, type: "strike", enemyId: foe.id }, seatId)) return { id, type: "strike", enemyId: foe.id };
+      return accepts(state, { id, type: "finish" }, seatId) ? { id, type: "finish" } : null;
     }
-    for (const iid of player.hand) {
-      const def = CARD_BY_ID.get(state.cards[iid]?.defId ?? "");
-      if (!def?.steps.some((step) => step.op === "damage" || step.op === "consume" || step.op === "echo")) continue;
-      const command: Command = { id, type: "play", cardIid: iid, enemyId: foe.id, allyId: seatId };
-      if (accepts(state, command, seatId)) return command;
+    if ((policy === "defensive" && player.hp <= 10) || player.hp <= 8) {
+      const card = heal();
+      if (card) return card;
     }
-    if (player.ap > 0) {
-      const command: Command = { id, type: "strike", enemyId: foe.id };
-      if (accepts(state, command, seatId)) return command;
+    if (policy === "defensive" && player.hp <= 10) {
+      const card = ward();
+      if (card) return card;
     }
+    if (player.ward === 0 && player.ap > 0 && player.hp <= (policy === "defensive" ? 10 : 6)) {
+      const defend: Command = { id, type: "defend" };
+      if (accepts(state, defend, seatId)) return defend;
+    }
+    const blow = attack();
+    if (blow) return blow;
+    if (player.ap > 0 && accepts(state, { id, type: "strike", enemyId: foe.id }, seatId)) return { id, type: "strike", enemyId: foe.id };
     return accepts(state, { id, type: "finish" }, seatId) ? { id, type: "finish" } : null;
   }
   const room = state.rooms.find((entry) => entry.id === player.roomId);
@@ -98,6 +122,10 @@ export function chooseCommand(state: GameState, seatId: string, serial: number):
   }
   if (room && room.progress < room.progressNeed) {
     const command: Command = { id, type: "progress" };
+    if (accepts(state, command, seatId)) return command;
+  }
+  if (room?.decision === "pending" && foes.length === 0 && player.hp <= 6 && state.settings.complexity >= 3) {
+    const command: Command = { id, type: "decide", optionId: "recover" };
     if (accepts(state, command, seatId)) return command;
   }
   if (accepts(state, { id, type: "restore" }, seatId)) return { id, type: "restore" };
@@ -121,17 +149,29 @@ export function actingSeat(state: GameState): string | null {
   return ready?.id ?? state.players.find((player) => !player.downed)?.id ?? null;
 }
 
-export function runSeed(options: CreateOptions, limit = 800): { outcome: GameState["outcome"]; rounds: number; commands: number; error?: string; hash: string; script: { command: Command; seatId: string }[]; trace?: string } {
+export function runSeed(options: CreateOptions, limit = 800, policy: SimPolicy = "aggressive"): { outcome: GameState["outcome"]; rounds: number; commands: number; error?: string; hash: string; script: { command: Command; seatId: string }[]; trace?: string; played: number; drawn: number; restored: number; extracted: number; recovered: number; revived: number; defended: number } {
   let state = createGame(options);
   const script: { command: Command; seatId: string }[] = [];
+  const tally = { played: 0, drawn: 0, restored: 0, extracted: 0, recovered: 0, revived: 0, defended: 0 };
   let commands = 0;
   while (!state.outcome && commands < limit) {
     const seat = actingSeat(state);
-    if (!seat) return { outcome: state.outcome, rounds: state.round, commands, error: "no-seat", hash: fingerprint(state), script };
-    const command = chooseCommand(state, seat, commands);
-    if (!command) return { outcome: state.outcome, rounds: state.round, commands, error: "no-command", hash: fingerprint(state), script };
+    if (!seat) return { outcome: state.outcome, rounds: state.round, commands, error: "no-seat", hash: fingerprint(state), script, ...tally };
+    const command = chooseCommand(state, seat, commands, policy);
+    const mark = state.nextEvent;
+    if (!command) return { outcome: state.outcome, rounds: state.round, commands, error: "no-command", hash: fingerprint(state), script, ...tally };
     const result = applyCommand(state, command, seat);
-    if (!result.ok) return { outcome: state.outcome, rounds: state.round, commands, error: result.message ?? result.error, hash: fingerprint(state), script };
+    if (!result.ok) return { outcome: state.outcome, rounds: state.round, commands, error: result.message ?? result.error, hash: fingerprint(state), script, ...tally };
+    for (const event of result.state.log) {
+      if (event.n < mark) continue;
+      if (event.type === "pay" && event.sourceId) tally.played += 1;
+      if (event.type === "draw" && event.sourceId) tally.drawn += 1;
+      if (event.type === "restore") tally.restored += 1;
+      if (event.type === "reward" && event.text.includes("extracts")) tally.extracted += 1;
+      if (event.type === "heal" && event.text.includes("spent on recovery")) tally.recovered += 1;
+      if (event.type === "rescue" && event.text.includes("revived")) tally.revived += 1;
+      if (event.type === "ward" && event.text.includes("defends")) tally.defended += 1;
+    }
     script.push({ command, seatId: seat });
     state = result.state;
     commands += 1;
@@ -143,7 +183,7 @@ export function runSeed(options: CreateOptions, limit = 800): { outcome: GameSta
       state.enemies.filter((enemy) => !enemy.defeated).map((enemy) => `${enemy.name} ${enemy.hp}/${enemy.maxHp} w${enemy.ward} @${enemy.roomId}`).join("; "),
       state.log.slice(-5).map((event) => event.text).join(" | "),
     ].join("\n");
-    return { outcome: null, rounds: state.round, commands, error: "cutoff", hash: fingerprint(state), script, trace };
+    return { outcome: null, rounds: state.round, commands, error: "cutoff", hash: fingerprint(state), script, trace, ...tally };
   }
-  return { outcome: state.outcome, rounds: state.round, commands, hash: fingerprint(state), script };
+  return { outcome: state.outcome, rounds: state.round, commands, hash: fingerprint(state), script, ...tally };
 }

@@ -11,10 +11,11 @@ import type { DigitalView } from "@/digital/server/view";
 import { readJson } from "@/lib/client/read-json";
 import { DIFFICULTIES, DURATIONS } from "@/lib/domain/presets";
 import { COLLECTIONS, LIBRARY_COLLECTIONS } from "@/lib/presentation/cards";
+import { RESTORE_GOALS } from "@/digital/engine/economy";
 import { HEROES, portraitFor, spriteFor } from "@/lib/presentation/heroes";
 
 /** Mirrors the engine's restore goals by castle size so the overview can say what to expect. */
-const RESTORE_GOAL: Record<number, number> = { 4: 2, 6: 3, 10: 6, 15: 10, 20: 15 };
+const RESTORE_GOAL = RESTORE_GOALS;
 
 const STEPS = [
   { id: "party", label: "Party", glyph: "users" },
@@ -36,7 +37,7 @@ const DIFFICULTY_LOOK: Record<number, { stage: string; mood: string }> = {
 const COLLECTION_ADDS: Record<number, string> = {
   1: "Natural, accessible cards. The rules you meet first.",
   2: "Adds knowledge and spellcraft cards to the Library.",
-  3: "Adds equipment and inventions. Cleared rooms also grant Essence.",
+  3: "Adds equipment and inventions. Cleared rooms can be restored or spent.",
   4: "Adds forbidden magic and Corruption, and lets you Cleanse in the Library.",
   5: "Adds legendary cards. Every system is in play.",
 };

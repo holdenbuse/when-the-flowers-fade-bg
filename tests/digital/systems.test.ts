@@ -132,7 +132,7 @@ describe("library, corruption, bosses, and seats", () => {
     const stolen = await commandDigital(created.id, "bbb", { id: "x", type: "defend" }, "p1");
     expect(stolen.ok).toBe(false);
     const before = stolen.hash;
-    const own = await commandDigital(created.id, "aaa", { id: "d", type: "defend" }, "p1");
+    const own = await commandDigital(created.id, "aaa", { id: "d", type: "move", roomId: "room-1" }, "p1");
     expect(own.ok).toBe(true);
     expect(own.hash).not.toBe(before);
     const replayed = replay(own.view ? {
@@ -142,7 +142,7 @@ describe("library, corruption, bosses, and seats", () => {
         { id: "p1", heroId: "orin", controllerId: "aaa", name: "Orin" },
         { id: "p2", heroId: "rowan", controllerId: "bbb", name: "Rowan" },
       ],
-    } : options("no"), [{ command: { id: "d", type: "defend" }, seatId: "p1" }]);
+    } : options("no"), [{ command: { id: "d", type: "move", roomId: "room-1" }, seatId: "p1" }]);
     expect(replayed.hash).toBe(own.hash);
   });
 

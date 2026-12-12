@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
 import { applyCommand, createGame, fingerprint } from "@/digital/engine/game";
-import { CATALOG_VERSION, RULES_VERSION, type Command, type CreateOptions, type DigitalSettings, type GameState, type HeroId } from "@/digital/engine/types";
+import { CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, type Command, type CreateOptions, type DigitalSettings, type GameState, type HeroId } from "@/digital/engine/types";
 import { project, type DigitalView } from "@/digital/server/view";
 
 const RUNTIME = join(process.cwd(), "digital", "store", "runtime");
@@ -79,7 +79,7 @@ async function persist(held: Held): Promise<void> {
 }
 
 function supported(state: GameState): boolean {
-  return state.schemaVersion === 1 && state.rulesVersion === RULES_VERSION && state.catalogVersion === CATALOG_VERSION;
+  return state.schemaVersion === SCHEMA_VERSION && state.rulesVersion === RULES_VERSION && state.catalogVersion === CATALOG_VERSION;
 }
 
 function remember(held: Held): Held | null {

@@ -1,8 +1,9 @@
 import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
-import { fingerprint } from "@/digital/engine/game";
-import type { CardDef, DigitalSettings, EnemyState, GameEvent, GameState, MarkKind, PlayerState } from "@/digital/engine/types";
+import { PASSIVES } from "@/digital/content/passives";
+import { fingerprint, roomChoices } from "@/digital/engine/game";
+import type { CardDef, DigitalSettings, EnemyState, GameEvent, GameState, HeroId, MarkKind, PlayerState } from "@/digital/engine/types";
 
 export interface CardFace {
   iid: string;
@@ -55,6 +56,11 @@ export interface DigitalView {
     family: string;
     x: number;
     y: number;
+    threat: string;
+    rewardHint: string;
+    decision: string | null;
+    preview: boolean;
+    choices: { id: string; label: string; detail: string; legal: boolean; reason?: string }[];
   }[];
   enemies: {
     id: string;
@@ -97,6 +103,9 @@ export interface DigitalView {
     yours: boolean;
     handCount: number;
     deckCount: number;
+    discardCount: number;
+    recorded: string | null;
+    passive: { name: string; text: string; state: string; detail: string };
     hand?: CardFace[];
   }[];
   market: { id: string; title: string; offers: { id: string; defId: string; name: string; price: number; text: string; kind: string }[] }[];
@@ -178,6 +187,39 @@ function enemyFace(enemy: EnemyState): Pick<DigitalView["enemies"][number], "art
   return { artKey: def?.artKey ?? `enemy-${enemy.defId.toLowerCase()}`, blurb: def?.publicBlurb ?? enemy.name, phaseLabel: null, passiveText: null, marks };
 }
 
+function passiveState(state: GameState, player: PlayerState): { name: string; text: string; state: string; detail: string } {
+  const def = PASSIVES[player.heroId as HeroId];
+  const fighting = state.enemies.some((enemy) => !enemy.defeated && enemy.hp > 0 && enemy.roomId === player.roomId);
+  let mode = "waiting";
+  let detail = def.conditions;
+  if (player.passiveSilenced) {
+    mode = "silenced";
+    detail = "The innate ability is silenced.";
+  } else if (player.combatLocked) {
+    mode = "waiting";
+    detail = "Revived. Fighting waits until the next action phase. Movement is allowed.";
+  } else if (player.heroId === "old-stranger") {
+    if (!fighting) {
+      mode = "waiting";
+      detail = "Foresight is read during a fight.";
+    } else if (!player.inspectUsed) mode = "available";
+    else if (!player.delayUsed && player.fate > 0) {
+      mode = "available";
+      detail = "The forecast is already read. 1 Fate can delay an intention.";
+    } else if (!player.delayUsed && player.fate < 1) {
+      mode = "insufficient";
+      detail = "Delay costs 1 Fate.";
+    } else mode = "used";
+  } else if (player.heroId === "arthur") {
+    mode = player.recordUsed ? "used" : fighting ? "available" : "waiting";
+    detail = player.recorded ? `Recorded: ${player.recorded}. ${def.conditions}` : def.conditions;
+  } else {
+    const used = player.passiveUsed[player.heroId === "white-prince" ? "prince" : player.heroId];
+    mode = used ? "used" : fighting ? "available" : "waiting";
+  }
+  return { name: def.name, text: def.text, state: mode, detail };
+}
+
 function face(def: CardDef, iid: string): CardFace {
   const needsEnemy = def.steps.some((step) => step.op === "damage" || step.op === "mark" || step.op === "consume" || step.op === "convert" || step.op === "echo");
   return { iid, defId: def.id, name: def.name, text: def.text, ap: def.ap, mana: def.mana, essence: def.essence, timing: def.timing, kind: def.kind, needsEnemy };
@@ -217,11 +259,29 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     practice: state.practice,
     settings: state.settings,
     events: state.log.slice(-40).map((event) => presentEvent(state, event, yours)),
-    rooms: state.rooms.map((room, index) => ({
-      id: room.id, name: room.name, kind: room.kind, links: room.links, discovered: room.discovered,
-      restored: room.restored, lost: room.lost, cleared: room.cleared, progress: room.progress, progressNeed: room.progressNeed,
-      family: room.family, ...roomPoint(index),
-    })),
+    rooms: state.rooms.map((room, index) => {
+      const adjacent = state.rooms.some((other) => other.discovered && other.links.includes(room.id));
+      const visible = room.discovered || adjacent;
+      return {
+        id: room.id,
+        name: room.discovered ? room.name : "Unexplored",
+        kind: visible ? room.kind : "unknown",
+        links: room.links,
+        discovered: room.discovered,
+        restored: room.restored,
+        lost: room.lost,
+        cleared: room.cleared,
+        progress: room.discovered ? room.progress : 0,
+        progressNeed: room.discovered ? room.progressNeed : 0,
+        family: visible ? room.family : "unknown",
+        threat: visible ? room.threat : "unknown",
+        rewardHint: visible ? room.rewardHint : "",
+        decision: room.discovered ? room.decision : null,
+        preview: !room.discovered && adjacent,
+        choices: room.discovered && room.decision === "pending" ? roomChoices(state, room.id) : [],
+        ...roomPoint(index),
+      };
+    }),
     enemies: state.enemies.map((enemy) => ({
       id: enemy.id, defId: enemy.defId, name: enemy.name, roomId: enemy.roomId, family: enemy.family,
       hp: enemy.hp, maxHp: enemy.maxHp, ward: enemy.ward, defeated: enemy.defeated, boss: enemy.boss,
@@ -235,7 +295,8 @@ export function project(sessionId: string, state: GameState, controllerId: strin
         id: player.id, name: player.name, heroId: player.heroId, roomId: player.roomId, hp: player.hp, maxHp: player.maxHp,
         ward: player.ward, ap: player.ap, mana: player.mana, essence: player.essence, petal: player.petal, momentum: player.momentum,
         fate: player.fate, downed: player.downed, finished: player.finished, yours: owned, handCount: player.hand.length,
-        deckCount: player.deck.length, ...(owned ? { hand: handOf(state, player) } : {}),
+        deckCount: player.deck.length, discardCount: player.discard.length, recorded: player.recorded, passive: passiveState(state, player),
+        ...(owned ? { hand: handOf(state, player) } : {}),
       };
     }),
     market: state.market.map((row) => ({

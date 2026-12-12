@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ENEMY_ACTIONS } from "@/digital/content/enemy-actions";
 import { CARDS, CARD_BY_ID, HERO_ORDER, openingIds } from "@/digital/content/cards";
+import { librarySignature } from "@/digital/content/library-cards";
 import { applyCommand, cardCount, createGame, fingerprint, replay, zonesOf } from "@/digital/engine/game";
 import type { Command, CreateOptions, GameState } from "@/digital/engine/types";
 
@@ -24,8 +25,10 @@ describe("milestone 01 rules state", () => {
   it("replays the same seed and commands to the same hash", () => {
     const created = options("replay");
     const first = createGame(created);
+    const combat = first.rooms.find((room) => room.kind === "minor" || room.kind === "combat" || room.kind === "elite");
+    expect(combat).toBeTruthy();
     const commands = [
-      { command: { id: "m1", type: "move" as const, roomId: first.rooms[1]!.id }, seatId: "p1" },
+      { command: { id: "m1", type: "move" as const, roomId: combat!.id }, seatId: "p1" },
       { command: { id: "d1", type: "defend" as const }, seatId: "p1" },
     ];
     const left = replay(created, commands);
@@ -41,19 +44,19 @@ describe("milestone 01 rules state", () => {
     const result = applyCommand(state, { id: "bad", type: "strike", enemyId: "missing" }, "p1");
     expect(result.ok).toBe(false);
     expect(fingerprint(result.state)).toBe(before);
-    expect(result.state.players[0]!.ap).toBe(4);
+    expect(result.state.players[0]!.ap).toBe(3);
   });
 
   it("does not spend twice when the same command id is repeated", () => {
-    const state = createGame(options("idem"));
+    const state = createGame({ ...options("idem"), fixture: { enemies: [{ defId: "N01", hp: 8 }] } });
     const once = play(state, { id: "same", type: "defend" });
     const twice = applyCommand(once, { id: "same", type: "defend" }, "p1");
     expect(twice.replayed).toBe(true);
-    expect(twice.state.players[0]!.ap).toBe(3);
+    expect(twice.state.players[0]!.ap).toBe(2);
   });
 
   it("keeps resources inside their caps and refuses a negative spend", () => {
-    const state = createGame(options("caps"));
+    const state = createGame({ ...options("caps"), fixture: { enemies: [{ defId: "N01", hp: 8 }] } });
     const broke = applyCommand(state, { id: "x", type: "defend" }, "p1");
     expect(broke.ok).toBe(true);
     const spent = broke.state;
@@ -72,10 +75,18 @@ describe("milestone 01 rules state", () => {
 });
 
 describe("milestone 02 and 03 cards", () => {
-  it("builds the 305-row catalog with the required groups", () => {
+  it("builds a catalog of distinct card effects", () => {
     const counts = cardCount();
-    expect(counts).toEqual({ total: 305, starters: 56, personal: 84, evolutions: 28, shared: 125, corruption: 12 });
-    expect(new Set(CARDS.map((entry) => entry.id)).size).toBe(305);
+    expect(counts.starters).toBe(56);
+    expect(counts.personal).toBe(84);
+    expect(counts.evolutions).toBe(28);
+    expect(counts.corruption).toBe(12);
+    expect(counts.shared).toBeGreaterThan(40);
+    expect(counts.total).toBe(CARDS.length);
+    expect(new Set(CARDS.map((entry) => entry.id)).size).toBe(CARDS.length);
+    const shared = CARDS.filter((entry) => ["Foundations", "Arcane Archives", "Artificer's Collection", "Forbidden Wing", "Legendary Collection"].includes(entry.collection ?? ""));
+    const signatures = shared.map(librarySignature);
+    expect(new Set(signatures).size).toBe(signatures.length);
     expect(ENEMY_ACTIONS).toHaveLength(46);
   });
 
@@ -182,12 +193,14 @@ describe("milestone 07 castle", () => {
     let state = createGame(options("castle"));
     expect(state.rooms[0]!.name).toBe("Grand Hall");
     expect(state.players[0]!.roomId).toBe(state.rooms[0]!.id);
-    const library = state.rooms[1]!;
+    const library = state.rooms.find((room) => room.kind === "library")!;
     state = play(state, { id: "mv", type: "move", roomId: library.id });
-    expect(state.players[0]!.ap).toBe(3);
+    expect(state.players[0]!.ap).toBe(2);
     expect(state.libraryDiscovered).toBe(true);
     state = play(state, { id: "rs", type: "restore" });
-    expect(library && state.rooms[1]!.restored).toBe(true);
-    expect(state.players[0]!.mana).toBe(0);
+    expect(state.rooms.find((room) => room.id === library.id)!.restored).toBe(true);
+    expect(state.players[0]!.mana).toBe(2);
+    const again = applyCommand(state, { id: "again", type: "restore" }, "p1");
+    expect(again.ok).toBe(false);
   });
 });

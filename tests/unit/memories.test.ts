@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { STARTING_AP, STARTING_ESSENCE, STARTING_MANA } from "@/digital/engine/economy";
 import { createGame, fingerprint } from "@/digital/engine/game";
 import type { EnemyState, GameState, HeroId } from "@/digital/engine/types";
 import { evaluateAchievements } from "@/lib/memories/achievements";
@@ -248,9 +249,10 @@ describe("rewards do not invent power or unfinished art", () => {
     const low = adventure([{ id: "p1", heroId: "orin", controllerId: A }]);
     const high = adventure([{ id: "p1", heroId: "orin", controllerId: "level-1000-player" }]);
     expect(low.players[0]!.maxHp).toBe(high.players[0]!.maxHp);
-    expect(low.players[0]!.ap).toBe(4);
-    expect(low.players[0]!.mana).toBe(2);
-    expect(low.players[0]!.essence).toBe(2);
+    expect(low.players[0]!.ap).toBe(high.players[0]!.ap);
+    expect(low.players[0]!.ap).toBe(STARTING_AP);
+    expect(low.players[0]!.mana).toBe(STARTING_MANA);
+    expect(low.players[0]!.essence).toBe(STARTING_ESSENCE);
     high.players[0]!.controllerId = low.players[0]!.controllerId;
     expect(fingerprint(low)).toBe(fingerprint(high));
     const sql = readFileSync(new URL("../../supabase/migrations/0002_book_of_memories.sql", import.meta.url), "utf8");

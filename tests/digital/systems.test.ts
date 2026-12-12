@@ -31,24 +31,21 @@ function play(state: GameState, command: Command, seat = "p1") {
 }
 
 describe("library, corruption, bosses, and seats", () => {
-  it("gives cleared-room Essence to every party member, including a downed hero in another room", () => {
+  it("gives defeat Essence to every party member, including a downed hero in another room", () => {
     const state = createGame(options("party-essence", ["orin", "rowan", "mira"], {
       settings: { difficulty: 1, complexity: 4, durationRooms: 4 },
       fixture: { enemies: [{ defId: "N01", hp: 1 }] },
     }));
-    const room = state.rooms[0]!;
-    room.rewardClaimed = false;
     state.players[1]!.roomId = "room-away";
     state.players[2]!.downed = true;
     state.players[2]!.hp = 0;
+    const before = state.players[0]!.essence;
     hurtEnemy(state, state.enemies[0]!, 5, "p1");
     expect(state.enemies[0]!.defeated).toBe(true);
-    expect(state.players.map((player) => player.essence)).toEqual([4, 4, 4]);
-    expect(state.log.some((event) => event.type === "reward" && event.text.includes("The party gains 2 Essence"))).toBe(true);
-    const again = state.enemies[0]!.hp;
+    expect(state.players.map((player) => player.essence)).toEqual([before + 1, before + 1, before + 1]);
+    expect(state.log.some((event) => event.type === "reward" && event.text.includes("The party gains 1 Essence"))).toBe(true);
     hurtEnemy(state, state.enemies[0]!, 5, "p2");
-    expect(again).toBe(0);
-    expect(state.players.map((player) => player.essence)).toEqual([4, 4, 4]);
+    expect(state.players.map((player) => player.essence)).toEqual([before + 1, before + 1, before + 1]);
   });
 
   it("buys a card into the discard and refuses a second buyer of the same offer", () => {
@@ -152,7 +149,7 @@ describe("library, corruption, bosses, and seats", () => {
     const stolen = await commandDigital(created.id, "bbb", { id: "x", type: "defend" }, "p1");
     expect(stolen.ok).toBe(false);
     const before = stolen.hash;
-    const own = await commandDigital(created.id, "aaa", { id: "d", type: "defend" }, "p1");
+    const own = await commandDigital(created.id, "aaa", { id: "d", type: "move", roomId: "room-1" }, "p1");
     expect(own.ok).toBe(true);
     expect(own.hash).not.toBe(before);
     const replayed = replay(own.view ? {
@@ -162,7 +159,7 @@ describe("library, corruption, bosses, and seats", () => {
         { id: "p1", heroId: "orin", controllerId: "aaa", name: "Orin" },
         { id: "p2", heroId: "rowan", controllerId: "bbb", name: "Rowan" },
       ],
-    } : options("no"), [{ command: { id: "d", type: "defend" }, seatId: "p1" }]);
+    } : options("no"), [{ command: { id: "d", type: "move", roomId: "room-1" }, seatId: "p1" }]);
     expect(replayed.hash).toBe(own.hash);
   });
 

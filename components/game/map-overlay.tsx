@@ -13,18 +13,32 @@ const KIND_GLYPH: Record<string, string> = {
   entrance: "door",
   library: "book",
   combat: "sword",
+  minor: "sword",
+  elite: "skull",
+  sanctuary: "heal",
+  garden: "lily",
+  treasury: "essence",
+  discovery: "eye",
   research: "eye",
   risk: "flag",
   final: "crown",
+  unknown: "door",
 };
 
 const KIND_LABEL: Record<string, string> = {
   entrance: "Entrance",
   library: "Library",
   combat: "Encounter",
+  minor: "Minor encounter",
+  elite: "Elite encounter",
+  sanctuary: "Sanctuary",
+  garden: "Garden",
+  treasury: "Treasury",
+  discovery: "Discovery",
   research: "Research",
   risk: "Risk",
   final: "Final chamber",
+  unknown: "Unexplored",
 };
 
 export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onClose, seenKey }: {
@@ -122,9 +136,10 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
               const boss = foes.some((enemy) => enemy.boss);
               const isNew = room.discovered && seen.size > 0 && !seen.has(room.id);
               const name = isFog ? (room.kind === "final" ? "A sealed door" : "Unexplored") : room.name;
+              const preview = isFog && room.preview ? ` ${KIND_LABEL[room.kind] ?? room.kind}. ${room.rewardHint}` : "";
               const classes = ["map-room", isFog ? "" : `kind-${room.kind}`, isFog ? "" : `fam-${room.family}`, isFog ? "is-fog" : "", isHere ? "is-here" : "", linked ? "is-linked" : "", locked ? "is-locked" : "", !isFog && room.restored ? "is-restored" : "", !isFog && room.lost ? "is-lost" : "", !isFog && room.cleared ? "is-cleared" : "", isNew ? "is-new" : "", linked && canTravel && !locked ? "can-travel" : ""].filter(Boolean).join(" ");
               return (
-                <button key={room.id} type="button" className={classes} style={pos(room)} onClick={() => travel(room)} aria-label={`${name}. ${isFog ? "Not yet explored." : `${KIND_LABEL[room.kind] ?? room.kind}. ${room.restored ? "Restored." : room.lost ? "Lost." : room.cleared ? "Clear." : foes.length ? `${foes.length} enemies.` : ""}`}${isHere ? " You are here." : linked ? (locked ? " Sealed." : " Travel for 1 AP.") : ""}`}>
+                <button key={room.id} type="button" className={classes} style={pos(room)} onClick={() => travel(room)} aria-label={`${name}. ${isFog ? `Not yet explored.${preview}` : `${KIND_LABEL[room.kind] ?? room.kind}. ${room.restored ? "Restored." : room.lost ? "Lost." : room.cleared ? "Clear." : foes.length ? `${foes.length} enemies.` : ""}`}${isHere ? " You are here." : linked ? (locked ? " Sealed." : " Travel for 1 AP.") : ""}`}>
                   <span className="map-medallion" style={isFog ? undefined : { backgroundImage: `url(${env.src})` }}>
                     <Glyph name={isFog ? (room.kind === "final" ? "lock" : "eye") : locked ? "lock" : KIND_GLYPH[room.kind] ?? "door"} size={22} />
                   </span>

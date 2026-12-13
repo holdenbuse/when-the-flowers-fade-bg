@@ -215,6 +215,7 @@ export function observe(input: {
       ledger.visitedRooms[member.profileId] = [...seen];
       const room = state.rooms.find((entry) => entry.id === seat.roomId);
       if (room) discoveries.push({ category: "rooms", entryId: room.kind });
+      if (input.command?.type === "claim" && seat.id === input.seatId) discoveries.push({ category: "treasures", entryId: input.command.optionId });
       const zones = [...seat.hand, ...seat.deck, ...seat.discard, ...seat.equipped, ...seat.exhausted, ...seat.retired];
       for (const iid of zones) {
         const defId = state.cards[iid]?.defId;

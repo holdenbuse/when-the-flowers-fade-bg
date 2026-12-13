@@ -72,6 +72,10 @@ export interface CardDef {
   exhaust?: boolean;
   /** Extra damage dealt by the action this enchantment is attached to. */
   enchantBonus?: number;
+  /** Uses remaining when the item is first equipped. Omitted items do not spend charges. */
+  charges?: number;
+  /** Resolves by itself at the start of a round or the enemy phase. */
+  auto?: "round" | "enemy";
   provenance: "specified" | "candidate";
   opening?: boolean;
 }
@@ -96,6 +100,9 @@ export interface CardInstance {
   zone: Zone;
   attachedTo?: string;
   usedThisRound?: boolean;
+  charges?: number;
+  /** Echoing Grimoire has remembered a damaging action. */
+  echo?: boolean;
 }
 
 export interface StatusInst {
@@ -222,6 +229,8 @@ export interface RoomState {
   decision: RoomDecision | null;
   /** Post-combat revival already happened. Entering again does not revive anyone. */
   recoveryDone: boolean;
+  /** Offers rolled when the castle was built. A room can be claimed once. */
+  treasure?: { offers: string[]; claimed: boolean };
 }
 
 export interface Offer {
@@ -317,6 +326,10 @@ export interface GameState {
   fadingCrossed: number[];
   harmony: number;
   harmonyRuleUsed: boolean;
+  /** A ward granted to another hero has already added Harmony this round. */
+  harmonySupportUsed: boolean;
+  /** The next Fading increase is reduced by 1. */
+  fadingShield: boolean;
   corruptionReserve: string[];
   bossId: string;
   libraryDiscovered: boolean;
@@ -383,7 +396,11 @@ export type Command =
   | { id: string; type: "answer"; optionId: "yes" | "no" | string }
   | { id: string; type: "risk"; optionId: "take" | "secure" | "abandon" }
   | { id: string; type: "cleanse"; cardIid: string }
-  | { id: string; type: "gift"; allyId: string }
+  | { id: string; type: "gift"; allyId: string; amount?: number }
+  | { id: string; type: "travel"; roomId: string }
+  | { id: string; type: "unequip"; cardIid: string }
+  | { id: string; type: "harmony"; amount: 2 | 3 | 5 | 6; enemyId?: string }
+  | { id: string; type: "claim"; optionId: string }
   | { id: string; type: "surrender" }
   | { id: string; type: "continue" }
   | { id: string; type: "pause"; paused: boolean };

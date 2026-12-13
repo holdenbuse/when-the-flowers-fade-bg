@@ -1,6 +1,7 @@
 import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID, CARDS, HERO_NAME } from "@/digital/content/cards";
+import { TREASURES } from "@/digital/content/treasures";
 import type { HeroId } from "@/digital/engine/types";
 import { artFor, artSrc } from "@/lib/presentation/cards";
 import { enemyIllustration } from "@/lib/presentation/enemies";
@@ -30,6 +31,12 @@ const ROOM_KINDS = [
   { id: "research", name: "Research", art: "observatory" },
   { id: "risk", name: "Risk", art: "fading" },
   { id: "final", name: "Final chamber", art: "final" },
+  { id: "minor", name: "Minor encounter", art: "nature" },
+  { id: "elite", name: "Elite encounter", art: "crystal" },
+  { id: "sanctuary", name: "Sanctuary", art: "spirit" },
+  { id: "garden", name: "Garden", art: "nature" },
+  { id: "treasury", name: "Treasury", art: "royal" },
+  { id: "discovery", name: "Discovery", art: "observatory" },
 ];
 
 let cached: CollectionCategory[] | null = null;
@@ -83,6 +90,18 @@ export function collectionCategories(): CollectionCategory[] {
       entries: ROOM_KINDS.map((room) => ({ category: "rooms", id: room.id, name: room.name, art: environmentSrc(room.art), detail: "" })),
     },
     {
+      id: "treasures",
+      label: "Treasures",
+      rule: "A treasure is discovered when a hero claims it. The record is permanent. The effect lasts for that adventure only.",
+      entries: TREASURES.map((treasure) => ({
+        category: "treasures",
+        id: treasure.id,
+        name: treasure.name,
+        art: environmentSrc(treasure.rarity === "legendary" ? "final" : treasure.rarity === "epic" ? "crystal" : treasure.rarity === "rare" ? "observatory" : treasure.rarity === "uncommon" ? "library" : "grand-hall"),
+        detail: `${treasure.rarity}. ${treasure.text}`,
+      })),
+    },
+    {
       id: "stories",
       label: "Stories",
       rule: "A story is discovered by playing an adventure that tells it. Winning it is a separate accomplishment.",
@@ -126,7 +145,7 @@ export function categoriesForCard(defId: string): string[] {
   return [...new Set(categories)];
 }
 
-export const REQUIRED_COLLECTIONS = ["characters", "foundations", "arcane", "artificer", "forbidden", "legendary", "abilities", "equipment", "evolutions", "corruption", "enemies", "bosses", "rooms", "stories"];
+export const REQUIRED_COLLECTIONS = ["characters", "foundations", "arcane", "artificer", "forbidden", "legendary", "abilities", "equipment", "evolutions", "corruption", "enemies", "bosses", "rooms", "treasures", "stories"];
 
 export function storyCount(): number {
   return STORIES.length;

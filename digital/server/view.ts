@@ -3,6 +3,8 @@ import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
 import { PASSIVES } from "@/digital/content/passives";
 import { fingerprint, roomChoices } from "@/digital/engine/game";
+import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
+import { treasureById } from "@/digital/content/treasures";
 import type { CardDef, DigitalSettings, EnemyState, GameEvent, GameState, HeroId, MarkKind, PlayerState } from "@/digital/engine/types";
 
 export interface CardFace {
@@ -27,6 +29,8 @@ export interface DigitalView {
   phase: string;
   fading: number;
   harmony: number;
+  harmonyMax: number;
+  essenceCap: number;
   restoreGoal: number;
   restored: number;
   finalUnlocked: boolean;
@@ -61,6 +65,7 @@ export interface DigitalView {
     decision: string | null;
     preview: boolean;
     choices: { id: string; label: string; detail: string; legal: boolean; reason?: string }[];
+    treasures: { id: string; name: string; text: string; rarity: string }[];
   }[];
   enemies: {
     id: string;
@@ -107,6 +112,8 @@ export interface DigitalView {
     recorded: string | null;
     passive: { name: string; text: string; state: string; detail: string };
     hand?: CardFace[];
+    equipped: { iid: string; name: string; text: string; used: boolean; charges: number | null; auto: boolean }[];
+    reserve?: { iid: string; defId: string; name: string; text: string; kind: string }[];
   }[];
   market: { id: string; title: string; offers: { id: string; defId: string; name: string; price: number; text: string; kind: string }[] }[];
   pending: { kind: string; prompt: string; yours: boolean; seatIds: string[]; options: { id: string; label: string }[] } | null;
@@ -245,6 +252,8 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     phase: state.phase,
     fading: state.fading,
     harmony: state.harmony,
+    harmonyMax: HARMONY_CAP,
+    essenceCap: ESSENCE_CAP,
     restoreGoal: state.restoreGoal,
     restored: state.rooms.filter((room) => room.eligible && room.restored).length,
     finalUnlocked: state.finalUnlocked,
@@ -279,6 +288,12 @@ export function project(sessionId: string, state: GameState, controllerId: strin
         decision: room.discovered ? room.decision : null,
         preview: !room.discovered && adjacent,
         choices: room.discovered && room.decision === "pending" ? roomChoices(state, room.id) : [],
+        treasures: room.discovered && room.treasure && !room.treasure.claimed
+          ? room.treasure.offers.flatMap((id) => {
+            const treasure = treasureById(id);
+            return treasure ? [{ id: treasure.id, name: treasure.name, text: treasure.text, rarity: treasure.rarity }] : [];
+          })
+          : [],
         ...roomPoint(index),
       };
     }),
@@ -297,6 +312,18 @@ export function project(sessionId: string, state: GameState, controllerId: strin
         fate: player.fate, downed: player.downed, finished: player.finished, yours: owned, handCount: player.hand.length,
         deckCount: player.deck.length, discardCount: player.discard.length, recorded: player.recorded, passive: passiveState(state, player),
         ...(owned ? { hand: handOf(state, player) } : {}),
+        ...(owned ? { reserve: player.discard.flatMap((iid) => {
+          const inst = state.cards[iid];
+          const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
+          if (!inst || !def || (def.kind !== "equipment" && def.kind !== "enchant")) return [];
+          return [{ iid, defId: def.id, name: def.name, text: def.text, kind: def.kind }];
+        }) } : {}),
+        equipped: player.equipped.flatMap((iid) => {
+          const inst = state.cards[iid];
+          const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
+          if (!inst || !def || def.kind !== "equipment") return [];
+          return [{ iid, name: def.name, text: def.text, used: Boolean(inst.usedThisRound), charges: inst.charges ?? null, auto: Boolean(def.auto) }];
+        }),
       };
     }),
     market: state.market.map((row) => ({

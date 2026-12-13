@@ -88,7 +88,11 @@ describe("library, corruption, bosses, and seats", () => {
     const played = applyCommand(state, { id: "nope", type: "play", cardIid: iid }, "p1");
     expect(played.ok).toBe(false);
     state.players[0]!.essence = 2;
-    const cleansed = play(state, { id: "clean", type: "cleanse", cardIid: iid });
+    const library = state.rooms.find((room) => room.kind === "library")!;
+    const walked = play(state, { id: "to-library", type: "move", roomId: library.id });
+    const opened = play(walked, { id: "open-library", type: "finish" });
+    expect(opened.phase).toBe("library");
+    const cleansed = play(opened, { id: "clean", type: "cleanse", cardIid: iid });
     expect(cleansed.players[0]!.hand.includes(iid)).toBe(false);
     expect(cleansed.corruptionReserve).toContain(drawn);
   });

@@ -12,7 +12,7 @@ export const BOSS_WARD_CAP = 10;
 export const AP_CAP = 6;
 export const MANA_CAP = 5;
 export const ESSENCE_CAP = 15;
-export const HARMONY_CAP = 3;
+export const HARMONY_CAP = 6;
 export const MARK_CAP = 3;
 export const COUNTER_CAP = 3;
 export const FADING_LIMIT = 10;
@@ -186,11 +186,21 @@ export function gainEssence(player: PlayerState, amount: number): number {
 }
 
 export function changeFading(state: GameState, amount: number, sourceId: string): number {
+  let next = amount;
+  if (next > 0 && state.fadingShield) {
+    next -= 1;
+    state.fadingShield = false;
+    say(state, "relic", "The Unfading Lantern softens this rise in Fading.", { sourceId, amount: 1 });
+  }
+  if (next === 0 && amount > 0) {
+    say(state, "fading", "Fading does not advance.", { sourceId, amount: 0 });
+    return 0;
+  }
   const before = state.fading;
-  state.fading = Math.max(0, state.fading + amount);
+  state.fading = Math.max(0, state.fading + next);
   const delta = state.fading - before;
   say(state, "fading", delta >= 0 ? `Fading advances by ${delta} to ${state.fading}.` : `Fading falls by ${-delta} to ${state.fading}.`, { sourceId, amount: delta });
-  if (amount > 0 && state.settings.complexity >= 4) {
+  if (next > 0 && state.settings.complexity >= 4) {
     for (const threshold of [2, 4]) {
       if (before < threshold && state.fading >= threshold && !state.fadingCrossed.includes(threshold)) {
         state.fadingCrossed.push(threshold);
@@ -284,6 +294,7 @@ export function closeRoomIfClear(state: GameState, roomId: string): void {
   }
   if (room.kind === "final") {
     room.cleared = true;
+    state.harmony = 0;
     room.restored = true;
     room.decision = "restore";
     if (!state.outcome) {
@@ -296,6 +307,8 @@ export function closeRoomIfClear(state: GameState, roomId: string): void {
   if (!room.cleared) {
     room.cleared = true;
     state.encountersCleared += 1;
+    state.harmony = 0;
+    say(state, "harmony", "Harmony fades as the encounter ends.", { sourceId: room.id });
     if (room.eligible && !room.decision) room.decision = "pending";
   }
 }

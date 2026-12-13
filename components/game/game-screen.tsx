@@ -103,7 +103,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const downedHere = current?.players.filter((player) => player.downed && player.roomId === seat?.roomId && player.id !== seat?.id) ?? [];
   const live = Boolean(current && !current.pending && !current.paused && !current.outcome);
   const canAct = Boolean(seat && !seat.finished && !seat.downed && current?.phase === "action" && live);
-  const canShop = Boolean(seat && !seat.finished && !seat.downed && current?.phase === "library" && live);
+  const canShop = Boolean(seat && !seat.finished && !seat.downed && current?.phase === "library" && room?.kind === "library" && live);
   const canReact = current?.pending?.kind === "reaction" && Boolean(seat && responding.includes(seat.id));
   const hand = seat?.hand ?? [];
   const orinWithPetal = current?.players.some((player) => player.heroId === "orin" && player.petal > 0 && !player.downed) ?? false;
@@ -387,6 +387,9 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     const hostId = override.hostId ?? plan.hostId;
     if (plan.needEnemy && !enemyId) { setHint("Choose an enemy."); return; }
     if (plan.needHost && !hostId) { setHint("Choose a card to enchant."); return; }
+    const worn = seat.equipped ?? [];
+    const playingGear = defOf(selectedCard.defId)?.kind === "equipment";
+    if (playingGear && worn.length >= 2 && !hostId) { setHint("Choose which equipped item to replace."); return; }
     const command: Record<string, unknown> = { type: "play", cardIid: selectedCard.iid };
     if (enemyId) command.enemyId = enemyId;
     if (allyId) command.allyId = allyId;
@@ -666,6 +669,44 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           />
         </div>
         <div className="action-dock" aria-label="Actions">
+        {(seat?.equipped?.length || room?.treasures?.length || (current?.harmony ?? 0) > 0 || (current?.players.length ?? 0) > 1) ? (
+          <div className="gear-row">
+            <span className="small">Harmony {current?.harmony ?? 0}/{current?.harmonyMax ?? 6}</span>
+            {([2, 3, 5, 6] as const).map((cost) => (
+              <button key={cost} type="button" className="act-btn" disabled={busy || !canAct || (current?.harmony ?? 0) < cost || ((cost === 5 || cost === 6) && liveEnemies.length === 0)} title={cost === 2 ? "2 Ward" : cost === 3 ? "Heal 3 and draw 1" : cost === 5 ? "Deal 5" : "Deal 6 and grant 2 Ward here"} onClick={() => void commit({ type: "harmony", amount: cost, enemyId: liveEnemies[0]?.id })}>
+                <span>{cost} Harmony</span>
+              </button>
+            ))}
+            {seat?.equipped?.map((item) => (
+              <span key={item.iid} className="gear-item">
+                <b>{item.name}</b>
+                {item.charges !== null ? <small>{item.charges} charges</small> : null}
+                {!item.auto && item.name !== "Living Wreath" ? (
+                  <button type="button" disabled={busy || item.used || item.charges === 0 || (!canAct && !canShop)} onClick={() => void commit({ type: "trigger", cardIid: item.iid, enemyId: liveEnemies[0]?.id })}>Use</button>
+                ) : null}
+                <button type="button" disabled={busy || (!canAct && !canShop) || liveEnemies.length > 0} onClick={() => void commit({ type: "unequip", cardIid: item.iid })}>Unequip</button>
+                {defOf(selectedCard?.defId ?? "")?.kind === "equipment" && (seat.equipped?.length ?? 0) >= 2 ? (
+                  <button type="button" disabled={busy} onClick={() => void playSelected({ hostId: item.iid })}>Replace</button>
+                ) : null}
+              </span>
+            ))}
+            {room?.treasures?.map((treasure) => (
+              <button key={treasure.id} type="button" className="act-btn" disabled={busy || (!canAct && !canShop)} title={treasure.text} onClick={() => void commit({ type: "claim", optionId: treasure.id })}>
+                <span>Claim {treasure.name}</span><small>{treasure.rarity}</small>
+              </button>
+            ))}
+            {(current?.players.length ?? 0) > 1 && seat ? current.players.filter((player) => player.id !== seat.id).map((ally) => {
+              const roomLeft = (current.essenceCap ?? 15) - ally.essence;
+              const giveAll = Math.min(seat.essence, Math.max(0, roomLeft));
+              return (
+                <span key={ally.id} className="gear-item">
+                  <button type="button" disabled={busy || (!canAct && !canShop) || seat.essence < 1 || roomLeft < 1} onClick={() => void commit({ type: "gift", allyId: ally.id, amount: 1 })}>Give 1 to {ally.name}</button>
+                  <button type="button" disabled={busy || (!canAct && !canShop) || giveAll < 1} onClick={() => void commit({ type: "gift", allyId: ally.id, amount: giveAll })}>Give {giveAll}</button>
+                </span>
+              );
+            }) : null}
+          </div>
+        ) : null}
           <button type="button" className={`act-btn act-strike${mode?.kind === "strike" ? " on" : ""}`} disabled={busy || !canAct || (seat?.ap ?? 0) < 1 || liveEnemies.length === 0} onClick={() => {
             if (mode?.kind === "strike") cancel();
             else if (liveEnemies.length === 1) void commit({ type: "strike", enemyId: liveEnemies[0]!.id });
@@ -757,7 +798,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       ) : null}
 
       {panel === "map" ? (
-        <CastleMapOverlay view={view2} currentRoomId={seat?.roomId ?? null} canTravel={canAct && (seat?.ap ?? 0) >= 1 && !busy} seenKey={`wtff-map-${sessionId}`} onClose={() => setPanel(null)} onTravel={(roomId) => void (async () => { if (await commit({ type: "move", roomId })) setPanel(null); })()} />
+        <CastleMapOverlay view={view2} currentRoomId={seat?.roomId ?? null} canTravel={canAct && (seat?.ap ?? 0) >= 1 && !busy} seenKey={`wtff-map-${sessionId}`} onClose={() => setPanel(null)} onTravel={(roomId) => void (async () => { if (await commit({ type: "move", roomId })) setPanel(null); })()} onFastTravel={(roomId) => void (async () => { if (await commit({ type: "travel", roomId })) setPanel(null); })()} />
       ) : null}
       {panel === "log" ? (
         <aside className="log-drawer" role="dialog" aria-label="Adventure log">

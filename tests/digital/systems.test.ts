@@ -205,6 +205,19 @@ describe("library, corruption, bosses, and seats", () => {
     expect((await listDigital("guest")).some((entry) => entry.id === created.id)).toBe(false);
   });
 
+  it("still opens the adventure for the browser that started it after this process forgets it", async () => {
+    const created = await createDigital({ controllerId: "profile-1", browserId: "browser-1", settings, heroes: ["orin"], seed: "seat-browser" });
+    expect(created.view.you).toEqual(["p1"]);
+    const bag = globalThis as unknown as { __wtffDigital?: Map<string, unknown> };
+    bag.__wtffDigital?.delete(created.id);
+    const view = await readDigital(created.id, "browser-1");
+    expect(view?.you).toEqual(["p1"]);
+    expect(await readDigital(created.id, "stranger")).toBeNull();
+    const moved = await commandDigital(created.id, "browser-1", { id: "walk", type: "move", roomId: "room-1" }, "p1");
+    expect(moved.ok).toBe(true);
+    expect(moved.view.you).toEqual(["p1"]);
+  });
+
   it("names an empty reply instead of a parse error", async () => {
     await expect(readJson(new Response("", { status: 500 }))).rejects.toThrow("The castle did not answer. Try again.");
     await expect(readJson(new Response("not json", { status: 500 }))).rejects.toThrow("The castle did not answer. Try again.");

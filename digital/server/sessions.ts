@@ -47,6 +47,36 @@ function viewOf(held: Held, controllerId: string): DigitalView {
   return project(held.id, held.state, controllerId, held.activeMs);
 }
 
+/** A browser cookie can stand in for the profile that was seated when the adventure started. */
+function actorId(held: Held, controllerId: string): string {
+  return held.options.browserKeys?.[controllerId] ?? controllerId;
+}
+
+function seated(held: Held, controllerId: string): boolean {
+  const actor = actorId(held, controllerId);
+  return held.state.players.some((player) => player.controllerId === actor);
+}
+
+function canSee(held: Held, controllerId: string): boolean {
+  return seated(held, controllerId) || held.state.players.some((player) => player.controllerId === "open");
+}
+
+function grantBrowser(held: Held, browserId: string | undefined, controllerId: string): boolean {
+  if (!browserId || browserId === controllerId || controllerId === "open") return false;
+  if (!held.state.players.some((player) => player.controllerId === controllerId)) return false;
+  if (held.options.browserKeys?.[browserId] === controllerId) return false;
+  held.options.browserKeys = { ...held.options.browserKeys, [browserId]: controllerId };
+  return true;
+}
+
+function ownersOf(held: Held): string[] {
+  const owners = new Set(held.state.players.map((player) => player.controllerId).filter((id) => id && id !== "open"));
+  for (const [browserId, controllerId] of Object.entries(held.options.browserKeys ?? {})) {
+    if (owners.has(controllerId)) owners.add(browserId);
+  }
+  return [...owners];
+}
+
 async function remote() {
   if (process.env.VERCEL !== "1") return null;
   try {
@@ -72,7 +102,7 @@ async function persist(held: Held): Promise<void> {
     const store = await remote();
     if (!store) return;
     await store.set(`game:${held.id}`, saved, { ttl: 60 * 60 * 12, name: "digital-game" });
-    const owners = [...new Set(held.state.players.map((player) => player.controllerId).filter((id) => id && id !== "open"))];
+    const owners = ownersOf(held);
     for (const owner of owners) {
       const key = `owner:${owner}`;
       const current = ((await store.get(key)) as string[] | null) ?? [];
@@ -103,6 +133,7 @@ export async function createDigital(input: {
   tutorial?: boolean;
   practice?: boolean;
   hostProfileId?: string;
+  browserId?: string;
 }): Promise<{ id: string; view: DigitalView }> {
   const assigned = input.assigned ?? [];
   const heroes = (assigned.length ? assigned.map((seat) => seat.heroId) : input.heroes ?? []).slice(0, 6);
@@ -125,6 +156,9 @@ export async function createDigital(input: {
     practice: Boolean(input.practice),
     hostProfileId: input.hostProfileId ?? input.controllerId,
   };
+  if (input.browserId && input.browserId !== input.controllerId && options.seats.some((seat) => seat.controllerId === input.controllerId)) {
+    options.browserKeys = { [input.browserId]: input.controllerId };
+  }
   const id = randomUUID();
   const held = remember({ id, options, state: createGame(options), activeMs: 0, touchedAt: Date.now(), ledger: beginLedger(id, options) });
   if (!held) throw new Error("This engine cannot start a game on the current rules version.");
@@ -134,16 +168,24 @@ export async function createDigital(input: {
 
 export async function readDigital(id: string, controllerId: string): Promise<DigitalView | null> {
   const held = await load(id);
-  if (!held) return null;
-  if (!held.state.players.some((player) => player.controllerId === controllerId || player.controllerId === "open")) return null;
+  if (!held || !canSee(held, controllerId)) return null;
   touch(held);
   held.ledger = await noteProgress({ ledger: held.ledger, before: held.state, after: held.state, events: [], command: null, seatId: null });
-  return viewOf(held, controllerId);
+  return viewOf(held, actorId(held, controllerId));
+}
+
+/** Remembers this browser cookie as the seated player, once. */
+export async function attachBrowser(id: string, presentedId: string, browserId: string): Promise<void> {
+  const held = await load(id);
+  if (!held) return;
+  const actor = actorId(held, presentedId);
+  if (!grantBrowser(held, browserId, actor)) return;
+  await persist(held);
 }
 
 export async function listDigital(controllerId: string): Promise<{ id: string; round: number; phase: string }[]> {
   const listed = [...sessions().values()]
-    .filter((held) => held.state.players.some((player) => player.controllerId === controllerId))
+    .filter((held) => seated(held, controllerId))
     .map((held) => ({ id: held.id, round: held.state.round, phase: held.state.phase }));
   try {
     const store = await remote();
@@ -151,7 +193,7 @@ export async function listDigital(controllerId: string): Promise<{ id: string; r
     for (const id of ids) {
       if (listed.some((entry) => entry.id === id)) continue;
       const held = await load(id);
-      if (held?.state.players.some((player) => player.controllerId === controllerId)) listed.push({ id, round: held.state.round, phase: held.state.phase });
+      if (held && seated(held, controllerId)) listed.push({ id, round: held.state.round, phase: held.state.phase });
     }
   } catch {
     // The in-memory list is still a complete answer on this server.
@@ -162,15 +204,16 @@ export async function listDigital(controllerId: string): Promise<{ id: string; r
 export async function commandDigital(id: string, controllerId: string, command: Command, seatId: string): Promise<{ ok: boolean; view: DigitalView; error?: string; message?: string; hash: string }> {
   const held = await load(id);
   if (!held) return { ok: false, view: emptyView(id), error: "missing", message: "This digital adventure is not on this server.", hash: "" };
+  const actor = actorId(held, controllerId);
   const seat = held.state.players.find((player) => player.id === seatId);
-  if (!seat || seat.controllerId !== controllerId) {
-    return { ok: false, view: viewOf(held, controllerId), error: "seat", message: "That seat is not yours.", hash: fingerprint(held.state) };
+  if (!seat || seat.controllerId !== actor) {
+    return { ok: false, view: viewOf(held, actor), error: "seat", message: "That seat is not yours.", hash: fingerprint(held.state) };
   }
   const beforeHash = fingerprint(held.state);
   const before = structuredClone(held.state);
   const result = applyCommand(held.state, command, seatId);
   if (!result.ok) {
-    return { ok: false, view: viewOf(held, controllerId), error: result.error, message: result.message, hash: beforeHash };
+    return { ok: false, view: viewOf(held, actor), error: result.error, message: result.message, hash: beforeHash };
   }
   held.state = result.state;
   if (!result.replayed) {
@@ -178,28 +221,32 @@ export async function commandDigital(id: string, controllerId: string, command: 
   }
   touch(held);
   await persist(held);
-  return { ok: true, view: viewOf(held, controllerId), hash: fingerprint(held.state) };
+  return { ok: true, view: viewOf(held, actor), hash: fingerprint(held.state) };
 }
 
-export async function joinDigital(id: string, controllerId: string): Promise<{ ok: boolean; view: DigitalView; message?: string }> {
+export async function joinDigital(id: string, controllerId: string, browserId?: string): Promise<{ ok: boolean; view: DigitalView; message?: string }> {
   const held = await load(id);
   if (!held) return { ok: false, view: emptyView(id), message: "This digital adventure is not on this server." };
-  if (held.state.players.some((player) => player.controllerId === controllerId)) return { ok: true, view: viewOf(held, controllerId) };
+  const actor = actorId(held, controllerId);
+  if (held.state.players.some((player) => player.controllerId === actor)) {
+    if (grantBrowser(held, browserId, actor)) await persist(held);
+    return { ok: true, view: viewOf(held, actor) };
+  }
   const open = held.state.players.find((player) => player.controllerId === "open");
-  if (!open) return { ok: false, view: viewOf(held, controllerId), message: "Every seat is taken." };
-  open.controllerId = controllerId;
-  held.options.seats = held.options.seats.map((seat) => seat.id === open.id ? { ...seat, controllerId } : seat);
-  if (isProfileId(controllerId)) beginAssignment(held.ledger, controllerId, open.heroId, open.id, new Date().toISOString());
+  if (!open) return { ok: false, view: viewOf(held, actor), message: "Every seat is taken." };
+  open.controllerId = actor;
+  held.options.seats = held.options.seats.map((seat) => seat.id === open.id ? { ...seat, controllerId: actor } : seat);
+  grantBrowser(held, browserId, actor);
+  if (isProfileId(actor)) beginAssignment(held.ledger, actor, open.heroId, open.id, new Date().toISOString());
   touch(held);
   await persist(held);
-  return { ok: true, view: viewOf(held, controllerId) };
+  return { ok: true, view: viewOf(held, actor) };
 }
 
 export async function deleteDigital(id: string, controllerId: string): Promise<boolean> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return false;
   const held = await load(id);
-  if (!held) return false;
-  if (!held.state.players.some((player) => player.controllerId === controllerId)) return false;
+  if (!held || !seated(held, controllerId)) return false;
   held.ledger = await noteAbandon(held.ledger, held.state);
   sessions().delete(id);
   for (const dir of DIRS) {
@@ -213,7 +260,7 @@ export async function deleteDigital(id: string, controllerId: string): Promise<b
     const store = await remote();
     if (!store) return true;
     await store.delete(`game:${id}`);
-    const owners = [...new Set(held.state.players.map((player) => player.controllerId).filter((owner) => owner && owner !== "open"))];
+    const owners = ownersOf(held);
     for (const owner of owners) {
       const key = `owner:${owner}`;
       const current = ((await store.get(key)) as string[] | null) ?? [];
@@ -228,7 +275,7 @@ export async function deleteDigital(id: string, controllerId: string): Promise<b
 export async function resetDigital(id: string, controllerId: string): Promise<DigitalView | null> {
   const held = await load(id);
   if (!held) return null;
-  if (!held.state.players.some((player) => player.controllerId === controllerId)) return null;
+  if (!seated(held, controllerId)) return null;
   held.ledger = await noteAbandon(held.ledger, held.state);
   const run = held.ledger.journaled ? held.ledger.run + 1 : held.ledger.run;
   held.state = createGame(held.options);
@@ -236,7 +283,7 @@ export async function resetDigital(id: string, controllerId: string): Promise<Di
   held.activeMs = 0;
   held.touchedAt = Date.now();
   await persist(held);
-  return viewOf(held, controllerId);
+  return viewOf(held, actorId(held, controllerId));
 }
 
 async function load(id: string): Promise<Held | null> {
@@ -267,13 +314,14 @@ function emptyView(id: string): DigitalView {
 }
 
 /** Moves a seat to another profile. Earlier experience stays with the previous profile. */
-export async function reassignDigital(id: string, actorId: string, seatId: string, nextControllerId: string): Promise<{ ok: boolean; message?: string }> {
+export async function reassignDigital(id: string, presentedId: string, seatId: string, nextControllerId: string): Promise<{ ok: boolean; message?: string }> {
   const held = await load(id);
   if (!held) return { ok: false, message: "This digital adventure is not on this server." };
   const seat = held.state.players.find((player) => player.id === seatId);
   if (!seat) return { ok: false, message: "That character is not in this adventure." };
+  const actor = actorId(held, presentedId);
   const host = held.options.hostProfileId;
-  if (actorId !== seat.controllerId && actorId !== host) return { ok: false, message: "You cannot move that character." };
+  if (actor !== seat.controllerId && actor !== host) return { ok: false, message: "You cannot move that character." };
   if (!isProfileId(nextControllerId)) return { ok: false, message: "Choose a profile that is playing." };
   const at = new Date().toISOString();
   endAssignment(held.ledger, seat.id, at);

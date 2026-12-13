@@ -7,10 +7,11 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
+    const browserId = await ensureDigitalController();
     const controllers = await playingControllers(request);
-    const controllerId = controllers[0] ?? await ensureDigitalController();
+    const controllerId = controllers.find((id) => id !== browserId) ?? browserId;
     const { id } = await context.params;
-    const result = await joinDigital(id, controllerId);
+    const result = await joinDigital(id, controllerId, browserId);
     if (!result.ok) return NextResponse.json({ error: { message: result.message }, view: result.view }, { status: 409 });
     return NextResponse.json({ view: result.view });
   } catch (error) {

@@ -1,3 +1,4 @@
+import { ensureDigitalController } from "@/digital/server/http";
 import { fail, withProfile } from "@/lib/memories/http";
 import { startLobby } from "@/lib/memories/launch";
 import { ACCOUNT_CURVE } from "@/lib/memories/config";
@@ -86,7 +87,7 @@ export async function PATCH(request: Request) {
         await shutLobby(repo, code, profile.id);
         return NextResponse.json({ closed: true });
       }
-      if (body.action === "start") return NextResponse.json(await startLobby(profile.id, code));
+      if (body.action === "start") return NextResponse.json(await startLobby(profile.id, code, await ensureDigitalController()));
       return NextResponse.json({ error: { message: "Choose a lobby action." } }, { status: 400 });
     } catch (error) {
       return fail(error);

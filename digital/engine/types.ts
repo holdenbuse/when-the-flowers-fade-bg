@@ -352,6 +352,12 @@ export interface CreateOptions {
   practice?: boolean;
   /** Profile that opened the adventure. Omitted by older saves. */
   hostProfileId?: string;
+  /**
+   * Browser cookie -> seated controller.
+   * The profile id is the seat. This cookie still opens that seat when a new
+   * server process has not met the profile yet.
+   */
+  browserKeys?: Record<string, string>;
   economy?: "A" | "B" | "C";
 }
 

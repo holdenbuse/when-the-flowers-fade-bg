@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { rememberDeviceLink } from "@/lib/memories/device-link";
 import { createDevice, openSession } from "@/lib/memories/service";
 import { memoriesRepository, memoriesStatus } from "@/lib/memories/runtime";
-import { ACTIVE_COOKIE, DEVICE_COOKIE, deviceCookieOptions, generateSecret, sameOrigin } from "@/lib/memories/security";
+import { ACTIVE_COOKIE, DEVICE_COOKIE, deviceCookieOptions, deviceHash, generateSecret, sameOrigin } from "@/lib/memories/security";
 import type { MemoriesRepository } from "@/lib/memories/repository";
 import type { DeviceRecord, ProfileRecord } from "@/lib/memories/types";
 import { MemoriesError } from "@/lib/memories/types";
@@ -33,6 +34,12 @@ export async function withProfile(request: Request, handler: (ctx: MemoryContext
       return handler({ repo, token, device: created.device, profile: created.profile, profiles: [created.profile] });
     }
     const opened = await openSession(repo, token, jar.get(ACTIVE_COOKIE)?.value ?? null, now);
+    if ("missing" in opened) {
+      const created = await createDevice(repo, token, "This browser", now);
+      jar.set(DEVICE_COOKIE, token, options);
+      jar.set(ACTIVE_COOKIE, created.profile.id, options);
+      return handler({ repo, token, device: created.device, profile: created.profile, profiles: [created.profile] });
+    }
     if ("revoked" in opened) {
       token = generateSecret();
       const created = await createDevice(repo, token, "This browser", now);
@@ -40,6 +47,7 @@ export async function withProfile(request: Request, handler: (ctx: MemoryContext
       jar.set(ACTIVE_COOKIE, created.profile.id, options);
       return handler({ repo, token, device: created.device, profile: created.profile, profiles: [created.profile] });
     }
+    if (opened.created) await rememberDeviceLink(deviceHash(token), opened.profile.id);
     if (jar.get(ACTIVE_COOKIE)?.value !== opened.profile.id) jar.set(ACTIVE_COOKIE, opened.profile.id, options);
     return handler({ repo, token, device: opened.device, profile: opened.profile, profiles: opened.profiles });
   } catch (error) {

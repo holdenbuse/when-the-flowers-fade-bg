@@ -4,7 +4,7 @@ import { lobbyCode } from "@/lib/memories/service";
 import { memoriesRepository } from "@/lib/memories/runtime";
 import { MemoriesError } from "@/lib/memories/types";
 
-export async function startLobby(profileId: string, code: string): Promise<{ gameId: string; playerCount: number; characterCount: number }> {
+export async function startLobby(profileId: string, code: string, browserId?: string): Promise<{ gameId: string; playerCount: number; characterCount: number }> {
   const repo = memoriesRepository();
   const prepared = await repo.transaction(async (tx) => {
     const lobby = await tx.getLobbyByCode(lobbyCode(code));
@@ -18,6 +18,7 @@ export async function startLobby(profileId: string, code: string): Promise<{ gam
     const created = await createDigital({
       controllerId: profileId,
       hostProfileId: profileId,
+      browserId,
       settings: prepared.lobby.settings,
       assigned: prepared.plan.seats.map((seat) => ({ id: seat.id, heroId: seat.heroId, controllerId: seat.controllerId })),
     });

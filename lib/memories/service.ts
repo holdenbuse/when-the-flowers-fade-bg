@@ -6,6 +6,7 @@ import { isEquippable, cosmeticById } from "@/lib/memories/definitions";
 import { assignLocal, closeLobby, createLobby, joinLobby, leaveLobby, releaseSeat, selectCharacter, setReady, updateLobbySettings } from "@/lib/memories/lobby";
 import { createProfile } from "@/lib/memories/profile";
 import type { MemoriesRepository, MemoriesTx } from "@/lib/memories/repository";
+import { forgetDeviceLink, recallDeviceLink, rememberDeviceLink } from "@/lib/memories/device-link";
 import { deviceHash, dummyVerify, generateCode, groupCode, hashSecret, lookupHash, normalizeCode, verifySecret } from "@/lib/memories/security";
 import type { DeviceRecord, LobbyState, ProfileRecord } from "@/lib/memories/types";
 import { MemoriesError, RevisionConflict } from "@/lib/memories/types";
@@ -55,10 +56,34 @@ async function retry<T>(fn: () => Promise<T>): Promise<T> {
   throw last;
 }
 
-export async function openSession(repo: MemoriesRepository, token: string, activeProfileId: string | null, now: string): Promise<{ revoked: true } | { device: DeviceRecord; profile: ProfileRecord; profiles: ProfileRecord[]; created: boolean }> {
+async function reviveDevice(tx: MemoriesTx, token: string, now: string): Promise<DeviceRecord | null> {
+  const link = await recallDeviceLink(deviceHash(token));
+  if (!link?.profileIds.length) return null;
+  const device: DeviceRecord = { id: randomUUID(), secretHash: deviceHash(token), label: "This browser", createdAt: now, lastSeenAt: now, revokedAt: null };
+  await tx.saveDevice(device);
+  for (const profileId of link.profileIds) {
+    let profile = await tx.getProfile(profileId);
+    if (!profile) {
+      let code = generateCode(8);
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        if (!(await tx.publicCodeTaken(code))) break;
+        code = generateCode(8);
+      }
+      profile = createProfile(profileId, code, now);
+      evaluateAchievements(profile, now);
+      await tx.saveProfile(profile);
+    }
+    await tx.link(device.id, profile.id, now);
+  }
+  return device;
+}
+
+export async function openSession(repo: MemoriesRepository, token: string, activeProfileId: string | null, now: string): Promise<{ missing: true } | { revoked: true } | { device: DeviceRecord; profile: ProfileRecord; profiles: ProfileRecord[]; created: boolean }> {
   return repo.transaction(async (tx) => {
-    const device = await tx.getDeviceByHash(deviceHash(token));
-    if (!device || device.revokedAt) return { revoked: true };
+    let device = await tx.getDeviceByHash(deviceHash(token));
+    if (device?.revokedAt) return { revoked: true };
+    if (!device && !repo.durable) device = await reviveDevice(tx, token, now);
+    if (!device) return { missing: true };
     device.lastSeenAt = now;
     await tx.saveDevice(device);
     let profiles = await tx.profilesForDevice(device.id);
@@ -75,22 +100,26 @@ export async function openSession(repo: MemoriesRepository, token: string, activ
 }
 
 export async function createDevice(repo: MemoriesRepository, token: string, label: string, now: string): Promise<{ device: DeviceRecord; profile: ProfileRecord }> {
-  return repo.transaction(async (tx) => {
+  const created = await repo.transaction(async (tx) => {
     const device: DeviceRecord = { id: randomUUID(), secretHash: deviceHash(token), label, createdAt: now, lastSeenAt: now, revokedAt: null };
     await tx.saveDevice(device);
     const profile = await freshProfile(tx, now);
     await tx.link(device.id, profile.id, now);
     return { device, profile };
   });
+  await rememberDeviceLink(deviceHash(token), created.profile.id);
+  return created;
 }
 
 export async function createAnotherProfile(repo: MemoriesRepository, token: string, now: string): Promise<ProfileRecord> {
-  return repo.transaction(async (tx) => {
+  const profile = await repo.transaction(async (tx) => {
     const device = await requireDevice(tx, token);
     const profile = await freshProfile(tx, now);
     await tx.link(device.id, profile.id, now);
     return profile;
   });
+  await rememberDeviceLink(deviceHash(token), profile.id);
+  return profile;
 }
 
 async function requireDevice(tx: MemoriesTx, token: string): Promise<DeviceRecord> {
@@ -170,7 +199,7 @@ export async function issueRecovery(repo: MemoriesRepository, token: string, pro
 
 export async function recoverProfile(repo: MemoriesRepository, token: string, credential: string, ip: string, now: string): Promise<ProfileRecord> {
   const secret = normalizeCode(credential);
-  return repo.transaction(async (tx) => {
+  const profile = await repo.transaction(async (tx) => {
     const device = await requireDevice(tx, token);
     const allowed = await tx.rateLimit(`recover:${device.id}`, RECOVERY_ATTEMPT_LIMIT, RATE_WINDOW_MS, Date.parse(now));
     const allowedIp = await tx.rateLimit(`recover-ip:${ip}`, RECOVERY_ATTEMPT_LIMIT, RATE_WINDOW_MS, Date.parse(now));
@@ -195,6 +224,8 @@ export async function recoverProfile(repo: MemoriesRepository, token: string, cr
     await tx.link(device.id, profile.id, now);
     return profile;
   });
+  await rememberDeviceLink(deviceHash(token), profile.id);
+  return profile;
 }
 
 export async function issueTransfer(repo: MemoriesRepository, token: string, profileId: string, now: string): Promise<{ code: string; expiresAt: string }> {
@@ -218,7 +249,7 @@ export async function issueTransfer(repo: MemoriesRepository, token: string, pro
 
 export async function redeemTransfer(repo: MemoriesRepository, token: string, code: string, ip: string, now: string): Promise<ProfileRecord> {
   const secret = normalizeCode(code);
-  return repo.transaction(async (tx) => {
+  const linked = await repo.transaction(async (tx) => {
     const device = await requireDevice(tx, token);
     const allowed = await tx.rateLimit(`transfer:${device.id}`, TRANSFER_ATTEMPT_LIMIT, RATE_WINDOW_MS, Date.parse(now));
     const allowedIp = await tx.rateLimit(`transfer-ip:${ip}`, TRANSFER_ATTEMPT_LIMIT, RATE_WINDOW_MS, Date.parse(now));
@@ -234,10 +265,12 @@ export async function redeemTransfer(repo: MemoriesRepository, token: string, co
     await tx.link(device.id, profile.id, now);
     return profile;
   });
+  await rememberDeviceLink(deviceHash(token), linked.id);
+  return linked;
 }
 
 export async function revokeDevice(repo: MemoriesRepository, token: string, profileId: string, deviceId: string, now: string): Promise<void> {
-  await repo.transaction(async (tx) => {
+  const hash = await repo.transaction(async (tx) => {
     const { device } = await requireOwned(tx, token, profileId);
     const target = (await tx.devicesForProfile(profileId)).find((entry) => entry.id === deviceId);
     if (!target) throw new MemoriesError("device", "That device is not linked.", 404);
@@ -245,7 +278,9 @@ export async function revokeDevice(repo: MemoriesRepository, token: string, prof
     await tx.saveDevice(target);
     await tx.unlink(target.id, profileId);
     void device;
+    return target.secretHash;
   });
+  await forgetDeviceLink(hash);
 }
 
 export async function openLobby(repo: MemoriesRepository, profileId: string, settings: DigitalSettings, partySize: number, hostCharacters: HeroId[], now: string): Promise<LobbyState> {

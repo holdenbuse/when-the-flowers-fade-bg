@@ -88,7 +88,11 @@ describe("library, corruption, bosses, and seats", () => {
     const played = applyCommand(state, { id: "nope", type: "play", cardIid: iid }, "p1");
     expect(played.ok).toBe(false);
     state.players[0]!.essence = 2;
-    const cleansed = play(state, { id: "clean", type: "cleanse", cardIid: iid });
+    const library = state.rooms.find((room) => room.kind === "library")!;
+    const walked = play(state, { id: "to-library", type: "move", roomId: library.id });
+    const opened = play(walked, { id: "open-library", type: "finish" });
+    expect(opened.phase).toBe("library");
+    const cleansed = play(opened, { id: "clean", type: "cleanse", cardIid: iid });
     expect(cleansed.players[0]!.hand.includes(iid)).toBe(false);
     expect(cleansed.corruptionReserve).toContain(drawn);
   });
@@ -203,6 +207,19 @@ describe("library, corruption, bosses, and seats", () => {
     expect(existsSync(join(tmpdir(), "wtff-digital", `${created.id}.json`))).toBe(false);
     expect((await listDigital("host")).some((entry) => entry.id === created.id)).toBe(false);
     expect((await listDigital("guest")).some((entry) => entry.id === created.id)).toBe(false);
+  });
+
+  it("still opens the adventure for the browser that started it after this process forgets it", async () => {
+    const created = await createDigital({ controllerId: "profile-1", browserId: "browser-1", settings, heroes: ["orin"], seed: "seat-browser" });
+    expect(created.view.you).toEqual(["p1"]);
+    const bag = globalThis as unknown as { __wtffDigital?: Map<string, unknown> };
+    bag.__wtffDigital?.delete(created.id);
+    const view = await readDigital(created.id, "browser-1");
+    expect(view?.you).toEqual(["p1"]);
+    expect(await readDigital(created.id, "stranger")).toBeNull();
+    const moved = await commandDigital(created.id, "browser-1", { id: "walk", type: "move", roomId: "room-1" }, "p1");
+    expect(moved.ok).toBe(true);
+    expect(moved.view.you).toEqual(["p1"]);
   });
 
   it("names an empty reply instead of a parse error", async () => {

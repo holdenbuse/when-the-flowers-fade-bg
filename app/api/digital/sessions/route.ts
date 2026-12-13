@@ -32,13 +32,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const browserId = await ensureDigitalController();
     const controllers = await playingControllers(request);
-    const controllerId = controllers[0] ?? await ensureDigitalController();
+    const controllerId = controllers.find((id) => id !== browserId) ?? browserId;
     const body = (await request.json().catch(() => null)) as { settings?: DigitalSettings; heroes?: HeroId[]; open?: number; seed?: string; tutorial?: boolean; practice?: boolean } | null;
     const settings = body?.settings;
     const heroes = (body?.heroes ?? []).filter((hero): hero is HeroId => HERO_ORDER.includes(hero));
     if (!settings || heroes.length === 0) return NextResponse.json({ error: { message: "Choose at least one hero." } }, { status: 400 });
-    const created = await createDigital({ controllerId, hostProfileId: controllerId, settings, heroes, open: body?.open ?? 0, seed: body?.seed, tutorial: body?.tutorial, practice: body?.practice });
+    const created = await createDigital({ controllerId, hostProfileId: controllerId, browserId, settings, heroes, open: body?.open ?? 0, seed: body?.seed, tutorial: body?.tutorial, practice: body?.practice });
     return NextResponse.json({ id: created.id, view: created.view });
   } catch (error) {
     return answered(error);

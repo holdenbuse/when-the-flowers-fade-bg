@@ -104,24 +104,40 @@ export function LibraryOverlay({ view, seat, canShop, busy, send, onMinimize }: 
                     ) : card.kind !== "corruption" && card.kind !== "enchant" ? (
                       <button type="button" className="buy-btn ghost" disabled={busy || !canShop} onClick={() => void send({ type: "retire", cardIid: card.iid })}>Retire</button>
                     ) : null}
+                    {card.kind === "equipment" ? (
+                      <button type="button" className="buy-btn" disabled={busy || !canShop} onClick={() => void send({ type: "play", cardIid: card.iid, ...((seat?.equipped.length ?? 0) >= 2 ? { choiceId: seat?.equipped[0]?.iid } : {}) })}>{(seat?.equipped.length ?? 0) >= 2 ? `Replace ${seat?.equipped[0]?.name ?? "an item"}` : "Equip"}</button>
+                    ) : null}
                   </div>
                 );
               })}
               {hand.length === 0 ? <p className="muted">No cards in hand.</p> : null}
+              {(seat?.reserve ?? []).map((card) => (
+                <div key={card.iid} className="shelf-slot">
+                  <p className="small"><b>{card.name}</b> is in your discard. {card.text}</p>
+                  <button type="button" className="buy-btn" disabled={busy || !canShop} onClick={() => void send({ type: "play", cardIid: card.iid, ...((seat?.equipped.length ?? 0) >= 2 ? { choiceId: seat?.equipped[0]?.iid } : {}) })}>{(seat?.equipped.length ?? 0) >= 2 ? `Replace ${seat?.equipped[0]?.name ?? "an item"}` : "Equip"}</button>
+                </div>
+              ))}
             </div>
             {corruption.length && view.settings.complexity < 4 ? <p className="small muted">Cleansing corruption arrives with the Forbidden Wing.</p> : null}
           </div>
         )}
         <footer className="library-foot">
           {allies.length ? (
-            <div className="gift-row" aria-label="Gift Essence">
-              <span className="small">Gift 1 Essence:</span>
-              {allies.map((ally) => (
-                <button key={ally.id} type="button" className="gift-btn" disabled={busy || !canShop || essence < 1} onClick={() => void send({ type: "gift", allyId: ally.id })} aria-label={`Gift 1 Essence to ${ally.name}`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={portraitFor(ally.heroId)} alt="" />{ally.name}
-                </button>
-              ))}
+            <div className="gift-row" aria-label="Give Essence">
+              <span className="small">Give Essence:</span>
+              {allies.map((ally) => {
+                const roomLeft = view.essenceCap - ally.essence;
+                const giveAll = Math.min(essence, Math.max(0, roomLeft));
+                return (
+                  <span key={ally.id}>
+                    <button type="button" className="gift-btn" disabled={busy || essence < 1 || roomLeft < 1} onClick={() => void send({ type: "gift", allyId: ally.id, amount: 1 })} aria-label={`Give 1 Essence to ${ally.name}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={portraitFor(ally.heroId)} alt="" />1 to {ally.name}
+                    </button>
+                    <button type="button" className="gift-btn" disabled={busy || giveAll < 1} title={roomLeft < essence ? `Only ${roomLeft} Essence fits.` : "Give every Essence that fits."} onClick={() => void send({ type: "gift", allyId: ally.id, amount: giveAll })}>Give {giveAll}</button>
+                  </span>
+                );
+              })}
             </div>
           ) : <span />}
           <button type="button" className="btn-gold" disabled={busy || !canShop} onClick={() => void send({ type: "finish" })}>

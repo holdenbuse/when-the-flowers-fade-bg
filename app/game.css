@@ -657,6 +657,10 @@
 @keyframes selected-glow { 50% { box-shadow: 0 0 0 3px var(--g-gold), 0 0 40px color-mix(in srgb, var(--cc-glow) 90%, transparent); } }
 
 /* Actions */
+.action-dock .gear-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; max-width: 280px; }
+.gear-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+.gear-item { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; }
+.gear-row button, .gear-item button { font: inherit; font-size: 12px; }
 .action-dock { display: grid; grid-template-columns: repeat(2, minmax(84px, 1fr)); gap: 6px; align-content: end; padding-bottom: 4px; max-width: 290px; }
 .act-btn { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 6px; align-items: center; padding: 7px 10px; border-radius: 12px; color: var(--parchment-50); background: linear-gradient(180deg, rgba(60, 34, 80, 0.95), rgba(28, 16, 40, 0.95)); border: 1px solid var(--g-line); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.08); transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease; min-height: 44px; }
 .act-btn svg { grid-row: span 2; color: var(--g-gold); }

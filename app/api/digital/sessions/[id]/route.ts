@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { deleteDigital, readDigital, reassignDigital, resetDigital } from "@/digital/server/sessions";
+import { attachBrowser, deleteDigital, readDigital, reassignDigital, resetDigital } from "@/digital/server/sessions";
+import { ensureDigitalController } from "@/digital/server/http";
 import { playingControllers } from "@/lib/memories/http";
 
 export const dynamic = "force-dynamic";
@@ -11,12 +12,16 @@ function answered(error: unknown) {
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
+    const browserId = await ensureDigitalController();
     const controllers = await playingControllers(request);
     if (controllers.length === 0) return NextResponse.json({ error: { message: "This browser has no digital seat." } }, { status: 401 });
     const { id } = await context.params;
     for (const controllerId of controllers) {
       const view = await readDigital(id, controllerId);
-      if (view && (view.you.length > 0 || view.openSeats.length > 0)) return NextResponse.json({ view });
+      if (view && (view.you.length > 0 || view.openSeats.length > 0)) {
+        if (view.you.length > 0) await attachBrowser(id, controllerId, browserId);
+        return NextResponse.json({ view });
+      }
     }
     return NextResponse.json({ error: { message: "This digital adventure is not on this server." } }, { status: 404 });
   } catch (error) {

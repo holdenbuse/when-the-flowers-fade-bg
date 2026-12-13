@@ -41,13 +41,14 @@ const KIND_LABEL: Record<string, string> = {
   unknown: "Unexplored",
 };
 
-export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onClose, seenKey }: {
+export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onClose, seenKey, onFastTravel }: {
   view: DigitalView;
   currentRoomId: string | null;
   canTravel: boolean;
   onTravel: (roomId: string) => void;
   onClose: () => void;
   seenKey: string;
+  onFastTravel?: (roomId: string) => void;
 }) {
   const [zoom, setZoom] = useState(1);
   const [note, setNote] = useState<string | null>(null);
@@ -162,7 +163,14 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
           </div>
         </div>
         <footer className="map-foot">
-          {note ? <p role="status">{note}</p> : <p>Choose a connected room to travel there for 1 AP. Unexplored rooms stay hidden until someone enters.</p>}
+          {note ? <p role="status">{note}</p> : <p>A connected room costs 1 AP. The Grand Hall and a Library you have found can be traveled to for your whole turn, if you still have all of your AP and you are not in a fight.</p>}
+          {onFastTravel ? (
+            <span className="gear-row">
+              {view.rooms.filter((room) => room.discovered && (room.kind === "entrance" || room.kind === "library") && room.id !== currentRoomId).map((room) => (
+                <button key={room.id} type="button" className="act-btn" onClick={() => onFastTravel(room.id)}>{room.kind === "library" ? "Travel to the Library" : "Travel to the Grand Hall"}</button>
+              ))}
+            </span>
+          ) : null}
         </footer>
       </div>
     </div>

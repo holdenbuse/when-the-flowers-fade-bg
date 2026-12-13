@@ -48,6 +48,22 @@ export function achievementSnapshot(profile: ProfileRecord, id: string): Achieve
       return ratio(profile, "forbidden");
     case "legendary-collector":
       return ratio(profile, "legendary");
+    case "first-discovery": {
+      const found = discovered(profile, "treasures");
+      return { progress: Math.min(found, 1), goal: 1, done: found >= 1 };
+    }
+    case "relic-hunter": {
+      const found = discovered(profile, "treasures");
+      return { progress: Math.min(found, 10), goal: 10, done: found >= 10 };
+    }
+    case "beyond-the-map":
+      return { progress: profile.discoveries["rooms:discovery"] ? 1 : 0, goal: 1, done: Boolean(profile.discoveries["rooms:discovery"]) };
+    case "master-artificer":
+      return ratio(profile, "equipment");
+    case "fortune-of-the-castle": {
+      const found = Object.values(profile.discoveries).filter((entry) => entry.category === "treasures" && entry.entryId.startsWith("TRS-L")).length;
+      return { progress: Math.min(found, 5), goal: 5, done: found >= 5 };
+    }
     case "monster-scholar":
       return ratio(profile, "enemies");
     case "conqueror":

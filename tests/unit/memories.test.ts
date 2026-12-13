@@ -14,6 +14,7 @@ import { emptyLedger, observe } from "@/lib/memories/observe";
 import { createProfile } from "@/lib/memories/profile";
 import { MemoryRepository, commitAwards } from "@/lib/memories/repository";
 import { deviceCookieOptions } from "@/lib/memories/security";
+import { resetDeviceLinks } from "@/lib/memories/device-link";
 import { createAnotherProfile, createDevice, issueRecovery, issueTransfer, openLobby, openSession, recoverProfile, redeemTransfer, revokeDevice, updateProfile } from "@/lib/memories/service";
 
 const NOW = "2026-12-12T00:00:00.000Z";
@@ -133,13 +134,27 @@ describe("profiles stay private and recoverable", () => {
     await expect(redeemTransfer(repo, "late-device", expired.code, "10.0.0.9", "2026-12-12T00:11:00.000Z")).rejects.toThrow(/expired or already used/);
     await revokeDevice(repo, "device-secret-a", first.profile.id, second.device.id, NOW);
     const opened = await openSession(repo, "device-secret-b", first.profile.id, NOW);
-    expect("revoked" in opened || opened.profiles.every((profile) => profile.id !== first.profile.id) || opened.device.revokedAt).toBeTruthy();
+    expect(opened).toEqual({ revoked: true });
     const extra = await createAnotherProfile(repo, "device-secret-a", NOW);
     expect(extra.id).not.toBe(first.profile.id);
     const cookie = deviceCookieOptions("production");
     expect(cookie.httpOnly).toBe(true);
     expect(cookie.sameSite).toBe("lax");
     expect(cookie.secure).toBe(true);
+  });
+
+  it("keeps the same profile when a new process has not seen this browser", async () => {
+    resetDeviceLinks();
+    const token = "browser-that-survives-a-new-process";
+    const first = new MemoryRepository(false);
+    const created = await createDevice(first, token, "Browser", NOW);
+    const second = new MemoryRepository(false);
+    const opened = await openSession(second, token, null, NOW);
+    expect("profile" in opened && opened.profile.id).toBe(created.profile.id);
+    await revokeDevice(first, token, created.profile.id, created.device.id, NOW);
+    const third = new MemoryRepository(false);
+    const again = await openSession(third, token, created.profile.id, NOW);
+    expect(again).toEqual({ missing: true });
   });
 });
 

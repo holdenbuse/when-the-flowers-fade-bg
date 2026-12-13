@@ -4,6 +4,7 @@ import { ENEMIES } from "@/content/enemies/catalog";
 import { ROOM_TEMPLATES } from "@/content/rooms/templates";
 import { makeRng, nextInt, shuffle } from "@/lib/domain/rng";
 import { CARD_BY_ID, CARDS, HERO_NAME, openingIds } from "@/digital/content/cards";
+import { offerRarities, treasureById, treasuresOf } from "@/digital/content/treasures";
 import { planEnemy, resolveIntention } from "@/digital/engine/enemy";
 import { economyOf, EXTRACT_ESSENCE, HAND_LIMIT, RECOVER_HEAL, RESTORE_GOALS, STARTING_AP, STARTING_ESSENCE, STARTING_MANA, type EconomyId } from "@/digital/engine/economy";
 import {
@@ -176,7 +177,7 @@ function hintFor(kind: RoomKind): string {
     elite: "A harder encounter with more than one role.",
     sanctuary: "A quiet room. Restore it, or recover at higher complexity.",
     garden: "A garden. Restore it, or take its comfort at higher complexity.",
-    treasury: "A treasury. Restore it, or extract a larger Essence gift at higher complexity.",
+    treasury: "A treasury. Two treasures wait here. Claim one, or restore the room.",
     discovery: "A discovery. Restore it, or draw from what it kept.",
     research: "Research it before it can be restored.",
     risk: "A risk with three answers.",
@@ -212,10 +213,30 @@ function buildRooms(state: GameState): void {
       decision: peaceful && kind !== "entrance" ? "pending" : null,
       recoveryDone: peaceful,
     });
+    if (kind === "treasury" || kind === "discovery" || kind === "elite") {
+      state.rooms[state.rooms.length - 1]!.treasure = { offers: rollTreasure(state, kind), claimed: false };
+    }
   }
   for (let index = 1; index < count; index += 1) connect(state.rooms[index - 1]!, state.rooms[index]!);
   if (count >= 4) connect(state.rooms[0]!, state.rooms[2]!);
+  if (count >= 6 && state.rooms[1] && state.rooms[3]) connect(state.rooms[1]!, state.rooms[3]!);
   for (let index = 3; index < count - 2; index += 3) connect(state.rooms[index]!, state.rooms[index + 2]!);
+}
+
+function rollTreasure(state: GameState, kind: "treasury" | "discovery" | "elite"): string[] {
+  const ids: string[] = [];
+  const rarities = offerRarities(kind);
+  for (let slot = 0; slot < 2; slot += 1) {
+    const rarityRoll = nextInt(state.rng.map, rarities.length);
+    state.rng.map = rarityRoll.state;
+    const pool = treasuresOf(rarities[rarityRoll.n]!).map((entry) => entry.id).filter((id) => !ids.includes(id));
+    if (pool.length === 0) continue;
+    const choice = nextInt(state.rng.map, pool.length);
+    state.rng.map = choice.state;
+    const id = pool[choice.n];
+    if (id) ids.push(id);
+  }
+  return ids;
 }
 
 function stockMarket(state: GameState): void {
@@ -266,7 +287,7 @@ export function createGame(options: CreateOptions): GameState {
   const state: GameState = {
     schemaVersion: SCHEMA_VERSION, rulesVersion: RULES_VERSION, catalogVersion: CATALOG_VERSION, seed, settings: options.settings, economy: options.economy ?? "A", libraryVisitUsed: false,
     rng: { map: makeRng(`${seed}:map`), encounter: makeRng(`${seed}:encounter`), deck: makeRng(`${seed}:deck`), market: makeRng(`${seed}:market`), ai: makeRng(`${seed}:ai`), forecast: makeRng(`${seed}:forecast`) },
-    round: 1, phase: "action", players: [], enemies: [], rooms: [], cards: {}, market: [], fading: 0, fadingCrossed: [], harmony: 0,
+    round: 1, phase: "action", players: [], enemies: [], rooms: [], cards: {}, market: [], fading: 0, fadingCrossed: [], harmony: 0, harmonySupportUsed: false, fadingShield: false,
     harmonyRuleUsed: false, corruptionReserve: [], bossId: options.bossId ?? "hollow-king", libraryDiscovered: false, encountersCleared: 0,
     finalUnlocked: false, restoreGoal: RESTORE_GOALS[options.settings.durationRooms] ?? 1, outcome: null, pending: null, enemyQueue: [], log: [],
     nextEvent: 1, nextIid: 1, seq: 1, applied: {}, commandCount: 0, fixture: Boolean(options.fixture), tutorial: Boolean(options.tutorial),
@@ -318,6 +339,18 @@ function fightReady(player: PlayerState, state: GameState): void {
   ready(player, state);
   if (player.combatLocked) throw new RuleError("reviving", `${player.name} is catching their breath and cannot fight yet.`);
   if (livingEnemies(state, player.roomId).length === 0) throw new RuleError("peace", "There is no encounter in this room.");
+}
+
+function inLibrary(state: GameState, player: PlayerState): boolean {
+  return roomOf(state, player.roomId).kind === "library";
+}
+
+function equippedGear(state: GameState, player: PlayerState): string[] {
+  return player.equipped.filter((iid) => CARD_BY_ID.get(state.cards[iid]?.defId ?? "")?.kind === "equipment");
+}
+
+function emptyBag(player: PlayerState, foe?: EnemyState): Bag {
+  return { self: player, foe, foes: foe ? [foe] : [], categories: new Set(), damage: 0, growth: 0, radiance: false, consumed: false, converted: 0, skipFading: false, enchant: 0, reaction: false, spendPetal: false };
 }
 
 function combatContinues(state: GameState): boolean {
@@ -443,6 +476,11 @@ function runSteps(state: GameState, player: PlayerState, steps: Step[], bag: Bag
         bag.wardTo = target.id;
         bag.categories.add("Ward");
         say(state, "ward", `${target.name} gains ${gained} Ward.`, { targetId: target.id, sourceId: player.id, amount: gained });
+        if (step.to === "ally" && target.id !== player.id && !state.harmonySupportUsed) {
+          state.harmonySupportUsed = true;
+          state.harmony = Math.min(HARMONY_CAP, state.harmony + 1);
+          say(state, "harmony", `${player.name} supports ${target.name}. The party gains 1 Harmony.`, { amount: 1, targetId: target.id, sourceId: player.id });
+        }
       } else say(state, "ward", `${target.name} gains no Ward.`, { targetId: target.id, amount: 0 });
     } else if (step.op === "gain") {
       if (step.res === "mana") player.mana = Math.min(MANA_CAP, player.mana + step.n);
@@ -493,6 +531,7 @@ function runSteps(state: GameState, player: PlayerState, steps: Step[], bag: Bag
       const accepted = bag.foe.marks[step.to] - before;
       if (accepted < used) bag.foe.marks[step.from] += used - accepted;
       if (step.to === "resonance") bag.converted += accepted;
+      if (accepted > 0) storeLensCharge(state, player);
       bag.categories.add("Mark");
       say(state, "convert", `${accepted} ${step.from} becomes ${step.to}.`, { amount: accepted, targetId: bag.foe.id });
     } else if (step.op === "draw") drawTo(state, player, step.n);
@@ -597,6 +636,21 @@ function afterCard(state: GameState, player: PlayerState, bag: Bag, reaction: bo
     state.harmonyRuleUsed = true;
     say(state, "harmony", "The party gains 1 Harmony.", { amount: 1 });
   }
+  if (bag.consumed) {
+    const wreath = player.equipped.map((iid) => state.cards[iid]).find((card) => card?.defId === "ARTI-14" && !card.usedThisRound);
+    if (wreath) {
+      wreath.usedThisRound = true;
+      const gained = addWardPlayer(state, player, 2);
+      say(state, "equip", `${player.name}'s Living Wreath grants ${gained} Ward.`, { amount: gained, targetId: player.id });
+    }
+  }
+  if (bag.damage > 0 && !reaction) {
+    const grimoire = player.equipped.map((iid) => state.cards[iid]).find((card) => card?.defId === "ARTI-17" && !card.echo);
+    if (grimoire) {
+      grimoire.echo = true;
+      say(state, "equip", "Echoing Grimoire remembers that spell.", { targetId: player.id });
+    }
+  }
   if (bag.consumed && bag.consumer && bag.spendPetal) {
     const orin = state.players.find((entry) => entry.heroId === "orin" && entry.petal > 0 && !entry.petalHealUsed && !entry.downed);
     if (orin) {
@@ -608,20 +662,42 @@ function afterCard(state: GameState, player: PlayerState, bag: Bag, reaction: bo
   }
 }
 
+function storeLensCharge(state: GameState, player: PlayerState): void {
+  for (const iid of player.equipped) {
+    const item = state.cards[iid];
+    if (item?.defId !== "ARTI-13") continue;
+    item.charges = Math.min(3, (item.charges ?? 0) + 1);
+    say(state, "equip", `Prismatic Lens stores a charge (${item.charges}).`, { amount: item.charges, targetId: player.id });
+  }
+}
+
 function playCard(state: GameState, player: PlayerState, command: Extract<Command, { type: "play" }>): void {
-  fightReady(player, state);
-  if (state.phase !== "action") throw new RuleError("phase", "Cards are played in the action phase.");
   const inst = state.cards[command.cardIid];
-  if (!inst || inst.ownerId !== player.id || inst.zone !== "hand") throw new RuleError("card", "That card is not in your hand.");
+  if (!inst || inst.ownerId !== player.id) throw new RuleError("card", "That card is not yours.");
   const def = CARD_BY_ID.get(inst.defId);
   if (!def || def.kind === "corruption") throw new RuleError("card", "That card cannot be played.");
   if (def.timing === "reaction") throw new RuleError("timing", "That card is a reaction.");
+  const gear = def.kind === "equipment" || def.kind === "enchant";
+  if (gear) {
+    ready(player, state);
+    const fromHand = inst.zone === "hand";
+    const fromLibrary = inst.zone === "discard" && state.phase === "library" && inLibrary(state, player);
+    if (!fromHand && !fromLibrary) throw new RuleError("card", "Equip a card from your hand, or from your discard while you stand in the Library.");
+  } else {
+    fightReady(player, state);
+    if (state.phase !== "action") throw new RuleError("phase", "Cards are played in the action phase.");
+    if (inst.zone !== "hand") throw new RuleError("card", "That card is not in your hand.");
+  }
   if (def.kind === "equipment") {
-    pay(state, player, def);
-    if (player.equipped.filter((iid) => CARD_BY_ID.get(state.cards[iid]?.defId ?? "")?.kind === "equipment").length >= 2) {
-      const old = player.equipped[0]!;
-      moveZone(state, player, old, "discard");
+    const worn = equippedGear(state, player);
+    if (worn.some((iid) => state.cards[iid]?.defId === def.id)) throw new RuleError("card", "You already wear that item.");
+    if (worn.length >= 2) {
+      if (!command.choiceId || !worn.includes(command.choiceId)) throw new RuleError("card", "Choose which equipped item to replace.");
+      moveZone(state, player, command.choiceId, "discard");
     }
+    pay(state, player, def);
+    if (typeof def.charges === "number") inst.charges = def.charges;
+    inst.usedThisRound = true;
     moveZone(state, player, inst.iid, "equipped");
     say(state, "equip", `${player.name} equips ${def.name}.`, { sourceId: def.id, targetId: player.id });
     return;
@@ -637,6 +713,7 @@ function playCard(state: GameState, player: PlayerState, command: Extract<Comman
     inst.zone = "attached";
     inst.attachedTo = host.iid;
     player.hand = player.hand.filter((iid) => iid !== inst.iid);
+    player.discard = player.discard.filter((iid) => iid !== inst.iid);
     say(state, "attach", `${def.name} attaches to ${CARD_BY_ID.get(host.defId)?.name ?? "a card"}.`, { sourceId: def.id });
     return;
   }
@@ -779,7 +856,27 @@ function exploreRefresh(state: GameState): void {
     player.discardedThisRound = false;
     if (!player.downed) player.ap = economyProfile(state).refreshAp;
   }
+  for (const card of Object.values(state.cards)) card.usedThisRound = false;
+  resolveAuto(state, "round");
   refreshLocks(state);
+}
+
+function resolveAuto(state: GameState, when: "round" | "enemy"): void {
+  for (const player of state.players) {
+    if (player.downed) continue;
+    for (const iid of [...player.equipped]) {
+      const inst = state.cards[iid];
+      const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
+      if (!inst || !def || def.auto !== when || inst.usedThisRound) continue;
+      if (when === "enemy" && livingEnemies(state, player.roomId).length === 0) continue;
+      if (typeof inst.charges === "number" && inst.charges <= 0) continue;
+      inst.usedThisRound = true;
+      if (typeof inst.charges === "number") inst.charges -= 1;
+      const foe = livingEnemies(state, player.roomId)[0];
+      runSteps(state, player, def.steps, emptyBag(player, foe));
+      say(state, "equip", `${def.name} resolves.`, { sourceId: def.id, targetId: player.id });
+    }
+  }
 }
 
 function endAction(state: GameState): void {
@@ -800,6 +897,7 @@ function endAction(state: GameState): void {
 
 function runEnemyPhase(state: GameState): void {
   state.phase = "enemy";
+  resolveAuto(state, "enemy");
   for (const enemy of livingEnemies(state)) {
     if (enemy.regen > 0 && !enemy.regenDelay) {
       const before = enemy.hp;
@@ -855,6 +953,7 @@ function cleanup(state: GameState): void {
     player.taxPending = false;
   }
   state.harmonyRuleUsed = false;
+  state.harmonySupportUsed = false;
   for (const card of Object.values(state.cards)) card.usedThisRound = false;
   for (const enemy of state.enemies) enemy.answered = false;
   for (const room of state.rooms) {
@@ -895,6 +994,7 @@ function cleanup(state: GameState): void {
     planEnemy(state, enemy, "forecast");
   }
   state.phase = "action";
+  resolveAuto(state, "round");
   say(state, "round", `Round ${state.round} begins.`, { amount: state.round });
   refreshLocks(state);
 }
@@ -1227,20 +1327,14 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     say(state, "passive", `${player.name} reads the committed forecast and gains 1 Fate.`, { targetId: player.id, amount: 1 });
     return;
   }
-  if (command.type === "trigger") {
-    fightReady(player, state);
-    const inst = state.cards[command.cardIid];
-    const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
-    if (!inst || !def || def.kind !== "equipment" || inst.ownerId !== player.id || !player.equipped.includes(inst.iid) || inst.zone !== "equipped" || inst.usedThisRound) throw new RuleError("card", "That item cannot be triggered.");
-    const foe = state.enemies.find((entry) => entry.id === command.enemyId && entry.roomId === player.roomId && !entry.defeated);
-    if (needsEnemy(def) && !foe) throw new RuleError("target", "Choose a legal enemy in your room.");
-    inst.usedThisRound = true;
-    const bag: Bag = { self: player, foe, foes: foe ? [foe] : [], categories: new Set(), damage: 0, growth: 0, radiance: false, consumed: false, converted: 0, skipFading: false, enchant: 0, reaction: false, spendPetal: false };
-    if (def) runSteps(state, player, def.steps, bag);
-    return;
-  }
+  if (command.type === "trigger") return triggerGear(state, player, command);
+  if (command.type === "unequip") return unequip(state, player, command.cardIid);
+  if (command.type === "travel") return fastTravel(state, player, command.roomId);
+  if (command.type === "harmony") return spendHarmony(state, player, command.amount, command.enemyId);
+  if (command.type === "claim") return claimTreasure(state, player, command.optionId);
   if (command.type === "cleanse") {
     ready(player, state);
+    if (!inLibrary(state, player)) throw new RuleError("library", "Only a hero standing in the Library can cleanse a card.");
     if (state.settings.complexity < 4) throw new RuleError("complexity", "Cleansing arrives with the Forbidden Wing.");
     const inst = state.cards[command.cardIid];
     const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
@@ -1254,19 +1348,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     say(state, "cleanse", `${def.name} returns to the reserve.`, { sourceId: def.id, targetId: player.id });
     return;
   }
-  if (command.type === "gift") {
-    ready(player, state);
-    if (state.phase !== "library") throw new RuleError("phase", "Essence is gifted during the Library phase.");
-    if (player.gifted) throw new RuleError("gift", "You already gifted Essence this phase.");
-    if (player.essence < 1) throw new RuleError("cost", "You need Essence to gift.");
-    const ally = playerById(state, command.allyId);
-    if (!ally || ally.id === player.id) throw new RuleError("target", "Choose a teammate.");
-    player.essence -= 1;
-    player.gifted = true;
-    gainEssence(ally, 1);
-    say(state, "gift", `${player.name} gives 1 Essence to ${ally.name}.`, { targetId: ally.id, sourceId: player.id, amount: 1 });
-    return;
-  }
+  if (command.type === "gift") return donateEssence(state, player, command.allyId, command.amount);
   if (command.type === "risk") {
     ready(player, state);
     const room = roomOf(state, player.roomId);
@@ -1357,9 +1439,154 @@ export function replay(options: CreateOptions, commands: { command: Command; sea
   return { state, hash: fingerprint(state) };
 }
 
+function triggerGear(state: GameState, player: PlayerState, command: Extract<Command, { type: "trigger" }>): void {
+  const inst = state.cards[command.cardIid];
+  const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
+  if (!inst || !def || def.kind !== "equipment" || inst.ownerId !== player.id || !player.equipped.includes(inst.iid) || inst.zone !== "equipped" || inst.usedThisRound) {
+    throw new RuleError("card", "That item cannot be triggered.");
+  }
+  if (def.auto || def.id === "ARTI-14") throw new RuleError("card", "That item resolves on its own.");
+  const foe = state.enemies.find((entry) => entry.id === command.enemyId && entry.roomId === player.roomId && !entry.defeated) ?? livingEnemies(state, player.roomId)[0];
+  if (needsEnemy(def)) fightReady(player, state);
+  else ready(player, state);
+  if (needsEnemy(def) && !foe) throw new RuleError("target", "Choose a legal enemy in your room.");
+  if (typeof inst.charges === "number" && inst.charges <= 0) throw new RuleError("card", "That item has no charges left.");
+  inst.usedThisRound = true;
+  if (def.id === "ARTI-13") {
+    const charges = inst.charges ?? 0;
+    if (!foe || charges <= 0) throw new RuleError("card", "Prismatic Lens has no charges.");
+    hurtEnemy(state, foe, 2 + charges, player.id);
+    inst.charges = charges - 1;
+    return;
+  }
+  if (def.id === "ARTI-15") {
+    drawTo(state, player, 1);
+    if (player.petal > 0) healPlayer(state, player, 2, player.id);
+    return;
+  }
+  if (def.id === "ARTI-16") {
+    const ally = state.players.find((entry) => entry.id !== player.id && !entry.downed && entry.roomId === player.roomId);
+    if (ally && foe) {
+      hurtEnemy(state, foe, 3, player.id);
+      addWardPlayer(state, ally, 2);
+      say(state, "equip", `Royal Standard protects ${ally.name}.`, { targetId: ally.id, sourceId: player.id });
+    } else {
+      addWardPlayer(state, player, 2);
+    }
+    return;
+  }
+  if (def.id === "ARTI-17") {
+    if (!inst.echo || !foe) throw new RuleError("card", "Echoing Grimoire has not remembered a spell.");
+    hurtEnemy(state, foe, 3, player.id);
+    inst.echo = false;
+    return;
+  }
+  if (def.id === "ARTI-18") {
+    runSteps(state, player, def.steps, emptyBag(player, foe));
+    moveZone(state, player, inst.iid, "discard");
+    say(state, "equip", "Hourglass of Tomorrow is spent.", { sourceId: def.id, targetId: player.id });
+    return;
+  }
+  runSteps(state, player, def.steps, emptyBag(player, foe));
+  if (typeof inst.charges === "number") inst.charges -= 1;
+}
+
+function unequip(state: GameState, player: PlayerState, cardIid: string): void {
+  ready(player, state);
+  const inst = state.cards[cardIid];
+  if (!inst || inst.ownerId !== player.id || inst.zone !== "equipped" || !player.equipped.includes(cardIid)) throw new RuleError("card", "That item is not equipped.");
+  if (livingEnemies(state, player.roomId).length > 0) throw new RuleError("card", "You cannot take equipment off during an encounter.");
+  moveZone(state, player, cardIid, "discard");
+  say(state, "equip", `${player.name} sets ${CARD_BY_ID.get(inst.defId)?.name ?? "an item"} aside.`, { targetId: player.id, sourceId: inst.defId });
+}
+
+function fastTravel(state: GameState, player: PlayerState, roomId: string): void {
+  ready(player, state);
+  if (state.phase !== "action") throw new RuleError("phase", "Fast travel happens during the action phase.");
+  if (livingEnemies(state, player.roomId).length > 0) throw new RuleError("move", "You cannot leave an unresolved encounter this way.");
+  const dest = roomOf(state, roomId);
+  const hall = dest.kind === "entrance";
+  const library = dest.kind === "library" && dest.discovered && state.libraryDiscovered;
+  if (!hall && !library) throw new RuleError("move", "Fast travel reaches the Grand Hall or a Library you have already found.");
+  if (dest.id === player.roomId) throw new RuleError("move", "You are already there.");
+  const allowance = economyProfile(state).refreshAp;
+  if (player.ap < allowance) throw new RuleError("cost", `Fast travel needs your full ${allowance} AP.`);
+  player.ap = 0;
+  player.roomId = dest.id;
+  dest.discovered = true;
+  if (dest.kind === "library") state.libraryDiscovered = true;
+  say(state, "move", `${player.name} travels to ${dest.name} and spends the turn.`, { targetId: player.id, sourceId: dest.id });
+  spawnRoom(state, dest.id);
+  refreshLocks(state);
+}
+
+function spendHarmony(state: GameState, player: PlayerState, amount: 2 | 3 | 5 | 6, enemyId?: string): void {
+  fightReady(player, state);
+  if (state.harmony < amount) throw new RuleError("harmony", "The party does not have that much Harmony.");
+  const foe = state.enemies.find((entry) => entry.id === enemyId && entry.roomId === player.roomId && !entry.defeated) ?? livingEnemies(state, player.roomId)[0];
+  if ((amount === 5 || amount === 6) && !foe) throw new RuleError("target", "That Harmony needs an enemy in the room.");
+  state.harmony -= amount;
+  if (amount === 2) addWardPlayer(state, player, 2);
+  if (amount === 3) {
+    healPlayer(state, player, 3, player.id);
+    drawTo(state, player, 1);
+  }
+  if (amount === 5 && foe) hurtEnemy(state, foe, 5, player.id);
+  if (amount === 6 && foe) {
+    hurtEnemy(state, foe, 6, player.id);
+    for (const ally of state.players.filter((entry) => entry.roomId === player.roomId && !entry.downed)) addWardPlayer(state, ally, 2);
+  }
+  say(state, "harmony", `${player.name} spends ${amount} Harmony.`, { amount, targetId: player.id });
+}
+
+function donateEssence(state: GameState, player: PlayerState, allyId: string, amount?: number): void {
+  ready(player, state);
+  if (state.phase !== "action" && state.phase !== "library") throw new RuleError("phase", "Essence is given during your turn.");
+  const ally = playerById(state, allyId);
+  if (!ally || ally.id === player.id) throw new RuleError("target", "Choose another hero.");
+  const requested = amount ?? 1;
+  if (!Number.isInteger(requested) || requested < 1) throw new RuleError("cost", "Choose a whole amount of Essence.");
+  if (requested > player.essence) throw new RuleError("cost", "You do not have that much Essence.");
+  const room = ESSENCE_CAP - ally.essence;
+  if (requested > room) throw new RuleError("cap", room <= 0 ? "That hero cannot hold more Essence." : `Only ${room} Essence can be given.`);
+  player.essence -= requested;
+  ally.essence += requested;
+  say(state, "gift", `${player.name} gives ${requested} Essence to ${ally.name}.`, { targetId: ally.id, sourceId: player.id, amount: requested });
+}
+
+function claimTreasure(state: GameState, player: PlayerState, optionId: string): void {
+  ready(player, state);
+  const room = roomOf(state, player.roomId);
+  const treasure = room.treasure;
+  if (!treasure || treasure.claimed) throw new RuleError("treasure", "This room has no unclaimed treasure.");
+  if (!room.cleared) throw new RuleError("treasure", "Clear the room before taking its treasure.");
+  if (!treasure.offers.includes(optionId)) throw new RuleError("treasure", "That is not one of this room's treasures.");
+  const def = treasureById(optionId);
+  if (!def) throw new RuleError("treasure", "That treasure is not in the catalog.");
+  treasure.claimed = true;
+  const here = state.players.filter((entry) => entry.roomId === room.id && !entry.downed);
+  for (const effect of def.effects) {
+    if (effect.kind === "essence") gainEssence(player, effect.n);
+    if (effect.kind === "mana") player.mana = Math.min(MANA_CAP, player.mana + effect.n);
+    if (effect.kind === "fate") player.fate = Math.min(COUNTER_CAP, player.fate + effect.n);
+    if (effect.kind === "harmony") state.harmony = Math.min(HARMONY_CAP, state.harmony + effect.n);
+    if (effect.kind === "fading") changeFading(state, effect.n, player.id);
+    if (effect.kind === "lantern") state.fadingShield = true;
+    if (effect.kind === "card") player.discard.push(makeCard(state, player.id, effect.defId, "discard"));
+    if (effect.kind === "heal") {
+      for (const ally of effect.who === "party" ? here : [player]) healPlayer(state, ally, effect.n, player.id);
+    }
+    if (effect.kind === "ward") {
+      for (const ally of effect.who === "party" ? here : [player]) addWardPlayer(state, ally, effect.n);
+    }
+  }
+  say(state, "treasure", `${player.name} claims ${def.name}. ${def.text}`, { sourceId: def.id, targetId: player.id });
+}
+
 function buy(state: GameState, player: PlayerState, offerId: string): void {
   ready(player, state);
   if (state.phase !== "library") throw new RuleError("phase", "The Library is closed.");
+  if (!inLibrary(state, player)) throw new RuleError("library", "Only a hero standing in the Library can buy.");
   if (player.purchases >= 2) throw new RuleError("purchase", "You have used both purchases.");
   const row = state.market.find((entry) => entry.offers.some((offer) => offer.id === offerId));
   const offer = row?.offers.find((entry) => entry.id === offerId);
@@ -1382,6 +1609,7 @@ function buy(state: GameState, player: PlayerState, offerId: string): void {
 function evolve(state: GameState, player: PlayerState, offerId: string): void {
   ready(player, state);
   if (state.phase !== "library") throw new RuleError("phase", "The Library is closed.");
+  if (!inLibrary(state, player)) throw new RuleError("library", "Only a hero standing in the Library can evolve a card.");
   if (player.purchases >= 2 || player.evolved) throw new RuleError("purchase", "Evolution uses a purchase, and only one evolution is allowed.");
   const row = state.market.find((entry) => entry.offers.some((offer) => offer.id === offerId));
   const offer = row?.offers.find((entry) => entry.id === offerId);
@@ -1415,6 +1643,7 @@ function drawableCount(state: GameState, player: PlayerState): number {
 }
 
 function retire(state: GameState, player: PlayerState, iid: string): void {
+  if (!inLibrary(state, player)) throw new RuleError("library", "Only a hero standing in the Library can retire a card.");
   ready(player, state);
   if (state.phase !== "library") throw new RuleError("phase", "Retirement happens in the Library phase.");
   if (player.retiredOnce) throw new RuleError("retire", "You already retired a card this phase.");

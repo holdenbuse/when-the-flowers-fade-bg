@@ -158,8 +158,17 @@ function playersOf(state: GameState, ids: string[]): PlayerState[] {
   return ids.map((id) => playerById(state, id)).filter((entry): entry is PlayerState => Boolean(entry && !entry.downed));
 }
 
+/** Extra damage on difficulties 4–5 and when Fading is already high. 1.5× and 1.75× were not used: a 6-damage intention on 12 HP would skip the chance to answer. */
+function threatBonus(state: GameState): number {
+  let extra = 0;
+  if (state.settings.difficulty >= 4) extra += 1;
+  if (state.fading >= 7) extra += 2;
+  else if (state.fading >= 4) extra += 1;
+  return extra;
+}
+
 function runEnemyAction(state: GameState, enemy: EnemyState, actionId: string, targetIds: string[], copied?: string): void {
-  const bonus = enemy.nextDamageBonus;
+  const bonus = enemy.nextDamageBonus + threatBonus(state);
   enemy.nextDamageBonus = 0;
   const hit = (id: string, amount: number, pierce = false) => {
     const player = playerById(state, id);
@@ -278,7 +287,7 @@ function runEnemyAction(state: GameState, enemy: EnemyState, actionId: string, t
   for (const step of action.steps) {
     if (step.op === "damage") {
       const targets = step.to === "all-standing" ? livingPlayers(state) : step.to === "all-standing-here" ? here(state, enemy) : playersOf(state, targetIds);
-      targets.forEach((player, index) => hurtPlayer(state, player, step.n + (index === 0 ? bonus : 0), enemy.id, step.pierce));
+      targets.forEach((player, index) => hurtPlayer(state, player, step.n + (index === 0 ? bonus : threatBonus(state)), enemy.id, step.pierce));
     } else if (step.op === "ward" && step.to === "self") addWardEnemy(state, enemy, step.n);
     else if (step.op === "ward" && step.to === "ally") {
       const ally = state.enemies.find((entry) => entry.id === targetIds[0]);

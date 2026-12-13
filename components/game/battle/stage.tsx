@@ -47,7 +47,14 @@ export function HeroFigure({ player, index, active, threatened, target, bubble, 
       <span className="fig-aura" aria-hidden />
       <span className="fig-shadow" aria-hidden />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="fig-sprite" src={spriteFor(player.heroId)} alt="" draggable={false} />
+      <img className="fig-sprite" src={player.look?.sprite ?? spriteFor(player.heroId)} alt="" draggable={false} />
+      {player.look?.familiar ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="fig-familiar" src={player.look.familiar} alt="" title="Familiar" />
+      ) : null}
+      {player.equipped.slice(0, 2).map((item, gearIndex) => (
+        <span key={item.iid} className={`fig-relic relic-${gearIndex}`} title={`${item.name}. ${item.text}`}><Glyph name="gear" size={14} /></span>
+      ))}
       {threatened ? <span className="fig-threat" title="An enemy intends to act on this character"><Glyph name="sword" size={14} /></span> : null}
       <span className="fig-plate">
         <span className="fig-name">{player.name}{player.yours ? <small> · you</small> : null}</span>

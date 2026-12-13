@@ -4,6 +4,7 @@ import { CARD_BY_ID } from "@/digital/content/cards";
 import { PASSIVES } from "@/digital/content/passives";
 import { fingerprint, roomChoices } from "@/digital/engine/game";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
+import { ECONOMIES } from "@/digital/engine/economy";
 import { treasureById } from "@/digital/content/treasures";
 import type { CardDef, DigitalSettings, EnemyState, GameEvent, GameState, HeroId, MarkKind, PlayerState } from "@/digital/engine/types";
 
@@ -31,6 +32,8 @@ export interface DigitalView {
   harmony: number;
   harmonyMax: number;
   essenceCap: number;
+  /** AP a full turn refreshes. Fast travel spends all of it. */
+  actionAp: number;
   restoreGoal: number;
   restored: number;
   finalUnlocked: boolean;
@@ -114,6 +117,8 @@ export interface DigitalView {
     hand?: CardFace[];
     equipped: { iid: string; name: string; text: string; used: boolean; charges: number | null; auto: boolean }[];
     reserve?: { iid: string; defId: string; name: string; text: string; kind: string }[];
+    /** Equipped cosmetics for this seat. Filled by the session, never by the rules. */
+    look?: { sprite: string | null; portrait: string | null; familiar: string | null; cardBack: string | null; title: string | null; cursor: string | null };
   }[];
   market: { id: string; title: string; offers: { id: string; defId: string; name: string; price: number; text: string; kind: string }[] }[];
   pending: { kind: string; prompt: string; yours: boolean; seatIds: string[]; options: { id: string; label: string }[] } | null;
@@ -254,6 +259,7 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     harmony: state.harmony,
     harmonyMax: HARMONY_CAP,
     essenceCap: ESSENCE_CAP,
+    actionAp: ECONOMIES[state.economy].refreshAp,
     restoreGoal: state.restoreGoal,
     restored: state.rooms.filter((room) => room.eligible && room.restored).length,
     finalUnlocked: state.finalUnlocked,

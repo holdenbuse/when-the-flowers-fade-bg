@@ -56,3 +56,9 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 - Home, setup, join, Characters, Library, Codex, and Settings use the same presentation. The tabletop companion is unchanged.
 - Enemy cut-outs ship for 41 of 50 enemies. Boss pictures are still placeholders. Music is original synthesis.
 - Checkpoints V00–V14 are in `docs/presentation/`. No production deploy.
+
+### A world worth saving
+
+- Outfits, card backs, familiars, treasure paintings, collection banners, and story plates are in `public/art`. The session joins equipped cosmetics onto the seat after the rules project. Combat numbers do not read cosmetics.
+- The castle map previews a room and asks before a full-turn journey. Belongings spends Harmony, uses equipment, and gives Essence. Treasure shows the real reward before the claim.
+- Checkpoint V15–V27 is in `docs/presentation/V15_CHECKPOINT.md`. No production deploy.

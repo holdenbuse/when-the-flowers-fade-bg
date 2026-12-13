@@ -96,7 +96,11 @@ export function StoryIntro({ story, heroIds, seed, onDone }: { story: Story; her
           </div>
         </div>
       ) : (
-        <p className="story-narration" key={index}>{step?.text}</p>
+        <div className="story-narration" key={index}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={["/art/scenes/story-protect.webp", "/art/scenes/story-fading.webp", "/art/scenes/story-enter.webp"][index % 3]} alt="" />
+          <p>{step?.text}</p>
+        </div>
       )}
       <div className="story-controls" onClick={(event) => event.stopPropagation()}>
         <span className="story-progress">{Math.max(0, index + 1)}/{steps.length}</span>

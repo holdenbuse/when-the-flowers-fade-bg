@@ -97,7 +97,7 @@ export function collectionCategories(): CollectionCategory[] {
         category: "treasures",
         id: treasure.id,
         name: treasure.name,
-        art: environmentSrc(treasure.rarity === "legendary" ? "final" : treasure.rarity === "epic" ? "crystal" : treasure.rarity === "rare" ? "observatory" : treasure.rarity === "uncommon" ? "library" : "grand-hall"),
+        art: `/art/treasures/${treasure.id}.webp`,
         detail: `${treasure.rarity}. ${treasure.text}`,
       })),
     },

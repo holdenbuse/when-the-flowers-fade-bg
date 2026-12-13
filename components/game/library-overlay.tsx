@@ -6,7 +6,7 @@ import { CollectionEmblem, Filigree, Glyph } from "@/components/game/emblems";
 import { GameCard } from "@/components/game/game-card";
 import type { SendResult } from "@/components/game/use-session";
 import { audio } from "@/lib/presentation/audio";
-import { collectionOf, defOf, cardName } from "@/lib/presentation/cards";
+import { bannerFor, collectionOf, defOf, cardName } from "@/lib/presentation/cards";
 import { portraitFor } from "@/lib/presentation/heroes";
 
 type Player = DigitalView["players"][number];
@@ -68,7 +68,7 @@ export function LibraryOverlay({ view, seat, canShop, busy, send, onMinimize }: 
           <div className="library-shelves">
             {view.market.map((row) => (
               <section key={row.id} className="shelf" aria-label={row.title}>
-                <h3 className="shelf-title">{row.title}</h3>
+                <h3 className="shelf-title" style={bannerFor(row.title) ? { backgroundImage: `url(${bannerFor(row.title)})` } : undefined}>{row.title}</h3>
                 <div className="shelf-cards">
                   {row.offers.map((offer) => {
                     const def = defOf(offer.defId);

@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { DigitalView } from "@/digital/server/view";
 import { Glyph } from "@/components/game/emblems";
 import { WardBadge, Bar } from "@/components/game/battle/stage";
+import { HarmonyCrest } from "@/components/game/atelier";
 import { heroIdentity, portraitFor } from "@/lib/presentation/heroes";
 import { fadingStage } from "@/lib/presentation/world";
 
@@ -56,7 +57,7 @@ export function TopBar({ view, roomName, children }: { view: DigitalView; roomNa
       <div className="top-center">
         <RestoreLilies restored={view.restored} goal={view.restoreGoal} finalUnlocked={view.finalUnlocked} />
         <FadingMeter value={view.fading} />
-        {view.harmony > 0 ? <span className="harmony-chip" title="Party Harmony"><Glyph name="harmony" size={14} />{view.harmony}</span> : null}
+        <HarmonyCrest value={view.harmony} max={view.harmonyMax} />
       </div>
       <nav className="top-right" aria-label="Game menu">{children}</nav>
     </header>
@@ -80,7 +81,7 @@ export function HeroHud({ player, recorded, onPassive }: { player: Player; recor
     <section className="hero-hud" style={style} aria-label={`${player.name} resources`}>
       <span className="hud-medallion">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={portraitFor(player.heroId)} alt="" />
+        <img src={player.look?.portrait ?? portraitFor(player.heroId)} alt="" />
       </span>
       <div className="hud-body">
         <div className="hud-name">
@@ -97,7 +98,16 @@ export function HeroHud({ player, recorded, onPassive }: { player: Player; recor
           {hero?.counters.includes("fate") || player.fate ? <span className="res res-fate" title={`${player.fate} Fate`}><Glyph name="fate" size={15} /><b>{player.fate}</b><span className="res-label">Fate</span></span> : null}
           {recorded ? <span className="res res-echo" title="Recorded category"><Glyph name="echo" size={15} /><b>{recorded}</b></span> : null}
         </div>
-        <div className="hud-deck"><span title="Cards in deck"><Glyph name="book" size={13} />{player.deckCount}</span><span title="Cards in hand"><Glyph name="scroll" size={13} />{player.handCount}</span></div>
+        <div className="hud-deck">
+          <span title="Cards in deck" className={player.look?.cardBack ? "has-back" : ""}>
+            {player.look?.cardBack ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={player.look.cardBack} alt="" />
+            ) : <Glyph name="book" size={13} />}
+            {player.deckCount}
+          </span>
+          <span title="Cards in hand"><Glyph name="scroll" size={13} />{player.handCount}</span>
+        </div>
       </div>
     </section>
   );
@@ -115,7 +125,7 @@ export function PartyRail({ view, activeId, roomOf, onSwitch }: { view: DigitalV
           <>
             <span className="rail-portrait" style={{ "--hero-a": hero?.colors[0] } as CSSProperties}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={portraitFor(player.heroId)} alt="" />
+              <img src={player.look?.portrait ?? portraitFor(player.heroId)} alt="" />
               <span className={`rail-dot dot-${open ? "open" : state}`} aria-hidden />
             </span>
             <span className="rail-info">

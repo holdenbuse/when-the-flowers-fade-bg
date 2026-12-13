@@ -3,12 +3,14 @@ import type { DigitalSettings, HeroId } from "@/digital/engine/types";
 import { evaluateAchievements } from "@/lib/memories/achievements";
 import { DISPLAY_NAME_MAX, RATE_WINDOW_MS, RECOVERY_ATTEMPT_LIMIT, RECOVERY_LOCK_MS, TRANSFER_ATTEMPT_LIMIT, TRANSFER_TTL_MS } from "@/lib/memories/config";
 import { isEquippable, cosmeticById } from "@/lib/memories/definitions";
+import { FAMILIAR_UNLOCK, familiarById } from "@/lib/presentation/wardrobe";
 import { assignLocal, closeLobby, createLobby, joinLobby, leaveLobby, releaseSeat, selectCharacter, setReady, updateLobbySettings } from "@/lib/memories/lobby";
 import { createProfile } from "@/lib/memories/profile";
 import type { MemoriesRepository, MemoriesTx } from "@/lib/memories/repository";
 import { forgetDeviceLink, recallDeviceLink, rememberDeviceLink } from "@/lib/memories/device-link";
 import { deviceHash, dummyVerify, generateCode, groupCode, hashSecret, lookupHash, normalizeCode, verifySecret } from "@/lib/memories/security";
 import type { DeviceRecord, LobbyState, ProfileRecord } from "@/lib/memories/types";
+import { HERO_IDS } from "@/lib/memories/types";
 import { MemoriesError, RevisionConflict } from "@/lib/memories/types";
 
 const DURATIONS = new Set([4, 6, 10, 15, 20]);
@@ -152,9 +154,28 @@ export async function updateProfile(repo: MemoriesRepository, token: string, pro
       if (next.borderId && !canWear(profile, next.borderId, "border")) throw new MemoriesError("equip", "That border is not available.");
       if (next.cardBackId && !canWear(profile, next.cardBackId, "card-back")) throw new MemoriesError("equip", "That card back is not available.");
       if (next.themeId && !canWear(profile, next.themeId, "theme")) throw new MemoriesError("equip", "That theme is not available.");
+      if (next.cursorId && !canWear(profile, next.cursorId, "cursor")) throw new MemoriesError("equip", "That cursor is not available.");
       if (next.badgeIds) {
         if (next.badgeIds.length > 3) throw new MemoriesError("equip", "Feature up to 3 badges.");
         for (const id of next.badgeIds) if (!canWear(profile, id, "badge")) throw new MemoriesError("equip", "That badge is not available.");
+      }
+      if (patch.equipped.outfits) {
+        const outfits = { ...(profile.equipped.outfits ?? {}) };
+        for (const [hero, id] of Object.entries(patch.equipped.outfits)) {
+          if (!HERO_IDS.includes(hero as HeroId)) throw new MemoriesError("equip", "That hero is not in this adventure.");
+          if (!id) {
+            delete outfits[hero as HeroId];
+            continue;
+          }
+          if (!canWear(profile, id, "outfit")) throw new MemoriesError("equip", "That outfit is not available.");
+          if (cosmeticById(id)?.characterId !== hero) throw new MemoriesError("equip", "That outfit belongs to another hero.");
+          outfits[hero as HeroId] = id;
+        }
+        next.outfits = outfits;
+      }
+      if (patch.equipped.familiarId) {
+        if (!familiarById(patch.equipped.familiarId)) throw new MemoriesError("equip", "That familiar is not in the wardrobe.");
+        if (!profile.cosmetics[FAMILIAR_UNLOCK]) throw new MemoriesError("equip", "Tilly's familiar wardrobe opens with Best Friends Forever.");
       }
       profile.equipped = next;
     }

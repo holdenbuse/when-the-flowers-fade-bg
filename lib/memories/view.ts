@@ -5,6 +5,7 @@ import { formatXp, shownLevel } from "@/lib/memories/levels";
 import type { AdventureJournal, DeviceRecord, ProfileRecord } from "@/lib/memories/types";
 import { HERO_IDS } from "@/lib/memories/types";
 import { HEROES } from "@/lib/presentation/heroes";
+import { outfitPortraits } from "@/lib/presentation/wardrobe";
 import { memoriesStatus } from "@/lib/memories/runtime";
 
 type MemoryStatus = ReturnType<typeof memoriesStatus>;
@@ -98,14 +99,15 @@ export function toBook(profile: ProfileRecord, adventures: AdventureJournal[], d
     }),
     collection: collectionCategories().map((category) => {
       const entries = category.entries.map((entry) => {
-        const found = Boolean(profile.discoveries[`${category.id}:${entry.id}`]);
-        return { id: entry.id, name: found ? entry.name : "Unknown", detail: found ? entry.detail : "", art: found ? entry.art : null, discovered: found };
+        const record = profile.discoveries[`${category.id}:${entry.id}`];
+        const found = Boolean(record);
+        return { id: entry.id, name: found ? entry.name : "Unknown", detail: found ? entry.detail : "", art: found ? entry.art : null, discovered: found, discoveredAt: record?.at ?? null };
       });
       return { id: category.id, label: category.label, rule: category.rule, total: entries.length, discovered: entries.filter((entry) => entry.discovered).length, entries };
     }),
     cosmetics: allCosmeticDefs().map((def) => {
       const owned = Boolean(profile.cosmetics[def.id]);
-      const equipped = profile.equipped.titleId === def.id || profile.equipped.badgeIds.includes(def.id) || profile.equipped.portraitId === def.id || profile.equipped.backgroundId === def.id || profile.equipped.borderId === def.id || profile.equipped.cardBackId === def.id || profile.equipped.themeId === def.id;
+      const equipped = profile.equipped.titleId === def.id || profile.equipped.badgeIds.includes(def.id) || profile.equipped.portraitId === def.id || profile.equipped.backgroundId === def.id || profile.equipped.borderId === def.id || profile.equipped.cardBackId === def.id || profile.equipped.themeId === def.id || profile.equipped.cursorId === def.id || Object.values(profile.equipped.outfits ?? {}).includes(def.id);
       const state = !owned ? "locked" : def.representation !== "ready" ? "awaiting-art" : equipped ? "equipped" : isEquippable(def) ? "available" : "unlocked";
       return { id: def.id, name: def.name, category: def.category, state, note: def.note ?? null, preview: def.preview, characterId: def.characterId ?? null };
     }),
@@ -149,10 +151,14 @@ export function toBook(profile: ProfileRecord, adventures: AdventureJournal[], d
 export type Book = ReturnType<typeof toBook>;
 
 export function publicLobbyMember(profile: ProfileRecord, level: number) {
+  const share = profile.preferences.shareAccountLevel;
   return {
     profileId: profile.id,
     displayName: profile.preferences.shareDisplayName ? profile.displayName : "A wanderer",
     portraitId: profile.preferences.sharePortrait ? profile.equipped.portraitId : null,
-    level: profile.preferences.shareAccountLevel ? level : null,
+    level: share ? level : null,
+    title: share && profile.equipped.titleId ? cosmeticById(profile.equipped.titleId)?.name ?? null : null,
+    badges: share ? profile.equipped.badgeIds.flatMap((id) => { const name = cosmeticById(id)?.name; return name ? [name] : []; }) : [],
+    outfits: outfitPortraits(profile),
   };
 }

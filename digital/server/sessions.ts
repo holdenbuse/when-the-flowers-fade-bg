@@ -8,7 +8,9 @@ import { CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, type Command, type Crea
 import { project, type DigitalView } from "@/digital/server/view";
 import { beginAssignment, beginLedger, endAssignment, noteAbandon, noteProgress } from "@/lib/memories/play";
 import { isProfileId } from "@/lib/memories/observe";
+import { memoriesRepository } from "@/lib/memories/runtime";
 import type { SessionLedger } from "@/lib/memories/types";
+import { lookFor, type SeatLook } from "@/lib/presentation/wardrobe";
 
 const RUNTIME = join(process.cwd(), "digital", "store", "runtime");
 const FALLBACK = join(tmpdir(), "wtff-digital");
@@ -28,6 +30,7 @@ interface Held {
   activeMs: number;
   touchedAt: number;
   ledger: SessionLedger;
+  looks?: Record<string, SeatLook>;
 }
 
 const bag = globalThis as unknown as { __wtffDigital?: Map<string, Held> };
@@ -43,8 +46,35 @@ function touch(held: Held): void {
   held.touchedAt = now;
 }
 
-function viewOf(held: Held, controllerId: string): DigitalView {
-  return project(held.id, held.state, controllerId, held.activeMs);
+async function refreshLooks(held: Held): Promise<void> {
+  const ids = [...new Set(held.state.players.map((player) => player.controllerId).filter(isProfileId))];
+  if (ids.length === 0) {
+    held.looks = {};
+    return;
+  }
+  try {
+    held.looks = await memoriesRepository().transaction(async (tx) => {
+      const looks: Record<string, SeatLook> = {};
+      for (const id of ids) {
+        const profile = await tx.getProfile(id);
+        if (!profile) continue;
+        for (const player of held.state.players) {
+          if (player.controllerId === id) looks[player.id] = lookFor(profile, player.heroId);
+        }
+      }
+      return looks;
+    });
+  } catch {
+    held.looks = held.looks ?? {};
+  }
+}
+
+async function viewOf(held: Held, controllerId: string): Promise<DigitalView> {
+  await refreshLooks(held);
+  const view = project(held.id, held.state, controllerId, held.activeMs);
+  const looks = held.looks ?? {};
+  view.players = view.players.map((player) => (looks[player.id] ? { ...player, look: looks[player.id] } : player));
+  return view;
 }
 
 /** A browser cookie can stand in for the profile that was seated when the adventure started. */
@@ -163,7 +193,7 @@ export async function createDigital(input: {
   const held = remember({ id, options, state: createGame(options), activeMs: 0, touchedAt: Date.now(), ledger: beginLedger(id, options) });
   if (!held) throw new Error("This engine cannot start a game on the current rules version.");
   await persist(held);
-  return { id: held.id, view: viewOf(held, input.controllerId) };
+  return { id: held.id, view: await viewOf(held, input.controllerId) };
 }
 
 export async function readDigital(id: string, controllerId: string): Promise<DigitalView | null> {
@@ -171,7 +201,7 @@ export async function readDigital(id: string, controllerId: string): Promise<Dig
   if (!held || !canSee(held, controllerId)) return null;
   touch(held);
   held.ledger = await noteProgress({ ledger: held.ledger, before: held.state, after: held.state, events: [], command: null, seatId: null });
-  return viewOf(held, actorId(held, controllerId));
+  return await viewOf(held, actorId(held, controllerId));
 }
 
 /** Remembers this browser cookie as the seated player, once. */
@@ -207,13 +237,13 @@ export async function commandDigital(id: string, controllerId: string, command: 
   const actor = actorId(held, controllerId);
   const seat = held.state.players.find((player) => player.id === seatId);
   if (!seat || seat.controllerId !== actor) {
-    return { ok: false, view: viewOf(held, actor), error: "seat", message: "That seat is not yours.", hash: fingerprint(held.state) };
+    return { ok: false, view: await viewOf(held, actor), error: "seat", message: "That seat is not yours.", hash: fingerprint(held.state) };
   }
   const beforeHash = fingerprint(held.state);
   const before = structuredClone(held.state);
   const result = applyCommand(held.state, command, seatId);
   if (!result.ok) {
-    return { ok: false, view: viewOf(held, actor), error: result.error, message: result.message, hash: beforeHash };
+    return { ok: false, view: await viewOf(held, actor), error: result.error, message: result.message, hash: beforeHash };
   }
   held.state = result.state;
   if (!result.replayed) {
@@ -221,7 +251,7 @@ export async function commandDigital(id: string, controllerId: string, command: 
   }
   touch(held);
   await persist(held);
-  return { ok: true, view: viewOf(held, actor), hash: fingerprint(held.state) };
+  return { ok: true, view: await viewOf(held, actor), hash: fingerprint(held.state) };
 }
 
 export async function joinDigital(id: string, controllerId: string, browserId?: string): Promise<{ ok: boolean; view: DigitalView; message?: string }> {
@@ -230,17 +260,17 @@ export async function joinDigital(id: string, controllerId: string, browserId?: 
   const actor = actorId(held, controllerId);
   if (held.state.players.some((player) => player.controllerId === actor)) {
     if (grantBrowser(held, browserId, actor)) await persist(held);
-    return { ok: true, view: viewOf(held, actor) };
+    return { ok: true, view: await viewOf(held, actor) };
   }
   const open = held.state.players.find((player) => player.controllerId === "open");
-  if (!open) return { ok: false, view: viewOf(held, actor), message: "Every seat is taken." };
+  if (!open) return { ok: false, view: await viewOf(held, actor), message: "Every seat is taken." };
   open.controllerId = actor;
   held.options.seats = held.options.seats.map((seat) => seat.id === open.id ? { ...seat, controllerId: actor } : seat);
   grantBrowser(held, browserId, actor);
   if (isProfileId(actor)) beginAssignment(held.ledger, actor, open.heroId, open.id, new Date().toISOString());
   touch(held);
   await persist(held);
-  return { ok: true, view: viewOf(held, actor) };
+  return { ok: true, view: await viewOf(held, actor) };
 }
 
 export async function deleteDigital(id: string, controllerId: string): Promise<boolean> {
@@ -283,7 +313,7 @@ export async function resetDigital(id: string, controllerId: string): Promise<Di
   held.activeMs = 0;
   held.touchedAt = Date.now();
   await persist(held);
-  return viewOf(held, actorId(held, controllerId));
+  return await viewOf(held, actorId(held, controllerId));
 }
 
 async function load(id: string): Promise<Held | null> {

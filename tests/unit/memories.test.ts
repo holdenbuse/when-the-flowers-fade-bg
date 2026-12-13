@@ -226,10 +226,13 @@ describe("awards and lobbies", () => {
 
 describe("rewards do not invent power or unfinished art", () => {
   it("blocks unfinished cosmetics and planned achievements", () => {
-    const card = cosmeticById("account.card-back.enchanted-garden-card-back") ?? pendingArtwork().find((entry) => entry.category === "card-back");
-    expect(card).toBeTruthy();
-    expect(isEquippable(card!)).toBe(false);
-    expect(isEquippable({ ...card!, representation: "ready" })).toBe(true);
+    const unfinished = pendingArtwork().find((entry) => entry.category === "emote");
+    expect(unfinished).toBeTruthy();
+    expect(isEquippable(unfinished!)).toBe(false);
+    expect(isEquippable({ ...unfinished!, representation: "ready", category: "card-back" })).toBe(true);
+    const card = cosmeticById("account.card-back.enchanted-garden-card-back");
+    expect(card?.representation).toBe("ready");
+    expect(isEquippable(card!)).toBe(true);
     const profile = createProfile(A, "PUBLIC2", NOW);
     profile.flags["brilliant-cooperation"] = true;
     profile.flags["prince-sovereign"] = true;

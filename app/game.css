@@ -1032,3 +1032,54 @@
 /* Reduced motion keeps transitions as fades only */
 html.reduced-motion .fx-float { animation: none !important; opacity: 1; }
 html.reduced-motion .enemy-fig.is-defeated { opacity: 0; }
+html.reduced-motion .harmony-crest i,
+html.reduced-motion .treasure-card,
+html.reduced-motion .fig-familiar,
+html.reduced-motion .fig-relic,
+html.reduced-motion img[src*="card-backs/celestial"] { animation: none !important; }
+img[src*="card-backs/celestial"] { animation: card-sweep 4.5s ease-in-out infinite; }
+@keyframes card-sweep { 50% { filter: brightness(1.18) saturate(1.08); } }
+
+/* Harmony, belongings, treasure, and the castle map */
+.harmony-crest { position: relative; display: inline-grid; place-items: center; width: 46px; height: 46px; }
+.harmony-crest i { position: absolute; width: 9px; height: 12px; border-radius: 50% 50% 50% 0; background: rgba(255, 214, 236, 0.28); transform: rotate(calc(var(--p) * 360deg / var(--n))) translateY(-16px); }
+.harmony-crest i.on { background: #ffd0ea; box-shadow: 0 0 8px #ff9ad4; }
+.harmony-crest b { font-family: var(--font-label); font-size: 0.85rem; color: #ffe6f4; }
+.fig-familiar { position: absolute; right: -8%; top: 8%; width: 28%; height: auto; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45)); animation: familiar-bob calc(3.2s / var(--anim-speed, 1)) ease-in-out infinite; }
+.fig-relic { position: absolute; left: 8%; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; color: #f3e6c4; background: rgba(24, 16, 32, 0.72); border: 1px solid rgba(239, 213, 147, 0.7); }
+.fig-relic.relic-0 { top: 18%; }
+.fig-relic.relic-1 { top: 32%; }
+@keyframes familiar-bob { 50% { transform: translateY(-6px); } }
+.combo-warn { position: absolute; left: 50%; top: 12%; transform: translateX(-50%); z-index: 5; display: grid; gap: 4px; max-width: min(520px, 80%); }
+.combo-warn p { margin: 0; padding: 8px 12px; border-radius: 12px; color: #fff4e4; background: rgba(90, 24, 36, 0.82); border: 1px solid rgba(255, 180, 140, 0.7); }
+.hud-deck .has-back { display: inline-flex; align-items: center; gap: 4px; }
+.hud-deck .has-back img { width: 16px; height: 22px; object-fit: cover; border-radius: 2px; }
+.atelier, .treasure-reveal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 24px; background: rgba(8, 4, 14, 0.72); }
+.atelier-sheet, .treasure-sheet { width: min(920px, 100%); max-height: min(86vh, 820px); overflow: auto; padding: 18px 20px 22px; border-radius: 18px; color: var(--parchment-50); background: linear-gradient(180deg, rgba(36, 22, 48, 0.98), rgba(16, 10, 24, 0.98)); border: 1px solid rgba(239, 213, 147, 0.45); }
+.atelier-sheet header, .treasure-sheet header { display: flex; align-items: center; gap: 12px; }
+.atelier-sheet header h2, .treasure-sheet header h2 { margin: 0; font-family: var(--font-display); }
+.atelier-sheet header .icon-btn, .treasure-sheet header .icon-btn { margin-left: auto; }
+.atelier-sheet section { margin-top: 14px; }
+.harmony-options, .gear-list { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.harmony-options { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.harmony-options button, .gear-actions button { text-align: left; color: inherit; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(239, 213, 147, 0.35); border-radius: 12px; padding: 8px 10px; }
+.harmony-options button b, .gear-list b { display: block; }
+.gear-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.treasure-sheet header img { width: 92px; height: 92px; object-fit: contain; }
+.treasure-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
+.treasure-card { display: grid; gap: 6px; padding: 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(239, 213, 147, 0.35); }
+.treasure-card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+.treasure-card h3 { margin: 0; font-family: var(--font-display); }
+.treasure-rarity { letter-spacing: 0.14em; text-transform: uppercase; font-size: 0.72rem; color: #efd593; }
+.treasure-reveal.rarity-legendary .treasure-card, .treasure-reveal.rarity-epic .treasure-card { box-shadow: 0 0 24px rgba(255, 214, 120, 0.35); }
+.map-preview { display: flex; gap: 10px; align-items: center; text-align: left; }
+.map-preview-art { width: 92px; height: 64px; flex: none; border-radius: 10px; background-size: cover; background-position: center; border: 1px solid rgba(239, 213, 147, 0.4); }
+.map-preview div { display: grid; }
+.travel-confirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.act-btn.travel-library { box-shadow: inset 0 0 0 1px rgba(160, 190, 255, 0.45); }
+.act-btn.travel-entrance { box-shadow: inset 0 0 0 1px rgba(255, 214, 140, 0.55); }
+.shelf-title { background-size: cover; background-position: center; padding: 10px 12px; border-radius: 12px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.cursor-petal, .cursor-petal button, .cursor-petal a, .cursor-petal [role="button"] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M12 2c2 6-2 10-2 14 4-2 8 0 8 4-6 1-10-2-12-6-2 4-6 7-12 6 0-4 4-6 8-4 0-4-4-8-2-14 4 2 8 2 12 0z' fill='%23f4b6c8'/%3E%3C/svg%3E") 8 4, auto; }
+.results-plate { width: 100%; height: 120px; object-fit: cover; border-radius: 12px; margin-bottom: 8px; }
+.story-narration { display: grid; gap: 12px; max-width: min(720px, 86vw); }
+.story-narration img { width: 100%; height: 220px; object-fit: cover; border-radius: 16px; }

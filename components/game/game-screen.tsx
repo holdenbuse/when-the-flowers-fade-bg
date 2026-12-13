@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { CARDS } from "@/digital/content/cards";
 import { MANUAL } from "@/digital/content/manual";
 import type { CardFace, DigitalView } from "@/digital/server/view";
+import { Atelier, TreasureReveal } from "@/components/game/atelier";
 import { EffectLayer } from "@/components/game/effects";
 import { Glyph } from "@/components/game/emblems";
 import { Hand } from "@/components/game/battle/hand";
@@ -61,7 +62,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const [hint, setHint] = useState<string | null>(null);
   const [spendPetal, setSpendPetal] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [panel, setPanel] = useState<null | "map" | "log" | "menu" | "settings" | "history" | "surrender" | "risk" | "passive" | "codex">(null);
+  const [panel, setPanel] = useState<null | "map" | "log" | "menu" | "settings" | "history" | "surrender" | "risk" | "passive" | "codex" | "belongings" | "treasure">(null);
   const [codexQuery, setCodexQuery] = useState("");
   const [libraryHidden, setLibraryHidden] = useState(false);
   const [cinematic, setCinematic] = useState<{ heroId: string; defId: string; key: number } | null>(null);
@@ -205,7 +206,9 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       }
       case "objective":
       case "reward":
-      case "equip": pushBanner(cue.text, "objective"); break;
+      case "equip": pushBanner(cue.text, cue.kind === "reward" ? "restore" : "objective"); break;
+      case "move": if (/travels to/.test(cue.text)) pushBanner("A path of light opens", "restore"); break;
+      case "gift": pushBanner(cue.text, "harmony"); break;
       case "loss":
       case "corruption": pushBanner(cue.text, "fading"); break;
       case "summon": pushBanner(cue.text, "danger"); break;
@@ -579,7 +582,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   })();
 
   return (
-    <div className={`game-screen fade-stage-${fade.stage}${settings.reducedMotion ? " is-reduced" : ""}`} style={fadeStyle} data-phase={view2.phase}>
+    <div className={`game-screen fade-stage-${fade.stage}${settings.reducedMotion ? " is-reduced" : ""}${seat?.look?.cursor === "cursor-petal" ? " cursor-petal" : ""}`} style={fadeStyle} data-phase={view2.phase}>
       <TopBar view={view2} roomName={room?.name ?? "The castle"}>
         <button type="button" className="icon-btn" onClick={() => setPanel("map")} aria-label="Castle map (M)" title="Castle map (M)"><Glyph name="map" size={20} /></button>
         <button type="button" className="icon-btn" onClick={() => setPanel("history")} aria-label="Story so far" title="Story so far"><Glyph name="history" size={20} /></button>
@@ -631,6 +634,26 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           ) : null}
         </div>
         <EffectLayer stageRef={stageRef} batch={batch} batchKey={batchKey} settings={settings} handlers={handlers} />
+        {(() => {
+          const aimed = new Map<string, string[]>();
+          for (const enemy of liveEnemies) {
+            for (const target of enemy.intentionTargets) {
+              const list = aimed.get(target) ?? [];
+              list.push(enemy.name);
+              aimed.set(target, list);
+            }
+          }
+          const combos = [...aimed.entries()].filter(([, names]) => names.length > 1);
+          if (!combos.length) return null;
+          return (
+            <div className="combo-warn" role="status">
+              {combos.map(([target, names]) => {
+                const hero = partyHere.find((player) => player.id === target);
+                return <p key={target}>{names.join(" and ")} are aiming at {hero?.name ?? "the same hero"}. Their intentions stack.</p>;
+              })}
+            </div>
+          );
+        })()}
         {castToast ? <span key={castToast.key} className={`cast-toast cc-${castToast.tone}`}>{castToast.text}</span> : null}
         <div className="banner-stack">
           {banners.slice(0, 1).map((banner) => (
@@ -669,44 +692,14 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           />
         </div>
         <div className="action-dock" aria-label="Actions">
-        {(seat?.equipped?.length || room?.treasures?.length || (current?.harmony ?? 0) > 0 || (current?.players.length ?? 0) > 1) ? (
-          <div className="gear-row">
-            <span className="small">Harmony {current?.harmony ?? 0}/{current?.harmonyMax ?? 6}</span>
-            {([2, 3, 5, 6] as const).map((cost) => (
-              <button key={cost} type="button" className="act-btn" disabled={busy || !canAct || (current?.harmony ?? 0) < cost || ((cost === 5 || cost === 6) && liveEnemies.length === 0)} title={cost === 2 ? "2 Ward" : cost === 3 ? "Heal 3 and draw 1" : cost === 5 ? "Deal 5" : "Deal 6 and grant 2 Ward here"} onClick={() => void commit({ type: "harmony", amount: cost, enemyId: liveEnemies[0]?.id })}>
-                <span>{cost} Harmony</span>
-              </button>
-            ))}
-            {seat?.equipped?.map((item) => (
-              <span key={item.iid} className="gear-item">
-                <b>{item.name}</b>
-                {item.charges !== null ? <small>{item.charges} charges</small> : null}
-                {!item.auto && item.name !== "Living Wreath" ? (
-                  <button type="button" disabled={busy || item.used || item.charges === 0 || (!canAct && !canShop)} onClick={() => void commit({ type: "trigger", cardIid: item.iid, enemyId: liveEnemies[0]?.id })}>Use</button>
-                ) : null}
-                <button type="button" disabled={busy || (!canAct && !canShop) || liveEnemies.length > 0} onClick={() => void commit({ type: "unequip", cardIid: item.iid })}>Unequip</button>
-                {defOf(selectedCard?.defId ?? "")?.kind === "equipment" && (seat.equipped?.length ?? 0) >= 2 ? (
-                  <button type="button" disabled={busy} onClick={() => void playSelected({ hostId: item.iid })}>Replace</button>
-                ) : null}
-              </span>
-            ))}
-            {room?.treasures?.map((treasure) => (
-              <button key={treasure.id} type="button" className="act-btn" disabled={busy || (!canAct && !canShop)} title={treasure.text} onClick={() => void commit({ type: "claim", optionId: treasure.id })}>
-                <span>Claim {treasure.name}</span><small>{treasure.rarity}</small>
-              </button>
-            ))}
-            {(current?.players.length ?? 0) > 1 && seat ? current.players.filter((player) => player.id !== seat.id).map((ally) => {
-              const roomLeft = (current.essenceCap ?? 15) - ally.essence;
-              const giveAll = Math.min(seat.essence, Math.max(0, roomLeft));
-              return (
-                <span key={ally.id} className="gear-item">
-                  <button type="button" disabled={busy || (!canAct && !canShop) || seat.essence < 1 || roomLeft < 1} onClick={() => void commit({ type: "gift", allyId: ally.id, amount: 1 })}>Give 1 to {ally.name}</button>
-                  <button type="button" disabled={busy || (!canAct && !canShop) || giveAll < 1} onClick={() => void commit({ type: "gift", allyId: ally.id, amount: giveAll })}>Give {giveAll}</button>
-                </span>
-              );
-            }) : null}
-          </div>
-        ) : null}
+          <button type="button" className="act-btn act-belongings" onClick={() => setPanel("belongings")}>
+            <Glyph name="gear" size={20} /><span>Belongings</span><small>{seat?.equipped.length ? `${seat.equipped.length} worn` : "Gear"}</small>
+          </button>
+          {room?.treasures?.length ? (
+            <button type="button" className="act-btn act-treasure" onClick={() => { audio().sfx("discover"); setPanel("treasure"); }}>
+              <Glyph name="essence" size={20} /><span>Treasure</span><small>{room.treasures.length === 1 ? room.treasures[0]!.rarity : `${room.treasures.length} choices`}</small>
+            </button>
+          ) : null}
           <button type="button" className={`act-btn act-strike${mode?.kind === "strike" ? " on" : ""}`} disabled={busy || !canAct || (seat?.ap ?? 0) < 1 || liveEnemies.length === 0} onClick={() => {
             if (mode?.kind === "strike") cancel();
             else if (liveEnemies.length === 1) void commit({ type: "strike", enemyId: liveEnemies[0]!.id });
@@ -797,6 +790,29 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
         </div>
       ) : null}
 
+      {panel === "belongings" && seat ? (
+        <Atelier
+          view={view2}
+          seat={seat}
+          canAct={canAct}
+          canShop={canShop}
+          busy={busy}
+          enemyId={liveEnemies[0]?.id}
+          replacing={Boolean(selectedCard && defOf(selectedCard.defId)?.kind === "equipment" && seat.equipped.length >= 2)}
+          onCommit={(command) => void commit(command)}
+          onReplace={(iid) => { void playSelected({ hostId: iid }); setPanel(null); }}
+          onClose={() => setPanel(null)}
+        />
+      ) : null}
+      {panel === "treasure" && room?.treasures.length && seat ? (
+        <TreasureReveal
+          treasures={room.treasures}
+          actor={seat.name}
+          busy={busy}
+          onClaim={(id) => void (async () => { if (await commit({ type: "claim", optionId: id })) setPanel(null); })()}
+          onClose={() => setPanel(null)}
+        />
+      ) : null}
       {panel === "map" ? (
         <CastleMapOverlay view={view2} currentRoomId={seat?.roomId ?? null} canTravel={canAct && (seat?.ap ?? 0) >= 1 && !busy} seenKey={`wtff-map-${sessionId}`} onClose={() => setPanel(null)} onTravel={(roomId) => void (async () => { if (await commit({ type: "move", roomId })) setPanel(null); })()} onFastTravel={(roomId) => void (async () => { if (await commit({ type: "travel", roomId })) setPanel(null); })()} />
       ) : null}

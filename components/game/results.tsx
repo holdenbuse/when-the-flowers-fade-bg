@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { DigitalView } from "@/digital/server/view";
 import { Filigree, Glyph } from "@/components/game/emblems";
 import { Particles } from "@/components/game/battle/stage";
+import { readJson } from "@/lib/client/read-json";
 import { heroIdentity, spriteFor } from "@/lib/presentation/heroes";
 import type { Story } from "@/lib/presentation/stories";
 import { complexityName, difficultyName, durationMeta } from "@/lib/domain/presets";
@@ -13,6 +14,54 @@ function clock(ms: number): string {
   const minutes = Math.floor(ms / 60000);
   const seconds = Math.floor((ms % 60000) / 1000);
   return minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+}
+
+interface ProgressJournal {
+  accountXp: string;
+  levelBefore: number;
+  levelAfter: number;
+  masteryXp: { characterId: string; xp: string; levelBefore: number; levelAfter: number }[];
+  achievements: string[];
+  discoveries: { category: string; entryId: string }[];
+  titles: string[];
+  badges: string[];
+  cosmetics: string[];
+  xp: { id: string; label: string; accountXp: string }[];
+}
+
+function ProgressionSummary({ sessionId, active }: { sessionId: string; active: boolean }) {
+  const [journal, setJournal] = useState<ProgressJournal | null | undefined>(undefined);
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    void (async () => {
+      try {
+        const response = await fetch(`/api/memories/adventures/${sessionId}`, { cache: "no-store" });
+        const body = await readJson<{ journal?: ProgressJournal | null }>(response);
+        if (live) setJournal(response.ok ? body.journal ?? null : null);
+      } catch {
+        if (live) setJournal(null);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [sessionId, active]);
+  if (!active) return null;
+  if (journal === undefined) return <p className="small">Recording this adventure…</p>;
+  if (!journal) return <p className="small">This adventure has no saved progression yet. Combat is unchanged either way.</p>;
+  return (
+    <div className="book-layout">
+      <p>Account XP {journal.accountXp}. Level {journal.levelBefore} to {journal.levelAfter}.</p>
+      {journal.masteryXp.length ? <ul className="book-list">{journal.masteryXp.map((entry) => <li key={entry.characterId}><b>{entry.characterId}</b><span>{entry.xp} mastery XP · level {entry.levelBefore} to {entry.levelAfter}</span></li>)}</ul> : null}
+      {journal.xp.length ? <ul className="book-list">{journal.xp.map((line) => <li key={line.id}><span>{line.label}</span><b>{line.accountXp} XP</b></li>)}</ul> : <p className="small">No experience was awarded for this adventure.</p>}
+      <p className="small">Achievements: {journal.achievements.length ? journal.achievements.join(", ") : "None this adventure"}</p>
+      <p className="small">Discoveries: {journal.discoveries.length}. Titles: {journal.titles.length}. Badges: {journal.badges.length}. Cosmetics: {journal.cosmetics.length}.</p>
+      <div className="results-actions">
+        <Link className="btn-ghost" href="/profile">Book of Memories</Link>
+      </div>
+    </div>
+  );
 }
 
 /** Shows only values the engine recorded. */
@@ -60,6 +109,7 @@ export function ResultsScreen({ view, story, busy, onReplay }: { view: DigitalVi
           ))}
         </ul>
         <p className="results-settings">{difficultyName(view.settings.difficulty)} · {complexityName(view.settings.complexity)} · {durationMeta(view.settings.durationRooms).name}</p>
+        <ProgressionSummary sessionId={view.id} active={Boolean(view.outcome)} />
         <div className="results-actions">
           <button type="button" className="btn-gold" disabled={busy} onClick={onReplay}><Glyph name="play" size={16} />Play again</button>
           <Link className="btn-ghost" href="/digital">New adventure</Link>

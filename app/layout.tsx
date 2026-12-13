@@ -6,6 +6,7 @@ import { Lily, Wisteria } from "@/components/ui/ornaments";
 import "./globals.css";
 import "./game.css";
 import "./screens.css";
+import "./memories.css";
 
 const cinzel = Cinzel({ subsets: ["latin"], variable: "--font-cinzel", display: "swap" });
 const cormorant = Cormorant_Garamond({

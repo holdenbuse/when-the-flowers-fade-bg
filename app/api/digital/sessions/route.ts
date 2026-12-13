@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { HERO_ORDER } from "@/digital/content/cards";
 import { createDigital, listDigital } from "@/digital/server/sessions";
-import { digitalController, ensureDigitalController } from "@/digital/server/http";
+import { ensureDigitalController } from "@/digital/server/http";
+import { playingControllers } from "@/lib/memories/http";
 import type { DigitalSettings, HeroId } from "@/digital/engine/types";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +12,19 @@ function answered(error: unknown, status = 500) {
   return NextResponse.json({ error: { message } }, { status });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const controllerId = await digitalController();
-    if (!controllerId) return NextResponse.json({ sessions: [] });
-    return NextResponse.json({ sessions: await listDigital(controllerId) });
+    const controllers = await playingControllers(request);
+    const sessions = [];
+    const seen = new Set<string>();
+    for (const controllerId of controllers) {
+      for (const session of await listDigital(controllerId)) {
+        if (seen.has(session.id)) continue;
+        seen.add(session.id);
+        sessions.push(session);
+      }
+    }
+    return NextResponse.json({ sessions });
   } catch (error) {
     return answered(error);
   }
@@ -23,12 +32,13 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const controllerId = await ensureDigitalController();
+    const controllers = await playingControllers(request);
+    const controllerId = controllers[0] ?? await ensureDigitalController();
     const body = (await request.json().catch(() => null)) as { settings?: DigitalSettings; heroes?: HeroId[]; open?: number; seed?: string; tutorial?: boolean; practice?: boolean } | null;
     const settings = body?.settings;
     const heroes = (body?.heroes ?? []).filter((hero): hero is HeroId => HERO_ORDER.includes(hero));
     if (!settings || heroes.length === 0) return NextResponse.json({ error: { message: "Choose at least one hero." } }, { status: 400 });
-    const created = await createDigital({ controllerId, settings, heroes, open: body?.open ?? 0, seed: body?.seed, tutorial: body?.tutorial, practice: body?.practice });
+    const created = await createDigital({ controllerId, hostProfileId: controllerId, settings, heroes, open: body?.open ?? 0, seed: body?.seed, tutorial: body?.tutorial, practice: body?.practice });
     return NextResponse.json({ id: created.id, view: created.view });
   } catch (error) {
     return answered(error);

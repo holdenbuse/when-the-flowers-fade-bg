@@ -21,6 +21,10 @@ const ENVIRONMENTS: Record<EnvironmentKey, Environment> = {
   final: { key: "final", label: "Final chamber", src: "/art/environments/final.webp", ambience: "throne", particles: "embers", tint: "#e7a6ff" },
 };
 
+export function environmentSrc(key: string): string | null {
+  return key in ENVIRONMENTS ? ENVIRONMENTS[key as EnvironmentKey].src : null;
+}
+
 export function environmentFor(room: { kind: string; family: string } | null | undefined): Environment {
   if (!room) return ENVIRONMENTS["grand-hall"];
   if (room.kind === "entrance") return ENVIRONMENTS["grand-hall"];

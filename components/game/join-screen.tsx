@@ -21,6 +21,22 @@ export function JoinScreen({ initialCode = "" }: { initialCode?: string }) {
     setError(null);
     sfx("confirm");
     try {
+      const lobby = await fetch("/api/memories/lobbies", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "join", code: id }),
+      });
+      const joined = await readJson<{ lobby?: { code: string }; error?: { message?: string } }>(lobby);
+      if (lobby.ok && joined.lobby?.code) {
+        router.push(`/digital/lobby/${joined.lobby.code}`);
+        return;
+      }
+      if (lobby.status === 403 || lobby.status === 409) {
+        sfx("error");
+        setError(joined.error?.message ?? "That lobby is not open.");
+        setPending(false);
+        return;
+      }
       const response = await fetch(`/api/digital/sessions/${id}/join`, { method: "POST" });
       const body = await readJson<{ error?: { message?: string } }>(response);
       if (!response.ok) {
@@ -49,7 +65,7 @@ export function JoinScreen({ initialCode = "" }: { initialCode?: string }) {
             <Glyph name="door" size={20} />{pending ? "Opening the door…" : "Join the party"}
           </button>
         </form>
-        <p className="small muted">The host sees the code on their gate screen and in the pause menu. You take the next open hero. Your hand stays private, and so do theirs.</p>
+        <p className="small muted">Enter a lobby code to choose your own hero, or an adventure code if a seat was already opened. The code is not a profile password.</p>
       </Plate>
     </ScreenShell>
   );

@@ -99,6 +99,9 @@ export function MainMenu() {
         <Link className="menu-tile" href="/library" onMouseEnter={() => sfx("hover")}>
           <Glyph name="book" size={22} /><span><b>Library</b><small>Browse every collection</small></span>
         </Link>
+        <Link className="menu-tile" href="/profile" onMouseEnter={() => sfx("hover")}>
+          <Glyph name="book" size={22} /><span><b>Book of Memories</b><small>Profile, mastery and history</small></span>
+        </Link>
         <Link className="menu-tile" href="/digital/codex" onMouseEnter={() => sfx("hover")}>
           <Glyph name="scroll" size={22} /><span><b>Codex</b><small>Enemies, bosses and keywords</small></span>
         </Link>

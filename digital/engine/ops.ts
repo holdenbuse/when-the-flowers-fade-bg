@@ -123,9 +123,10 @@ export function hurtEnemy(state: GameState, enemy: EnemyState, raw: number, sour
     enemy.intention = null;
     enemy.marks = { growth: 0, radiance: 0, resonance: 0 };
     say(state, "defeat-enemy", `${enemy.name} is defeated.`, { targetId: enemy.id, sourceId });
-    if (credit && !credit.downed) {
-      const gained = gainEssence(credit, ESSENCE_ON_KILL);
-      if (gained > 0) say(state, "reward", `${credit.name} gains ${gained} Essence for defeating ${enemy.name}.`, { targetId: credit.id, amount: gained, sourceId: enemy.id });
+    if (credit) {
+      let gained = 0;
+      for (const member of state.players) gained += gainEssence(member, ESSENCE_ON_KILL);
+      if (gained > 0) say(state, "reward", `The party gains ${ESSENCE_ON_KILL} Essence for defeating ${enemy.name}.`, { amount: ESSENCE_ON_KILL, sourceId: enemy.id });
     }
     closeRoomIfClear(state, enemy.roomId);
   }

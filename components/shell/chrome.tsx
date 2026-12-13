@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { SiteHeader } from "@/components/shell/site-header";
 import { Flourish } from "@/components/ui/ornaments";
 
-const IMMERSIVE = [/^\/$/, /^\/digital(\/|$)/, /^\/characters(\/|$)/, /^\/library(\/|$)/, /^\/settings(\/|$)/];
+const IMMERSIVE = [/^\/$/, /^\/digital(\/|$)/, /^\/characters(\/|$)/, /^\/library(\/|$)/, /^\/settings(\/|$)/, /^\/profile(\/|$)/];
 
 export function isImmersive(pathname: string | null): boolean {
   return IMMERSIVE.some((pattern) => pattern.test(pathname ?? ""));

@@ -350,6 +350,8 @@ export interface CreateOptions {
   fixture?: { enemies: { defId: string; hp?: number; boss?: boolean }[] };
   tutorial?: boolean;
   practice?: boolean;
+  /** Profile that opened the adventure. Omitted by older saves. */
+  hostProfileId?: string;
   economy?: "A" | "B" | "C";
 }
 

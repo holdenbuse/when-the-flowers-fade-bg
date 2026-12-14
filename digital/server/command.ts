@@ -1,6 +1,6 @@
 import type { Command } from "@/digital/engine/types";
 
-const TYPES = new Set(["play", "strike", "defend", "move", "restore", "decide", "discard", "delay", "progress", "rescue", "finish", "buy", "retire", "evolve", "trigger", "inspect", "react", "pass", "answer", "risk", "cleanse", "gift", "surrender", "continue", "pause", "travel", "unequip", "harmony", "claim"]);
+const TYPES = new Set(["play", "strike", "defend", "move", "restore", "decide", "discard", "delay", "progress", "rescue", "finish", "buy", "retire", "evolve", "trigger", "inspect", "react", "pass", "answer", "risk", "cleanse", "gift", "surrender", "continue", "pause", "travel", "unequip", "harmony", "claim", "browse"]);
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 && value.length < 80 ? value : undefined;
@@ -59,6 +59,7 @@ export function parseCommand(body: unknown): { command: Command; seatId: string 
     if (!optionId) return { error: "Choose a treasure." };
     return { seatId, command: { id, type, optionId } };
   }
+  if (type === "browse") return { seatId, command: { id, type, open: raw.open === true } };
   if (type === "buy" || type === "evolve") {
     const offerId = text(raw.offerId);
     if (!offerId) return { error: "Choose an offer." };

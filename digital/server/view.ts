@@ -2,8 +2,10 @@ import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
 import { PASSIVES } from "@/digital/content/passives";
+import { forecastQueuedBonus, presentIntention } from "@/digital/engine/enemy";
 import { fingerprint, roomChoices } from "@/digital/engine/game";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
+import { ECONOMIES, EXTRACT_ESSENCE, RECOVER_HEAL } from "@/digital/engine/economy";
 import { treasureById } from "@/digital/content/treasures";
 import type { CardDef, DigitalSettings, EnemyState, GameEvent, GameState, HeroId, MarkKind, PlayerState } from "@/digital/engine/types";
 
@@ -31,6 +33,8 @@ export interface DigitalView {
   harmony: number;
   harmonyMax: number;
   essenceCap: number;
+  /** AP a full turn refreshes. Fast travel spends all of it. */
+  actionAp: number;
   restoreGoal: number;
   restored: number;
   finalUnlocked: boolean;
@@ -114,6 +118,8 @@ export interface DigitalView {
     hand?: CardFace[];
     equipped: { iid: string; name: string; text: string; used: boolean; charges: number | null; auto: boolean }[];
     reserve?: { iid: string; defId: string; name: string; text: string; kind: string }[];
+    /** Equipped cosmetics for this seat. Filled by the session, never by the rules. */
+    look?: { sprite: string | null; portrait: string | null; familiar: string | null; cardBack: string | null; title: string | null; cursor: string | null };
   }[];
   market: { id: string; title: string; offers: { id: string; defId: string; name: string; price: number; text: string; kind: string }[] }[];
   pending: { kind: string; prompt: string; yours: boolean; seatIds: string[]; options: { id: string; label: string }[] } | null;
@@ -240,6 +246,33 @@ function handOf(state: GameState, player: PlayerState): CardFace[] {
   });
 }
 
+function lockedChoice(id: "restore" | "essence" | "recover", label: string, detail: string, reason: string) {
+  return { id, label, detail, legal: false, reason };
+}
+
+/** Legal choices come from the rules. Locked ones stay visible so a hero can see why Restore, Recover, or Extract is missing. */
+function presentedRoomChoices(state: GameState, room: GameState["rooms"][number]) {
+  if (!room.discovered || room.kind === "entrance" || room.kind === "final" || room.kind === "risk" || !room.eligible) return [];
+  if (room.decision && room.decision !== "pending") return [];
+  if (room.decision === "pending") {
+    const choices = roomChoices(state, room.id);
+    const ids = new Set(choices.map((choice) => choice.id));
+    const extra = [];
+    if (!ids.has("essence")) extra.push(lockedChoice("essence", "Extract Essence", `Gain ${EXTRACT_ESSENCE} Essence. This room can never be restored.`, "Extract Essence arrives with the Artificer's Collection."));
+    if (!ids.has("recover")) extra.push(lockedChoice("recover", "Recover", `Each standing hero here heals ${RECOVER_HEAL}. This room can never be restored.`, "Recover arrives with the Artificer's Collection."));
+    return [...choices, ...extra];
+  }
+  const fighting = state.enemies.some((enemy) => !enemy.defeated && enemy.hp > 0 && enemy.roomId === room.id);
+  const reason = room.kind === "research" && room.progress < room.progressNeed ? "Finish the research first." : fighting || !room.cleared ? "Clear this room first." : null;
+  if (!reason) return [];
+  const rich = state.settings.complexity >= 3;
+  return [
+    lockedChoice("restore", "Restore", "Counts toward the final chamber.", reason),
+    lockedChoice("essence", "Extract Essence", `Gain ${EXTRACT_ESSENCE} Essence. This room can never be restored.`, rich ? reason : "Extract Essence arrives with the Artificer's Collection."),
+    lockedChoice("recover", "Recover", `Each standing hero here heals ${RECOVER_HEAL}. This room can never be restored.`, rich ? reason : "Recover arrives with the Artificer's Collection."),
+  ];
+}
+
 export function project(sessionId: string, state: GameState, controllerId: string, activeMs: number): DigitalView {
   const yours = state.players.filter((player) => player.controllerId === controllerId).map((player) => player.id);
   const inspected = state.players.some((player) => yours.includes(player.id) && player.heroId === "old-stranger" && player.forecastSeen);
@@ -254,6 +287,7 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     harmony: state.harmony,
     harmonyMax: HARMONY_CAP,
     essenceCap: ESSENCE_CAP,
+    actionAp: ECONOMIES[state.economy].refreshAp,
     restoreGoal: state.restoreGoal,
     restored: state.rooms.filter((room) => room.eligible && room.restored).length,
     finalUnlocked: state.finalUnlocked,
@@ -287,7 +321,7 @@ export function project(sessionId: string, state: GameState, controllerId: strin
         rewardHint: visible ? room.rewardHint : "",
         decision: room.discovered ? room.decision : null,
         preview: !room.discovered && adjacent,
-        choices: room.discovered && room.decision === "pending" ? roomChoices(state, room.id) : [],
+        choices: presentedRoomChoices(state, room),
         treasures: room.discovered && room.treasure && !room.treasure.claimed
           ? room.treasure.offers.flatMap((id) => {
             const treasure = treasureById(id);
@@ -300,9 +334,9 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     enemies: state.enemies.map((enemy) => ({
       id: enemy.id, defId: enemy.defId, name: enemy.name, roomId: enemy.roomId, family: enemy.family,
       hp: enemy.hp, maxHp: enemy.maxHp, ward: enemy.ward, defeated: enemy.defeated, boss: enemy.boss,
-      intention: enemy.intention?.text ?? null, intentionTargets: enemy.intention?.targetIds ?? [], intentionGlobal: enemy.intention?.global ?? false,
+      intention: presentIntention(state, enemy.intention, enemy.nextDamageBonus), intentionTargets: enemy.intention?.targetIds ?? [], intentionGlobal: enemy.intention?.global ?? false,
       markKinds: { ...enemy.marks }, ...enemyFace(enemy),
-      ...(inspected && enemy.forecast ? { forecast: enemy.forecast.text } : {}),
+      ...(inspected && enemy.forecast ? { forecast: presentIntention(state, enemy.forecast, forecastQueuedBonus(enemy)) ?? undefined } : {}),
     })),
     players: state.players.map((player) => {
       const owned = player.controllerId === controllerId;

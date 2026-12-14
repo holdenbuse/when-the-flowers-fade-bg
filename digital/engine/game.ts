@@ -171,14 +171,14 @@ function threatFor(kind: RoomKind): RoomState["threat"] {
 
 function hintFor(kind: RoomKind): string {
   const hints: Partial<Record<RoomKind, string>> = {
-    library: "The Library. Restore it, or shop once each visit.",
+    library: "The Library. Open the shelves here. Ending the turn does not open them.",
     minor: "A smaller encounter.",
     combat: "A standard encounter.",
-    elite: "A harder encounter with more than one role.",
+    elite: "A harder encounter. After it is cleared, two treasures wait. Claim one.",
     sanctuary: "A quiet room. Restore it, or recover at higher complexity.",
     garden: "A garden. Restore it, or take its comfort at higher complexity.",
     treasury: "A treasury. Two treasures wait here. Claim one, or restore the room.",
-    discovery: "A discovery. Restore it, or draw from what it kept.",
+    discovery: "A discovery. Two treasures wait. Claim one, or restore the room.",
     research: "Research it before it can be restored.",
     risk: "A risk with three answers.",
     final: "The final chamber. It opens once enough rooms are restored.",
@@ -343,6 +343,11 @@ function fightReady(player: PlayerState, state: GameState): void {
 
 function inLibrary(state: GameState, player: PlayerState): boolean {
   return roomOf(state, player.roomId).kind === "library";
+}
+
+/** The shelves are a place you stand, not a phase that End Turn can open. */
+function shelvesOpen(state: GameState, player: PlayerState): boolean {
+  return (state.phase === "action" || state.phase === "library") && inLibrary(state, player) && livingEnemies(state, player.roomId).length === 0;
 }
 
 function equippedGear(state: GameState, player: PlayerState): string[] {
@@ -681,7 +686,7 @@ function playCard(state: GameState, player: PlayerState, command: Extract<Comman
   if (gear) {
     ready(player, state);
     const fromHand = inst.zone === "hand";
-    const fromLibrary = inst.zone === "discard" && state.phase === "library" && inLibrary(state, player);
+    const fromLibrary = inst.zone === "discard" && shelvesOpen(state, player);
     if (!fromHand && !fromLibrary) throw new RuleError("card", "Equip a card from your hand, or from your discard while you stand in the Library.");
   } else {
     fightReady(player, state);
@@ -847,11 +852,17 @@ function refreshLocks(state: GameState): void {
   }
 }
 
+function enterRoom(state: GameState, player: PlayerState, nextId: string): void {
+  if (player.roomId !== nextId) {
+    if (player.ward > 0) say(state, "ward", `${player.name}'s Ward fades on leaving the room.`, { targetId: player.id, amount: player.ward, sourceId: player.roomId });
+    player.ward = 0;
+  }
+  player.roomId = nextId;
+}
+
 function exploreRefresh(state: GameState): void {
   state.phase = "action";
   for (const player of state.players) {
-    if (!player.preserveWard) player.ward = 0;
-    player.preserveWard = false;
     player.finished = false;
     player.discardedThisRound = false;
     if (!player.downed) player.ap = economyProfile(state).refreshAp;
@@ -882,17 +893,22 @@ function resolveAuto(state: GameState, when: "round" | "enemy"): void {
 function endAction(state: GameState): void {
   for (const player of state.players) player.finished = false;
   if (combatContinues(state)) {
-    state.phase = state.libraryDiscovered ? "library" : "enemy";
-    if (state.phase === "enemy") runEnemyPhase(state);
-    return;
-  }
-  const inLibrary = state.players.some((player) => !player.downed && state.rooms.find((room) => room.id === player.roomId)?.kind === "library");
-  if (state.libraryDiscovered && inLibrary && !state.libraryVisitUsed) {
-    state.libraryVisitUsed = true;
-    state.phase = "library";
+    state.phase = "enemy";
+    runEnemyPhase(state);
     return;
   }
   exploreRefresh(state);
+}
+
+/** Leaves a Library phase that an older save opened. Opening the shelves does not change the phase. */
+function browse(state: GameState, open: boolean): void {
+  if (open || state.phase !== "library") return;
+  if (combatContinues(state)) {
+    state.phase = "enemy";
+    runEnemyPhase(state);
+    return;
+  }
+  state.phase = "action";
 }
 
 function runEnemyPhase(state: GameState): void {
@@ -937,8 +953,6 @@ function stepQueue(state: GameState): void {
 function cleanup(state: GameState): void {
   state.phase = "cleanup";
   for (const player of state.players) {
-    if (!player.preserveWard) player.ward = 0;
-    player.preserveWard = false;
     player.finished = false;
     player.reactionUsed = false;
     player.purchases = 0;
@@ -1259,7 +1273,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     fightReady(player, state);
     if (player.ap < 1) throw new RuleError("cost", "Defend costs 1 AP.");
     player.ap -= 1;
-    const gained = addWardPlayer(state, player, 2);
+    const gained = addWardPlayer(state, player, 1);
     say(state, "ward", `${player.name} defends for ${gained} Ward.`, { amount: gained, targetId: player.id });
     return;
   }
@@ -1271,7 +1285,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     if (next.kind === "final" && !state.finalUnlocked) throw new RuleError("move", "The final chamber is still locked.");
     if (player.ap < 1) throw new RuleError("cost", "Moving costs 1 AP.");
     player.ap -= 1;
-    player.roomId = next.id;
+    enterRoom(state, player, next.id);
     next.discovered = true;
     if (next.kind === "library") state.libraryDiscovered = true;
     say(state, "move", `${player.name} enters ${next.name}.`, { targetId: player.id, sourceId: next.id });
@@ -1332,6 +1346,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
   if (command.type === "travel") return fastTravel(state, player, command.roomId);
   if (command.type === "harmony") return spendHarmony(state, player, command.amount, command.enemyId);
   if (command.type === "claim") return claimTreasure(state, player, command.optionId);
+  if (command.type === "browse") return browse(state, command.open);
   if (command.type === "cleanse") {
     ready(player, state);
     if (!inLibrary(state, player)) throw new RuleError("library", "Only a hero standing in the Library can cleanse a card.");
@@ -1512,7 +1527,7 @@ function fastTravel(state: GameState, player: PlayerState, roomId: string): void
   const allowance = economyProfile(state).refreshAp;
   if (player.ap < allowance) throw new RuleError("cost", `Fast travel needs your full ${allowance} AP.`);
   player.ap = 0;
-  player.roomId = dest.id;
+  enterRoom(state, player, dest.id);
   dest.discovered = true;
   if (dest.kind === "library") state.libraryDiscovered = true;
   say(state, "move", `${player.name} travels to ${dest.name} and spends the turn.`, { targetId: player.id, sourceId: dest.id });
@@ -1585,8 +1600,7 @@ function claimTreasure(state: GameState, player: PlayerState, optionId: string):
 
 function buy(state: GameState, player: PlayerState, offerId: string): void {
   ready(player, state);
-  if (state.phase !== "library") throw new RuleError("phase", "The Library is closed.");
-  if (!inLibrary(state, player)) throw new RuleError("library", "Only a hero standing in the Library can buy.");
+  if (!shelvesOpen(state, player)) throw new RuleError("library", "Only a hero standing in the Library, with no enemies present, can buy.");
   if (player.purchases >= 2) throw new RuleError("purchase", "You have used both purchases.");
   const row = state.market.find((entry) => entry.offers.some((offer) => offer.id === offerId));
   const offer = row?.offers.find((entry) => entry.id === offerId);
@@ -1608,8 +1622,7 @@ function buy(state: GameState, player: PlayerState, offerId: string): void {
 
 function evolve(state: GameState, player: PlayerState, offerId: string): void {
   ready(player, state);
-  if (state.phase !== "library") throw new RuleError("phase", "The Library is closed.");
-  if (!inLibrary(state, player)) throw new RuleError("library", "Only a hero standing in the Library can evolve a card.");
+  if (!shelvesOpen(state, player)) throw new RuleError("library", "Only a hero standing in the Library, with no enemies present, can evolve a card.");
   if (player.purchases >= 2 || player.evolved) throw new RuleError("purchase", "Evolution uses a purchase, and only one evolution is allowed.");
   const row = state.market.find((entry) => entry.offers.some((offer) => offer.id === offerId));
   const offer = row?.offers.find((entry) => entry.id === offerId);
@@ -1643,9 +1656,8 @@ function drawableCount(state: GameState, player: PlayerState): number {
 }
 
 function retire(state: GameState, player: PlayerState, iid: string): void {
-  if (!inLibrary(state, player)) throw new RuleError("library", "Only a hero standing in the Library can retire a card.");
+  if (!shelvesOpen(state, player)) throw new RuleError("library", "Only a hero standing in the Library, with no enemies present, can retire a card.");
   ready(player, state);
-  if (state.phase !== "library") throw new RuleError("phase", "Retirement happens in the Library phase.");
   if (player.retiredOnce) throw new RuleError("retire", "You already retired a card this phase.");
   const inst = state.cards[iid];
   const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;

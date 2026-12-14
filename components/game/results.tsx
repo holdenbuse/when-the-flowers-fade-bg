@@ -85,12 +85,14 @@ export function ResultsScreen({ view, story, busy, onReplay }: { view: DigitalVi
           const hero = heroIdentity(player.heroId);
           return (
             // eslint-disable-next-line @next/next/no-img-element
-            <img key={player.id} src={spriteFor(player.heroId)} alt="" className={player.downed ? "is-downed" : ""} style={{ "--i": index, "--n": view.players.length, "--hero-glow": hero?.colors[2] } as CSSProperties} />
+            <img key={player.id} src={player.look?.sprite ?? spriteFor(player.heroId)} alt="" className={player.downed ? "is-downed" : ""} style={{ "--i": index, "--n": view.players.length, "--hero-glow": hero?.colors[2] } as CSSProperties} />
           );
         })}
       </div>
       <div className="results-panel">
         <Filigree />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img className="results-plate" src={victory ? "/art/scenes/story-victory.webp" : "/art/scenes/story-fading.webp"} alt="" />
         <span className="results-kicker">Story {story.numeral} · {story.title}</span>
         <h1 className="results-title">{victory ? "Victory" : "The Flowers Fade"}</h1>
         <div className="results-lines">{lines.map((line) => <p key={line}>{line}</p>)}</div>
@@ -109,7 +111,7 @@ export function ResultsScreen({ view, story, busy, onReplay }: { view: DigitalVi
           ))}
         </ul>
         <p className="results-settings">{difficultyName(view.settings.difficulty)} · {complexityName(view.settings.complexity)} · {durationMeta(view.settings.durationRooms).name}</p>
-        <ProgressionSummary sessionId={view.id} active={Boolean(view.outcome)} />
+        {view.practice ? <p className="small">Practice stays on this table. It is not written into the Book of Memories.</p> : <ProgressionSummary sessionId={view.id} active={Boolean(view.outcome)} />}
         <div className="results-actions">
           <button type="button" className="btn-gold" disabled={busy} onClick={onReplay}><Glyph name="play" size={16} />Play again</button>
           <Link className="btn-ghost" href="/digital">New adventure</Link>

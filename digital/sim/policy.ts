@@ -129,6 +129,14 @@ export function chooseCommand(state: GameState, seatId: string, serial: number, 
     if (accepts(state, command, seatId)) return command;
   }
   if (accepts(state, { id, type: "restore" }, seatId)) return { id, type: "restore" };
+  if (room?.kind === "library" && foes.length === 0 && player.purchases < 1) {
+    const offers = state.market.flatMap((row) => row.offers).sort((a, b) => a.price - b.price);
+    for (const offer of offers) {
+      if (offer.price > player.essence) continue;
+      const command: Command = { id, type: "buy", offerId: offer.id };
+      if (accepts(state, command, seatId)) return command;
+    }
+  }
   const goal = destination(state, player);
   if (goal && goal !== player.roomId && player.ap > 0) {
     const step = path(state, player.roomId, goal)[0];

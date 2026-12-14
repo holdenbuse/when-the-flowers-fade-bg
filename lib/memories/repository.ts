@@ -278,7 +278,7 @@ export async function commitJournal(tx: MemoriesTx, journal: AdventureJournal, n
   if (existing) return existing;
   const profile = await tx.getProfile(journal.profileId);
   if (!profile) return journal;
-  const levelBefore = profile.peakLevel;
+  const levelBefore = journal.levelBefore;
   creditJournal(profile, journal);
   syncRewards(profile, now);
   const completed = evaluateAchievements(profile, now);

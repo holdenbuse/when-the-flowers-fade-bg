@@ -97,8 +97,7 @@ describe("castle equipment, travel, essence, harmony, and treasure", () => {
     let state = createGame(options("shop", ["orin"], { settings: { difficulty: 1, complexity: 1, durationRooms: 4 } }));
     const library = state.rooms.find((room) => room.kind === "library")!;
     state = play(state, { id: "walk", type: "move", roomId: library.id });
-    state = play(state, { id: "fin", type: "finish" });
-    expect(state.phase).toBe("library");
+    expect(state.phase).toBe("action");
     state.players[0]!.roomId = "room-0";
     state.players[0]!.essence = 15;
     const offer = state.market[0]!.offers[0]!;

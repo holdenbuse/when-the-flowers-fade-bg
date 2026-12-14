@@ -96,7 +96,7 @@ export function LibraryScreen() {
             </div>
           </div>
           {tab !== "all" ? (
-            <p className="lib-theme"><CollectionEmblem emblem={COLLECTIONS[tab].emblem} size={18} /><b>{COLLECTIONS[tab].name}.</b> {COLLECTIONS[tab].theme}</p>
+            <p className="lib-theme" style={COLLECTIONS[tab].banner ? { backgroundImage: `url(${COLLECTIONS[tab].banner})` } : undefined}><CollectionEmblem emblem={COLLECTIONS[tab].emblem} size={18} /><b>{COLLECTIONS[tab].name}.</b> {COLLECTIONS[tab].theme}</p>
           ) : null}
           <p className="small muted lib-count" aria-live="polite">{shown.length} {shown.length === 1 ? "card" : "cards"}</p>
           <div className="lib-grid">

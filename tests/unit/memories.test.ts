@@ -7,11 +7,11 @@ import type { EnemyState, GameState, HeroId } from "@/digital/engine/types";
 import { evaluateAchievements } from "@/lib/memories/achievements";
 import { collectionCategories } from "@/lib/memories/collection";
 import { ACCOUNT_CURVE, MASTERY_CURVE } from "@/lib/memories/config";
-import { cosmeticById, isEquippable, pendingArtwork } from "@/lib/memories/definitions";
+import { allCosmeticDefs, cosmeticById, isEquippable, pendingArtwork } from "@/lib/memories/definitions";
 import { levelFromXp, prestigeRank, roman, shownLevel, xpForNextLevel, xpToReachLevel } from "@/lib/memories/levels";
 import { assignLocal, distinctPlayers, joinLobby, planStart, releaseSeat, selectCharacter, setReady, updateLobbySettings } from "@/lib/memories/lobby";
 import { emptyLedger, observe } from "@/lib/memories/observe";
-import { createProfile } from "@/lib/memories/profile";
+import { createProfile, syncRewards } from "@/lib/memories/profile";
 import { MemoryRepository, commitAwards } from "@/lib/memories/repository";
 import { deviceCookieOptions } from "@/lib/memories/security";
 import { resetDeviceLinks } from "@/lib/memories/device-link";
@@ -226,10 +226,13 @@ describe("awards and lobbies", () => {
 
 describe("rewards do not invent power or unfinished art", () => {
   it("blocks unfinished cosmetics and planned achievements", () => {
-    const card = cosmeticById("account.card-back.enchanted-garden-card-back") ?? pendingArtwork().find((entry) => entry.category === "card-back");
-    expect(card).toBeTruthy();
-    expect(isEquippable(card!)).toBe(false);
-    expect(isEquippable({ ...card!, representation: "ready" })).toBe(true);
+    const unfinished = pendingArtwork().find((entry) => entry.category === "emote");
+    expect(unfinished).toBeTruthy();
+    expect(isEquippable(unfinished!)).toBe(false);
+    expect(isEquippable({ ...unfinished!, representation: "ready", category: "card-back" })).toBe(true);
+    const card = cosmeticById("account.card-back.enchanted-garden-card-back");
+    expect(card?.representation).toBe("ready");
+    expect(isEquippable(card!)).toBe(true);
     const profile = createProfile(A, "PUBLIC2", NOW);
     profile.flags["brilliant-cooperation"] = true;
     profile.flags["prince-sovereign"] = true;
@@ -242,6 +245,27 @@ describe("rewards do not invent power or unfinished art", () => {
     profile.lifetime.victories = 0;
     evaluateAchievements(profile, NOW);
     expect(profile.achievements["first-blossom"]?.completedAt).toBe(earned);
+  });
+
+  it("shows the named portrait once and labels each hero's Seedling rank", () => {
+    const defs = allCosmeticDefs();
+    expect(defs.some((entry) => entry.name === "Orin portrait")).toBe(true);
+    expect(defs.some((entry) => /original portrait|original emblem/i.test(entry.name))).toBe(false);
+    const seedlings = defs.filter((entry) => entry.category === "title" && entry.name.endsWith("Seedling")).map((entry) => entry.name);
+    expect(seedlings).toContain("Orin Seedling");
+    expect(new Set(seedlings).size).toBe(seedlings.length);
+    expect(defs.filter((entry) => entry.category === "title" && entry.name === "Wanderer")).toHaveLength(1);
+    expect(defs.some((entry) => entry.name === "Mythic Wanderer")).toBe(true);
+    expect(defs.some((entry) => entry.name === "Lone Wanderer")).toBe(true);
+    const profile = createProfile(A, "BOOK", NOW);
+    expect(profile.equipped.portraitId).toBe("portrait.orin");
+    expect(profile.equipped.titleId).toBe("account.title.wanderer");
+    expect(profile.cosmetics["portrait.orin"]).toBeTruthy();
+    expect(profile.cosmetics["character.orin.title.seedling"]).toBeTruthy();
+    expect(Object.keys(profile.cosmetics).some((id) => id.includes("original-portrait"))).toBe(false);
+    profile.equipped.portraitId = "character.orin.portrait.original-portrait-and-emblem";
+    syncRewards(profile, NOW);
+    expect(profile.equipped.portraitId).toBe("portrait.orin");
   });
 
   it("stores collection pictures as files that exist", () => {

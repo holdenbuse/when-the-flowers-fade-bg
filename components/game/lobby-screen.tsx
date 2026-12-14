@@ -22,6 +22,9 @@ interface LobbyMember {
   profileId: string;
   displayName: string;
   portraitId: string | null;
+  title?: string | null;
+  badges?: string[];
+  outfits?: Record<string, string>;
   level: number | null;
 }
 
@@ -122,11 +125,14 @@ export function LobbyScreen({ code }: { code: string }) {
   const mine = lobby?.seats.find((seat) => seat.profileId === me && !seat.local) ?? null;
   const taken = new Set(lobby?.seats.map((seat) => seat.heroId).filter(Boolean));
   const hero = HEROES[focus];
+  const focusSeat = lobby?.seats.find((seat) => seat.heroId === focus);
+  const focusOwner = focusSeat?.profileId ? lobby?.members.find((entry) => entry.profileId === focusSeat.profileId) : lobby?.members.find((entry) => entry.profileId === me);
+  const spotlightFace = focusOwner?.outfits?.[focus] ?? portraitFor(focus);
 
   return (
     <ScreenShell backdrop="/art/environments/grand-hall.webp" title="Adventure Lobby" kicker="Everyone chooses a hero" theme="story">
-      <div className="book-layout">
-        <Plate>
+      <div className="book-layout lobby-board">
+        <Plate className="lobby-code">
           <span className="field-label"><Glyph name="lock" size={14} /> Join code</span>
           <p className="book-code" aria-label="Join code">{code}</p>
           <p className="small muted">Share this code. It opens this lobby only. It is not a profile password.</p>
@@ -140,10 +146,12 @@ export function LobbyScreen({ code }: { code: string }) {
             const seat = lobby?.seats.find((entry) => entry.heroId === id);
             const yours = seat?.profileId === me;
             const reserved = Boolean(seat && !yours);
+            const owner = seat?.profileId ? lobby?.members.find((entry) => entry.profileId === seat.profileId) : null;
+            const face = owner?.outfits?.[id] ?? (yours ? lobby?.members.find((entry) => entry.profileId === me)?.outfits?.[id] : null) ?? portraitFor(id);
             return (
               <button key={id} type="button" className={`hero-pick${yours ? " is-chosen" : ""}${focus === id ? " is-focus" : ""}`} disabled={pending || reserved} aria-pressed={yours} onClick={() => { setFocus(id); if (!reserved) void act("choose", { heroId: id }); }} onMouseEnter={() => setFocus(id)}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={portraitFor(id)} alt="" />
+                <img src={face} alt="" />
                 <span className="pick-name">{identity.name}</span>
                 <span className="pick-tag">{reserved ? "Reserved" : yours ? "You" : `Mastery ${mastery[id] ?? 1}`}</span>
               </button>
@@ -152,7 +160,7 @@ export function LobbyScreen({ code }: { code: string }) {
         </div>
         <Plate className="hero-spotlight">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="spot-sprite" src={portraitFor(focus)} alt="" />
+          <img className="spot-sprite" src={spotlightFace} alt="" />
           <div>
             <h2>{hero.name}</h2>
             <p>{hero.identity}</p>
@@ -161,7 +169,7 @@ export function LobbyScreen({ code }: { code: string }) {
             <p className="small">{mine?.heroId === focus ? "You have this hero." : taken.has(focus) ? "Another player has this hero." : "Available until someone reserves it."}</p>
           </div>
         </Plate>
-        <Plate>
+        <Plate className="lobby-party">
           <h2>Party</h2>
           <ul className="book-list">
             {(lobby?.seats ?? []).map((seat) => {
@@ -170,7 +178,7 @@ export function LobbyScreen({ code }: { code: string }) {
               return (
                 <li key={seat.id}>
                   <b>{name}</b>
-                  <span>{member ? member.displayName : "Waiting"}{member?.level ? ` · Level ${member.level}` : ""}{seat.local ? " · Same device" : ""}{seat.ready ? " · Ready" : seat.profileId ? " · Choosing" : ""}</span>
+                  <span>{member ? member.displayName : "Waiting"}{member?.title ? ` · ${member.title}` : ""}{member?.level ? ` · Level ${member.level}` : ""}{member?.badges?.length ? ` · ${member.badges.join(", ")}` : ""}{seat.local ? " · Same device" : ""}{seat.ready ? " · Ready" : seat.profileId ? " · Choosing" : ""}</span>
                   {seat.profileId === me ? <button type="button" className="btn-ghost small" disabled={pending} onClick={() => void act("clear", { seatId: seat.id })}>Release</button> : null}
                 </li>
               );

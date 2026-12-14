@@ -11,7 +11,7 @@ export type AmbienceKey = "hall" | "library" | "garden" | "crystal" | "spirit" |
 export type SfxKey =
   | "hover" | "select" | "cancel" | "error" | "draw" | "discard" | "play" | "hit" | "heavy-hit" | "ward" | "ward-break" | "heal"
   | "growth" | "radiance" | "resonance" | "echo" | "fate" | "momentum" | "petal" | "familiar" | "harmony" | "purchase" | "evolve"
-  | "restore" | "discover" | "intention" | "enemy-act" | "enemy-down" | "boss-phase" | "boss-intro" | "turn" | "page" | "fading-up" | "fading-down" | "victory" | "defeat" | "move" | "confirm";
+  | "restore" | "discover" | "intention" | "enemy-act" | "enemy-down" | "boss-phase" | "boss-intro" | "turn" | "page" | "fading-up" | "fading-down" | "victory" | "defeat" | "move" | "confirm" | "treasure" | "treasure-rare" | "travel";
 
 interface Theme {
   bpm: number;
@@ -509,6 +509,9 @@ class AudioDirector {
       case "boss-intro": this.timpani(t, midi(29), 0.6, d); this.timpani(t + 0.45, midi(29), 0.6, d); for (const n of [48, 55, 63]) this.horn(t + 0.9, midi(n), 1.6, 0.09, d); break;
       case "turn": arp([74, 79], 0.08, 0.07, "bell"); break;
       case "move": this.noiseBurst(t, 0.5, 0.06, d, "lowpass", 600); arp([74, 81], 0.1, 0.05); break;
+      case "travel": arp([72, 79, 84, 91], 0.07, 0.08, "bell"); this.pad(t, midi(67), 1.2, 0.05, d); break;
+      case "treasure": arp([76, 81, 84, 88], 0.05, 0.08, "bell"); this.harp(t + 0.22, midi(93), 0.06, d); break;
+      case "treasure-rare": this.choir(t, midi(62), 1.6, 0.06, d); this.choir(t, midi(69), 1.6, 0.05, d); arp([74, 81, 86, 93, 98], 0.08, 0.08, "bell"); break;
       case "fading-up": this.choir(t, midi(50), 2.2, 0.06, d); this.bass(t, midi(38), 1.5, 0.12, d); break;
       case "fading-down": arp([72, 79, 84], 0.12, 0.06, "bell"); break;
       case "victory": for (const [i, n] of [62, 66, 69, 74, 78, 81, 86].entries()) this.horn(t + i * 0.12, midi(n), 0.6, 0.07, d); arp([86, 90, 93, 98], 0.1, 0.07, "bell"); break;

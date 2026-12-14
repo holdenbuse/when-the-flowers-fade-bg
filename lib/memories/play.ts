@@ -3,7 +3,7 @@ import { buildJournal, journalProfiles } from "@/lib/memories/journal";
 import { crystalArchitectFlag, emptyLedger, isProfileId, observe, sessionKeyOf } from "@/lib/memories/observe";
 import { commitAwards, commitJournal } from "@/lib/memories/repository";
 import { memoriesRepository } from "@/lib/memories/runtime";
-import type { AdventureOutcome, SessionLedger } from "@/lib/memories/types";
+import type { AdventureOutcome, ProfileRecord, SessionLedger } from "@/lib/memories/types";
 import { storyFor } from "@/lib/presentation/stories";
 
 export function beginLedger(sessionId: string, options: CreateOptions, now = new Date().toISOString(), run = 1): SessionLedger {
@@ -23,6 +23,7 @@ export async function noteProgress(input: {
   seatId: string | null;
   outcome?: AdventureOutcome | null;
 }): Promise<SessionLedger> {
+  if (input.after.practice) return input.ledger;
   const now = new Date().toISOString();
   let ledger = observe({ ...input, now });
   ledger = crystalArchitectFlag(ledger, input.after, now);
@@ -32,6 +33,13 @@ export async function noteProgress(input: {
   try {
     const repo = memoriesRepository();
     await repo.transaction(async (tx) => {
+      const prior = new Map<string, { peakLevel: number; mastery: ProfileRecord["mastery"] }>();
+      if (shouldJournal && outcome) {
+        for (const profileId of journalProfiles(ledger)) {
+          const profile = await tx.getProfile(profileId);
+          if (profile) prior.set(profile.id, { peakLevel: profile.peakLevel, mastery: structuredClone(profile.mastery) });
+        }
+      }
       const pendingProfiles = [...new Set(ledger.pending.map((award) => award.profileId))];
       for (const profileId of pendingProfiles) {
         await commitAwards(tx, profileId, ledger.pending.filter((award) => award.profileId === profileId), now);
@@ -46,7 +54,7 @@ export async function noteProgress(input: {
         const allAwards = [];
         for (const profile of profiles) allAwards.push(...await tx.awardsFor(profile.id, sessionKeyOf(ledger)));
         for (const profile of profiles) {
-          const journal = buildJournal({ profile, profiles, ledger, state: input.after, awards: allAwards, outcome, now });
+          const journal = buildJournal({ profile, profiles, ledger, state: input.after, awards: allAwards, outcome, now, prior: prior.get(profile.id) });
           await commitJournal(tx, journal, now);
         }
         ledger.journaled = true;

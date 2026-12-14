@@ -142,7 +142,7 @@ These names are stand-ins. The manual does not list the official room cards.
 
 - [ ] Night castle — `public/art/scenes/castle-night.webp` (svg fallback already used)
 - [ ] Library archive — `public/art/scenes/archive.webp` (svg fallback already used)
-- [ ] Menu forest background — painted into the page. A replacement scene can use `public/art/scenes/menu.webp` once a screen is pointed at it.
+- [x] Menu painting — `public/art/scenes/menu.webp`
 
 ## Frames, icons, and decoration
 
@@ -169,18 +169,22 @@ Treasures are instructions, not cards. Optional art:
 - [ ] Treasure webp files, if the table wants them
 - [ ] No gameplay file edited in order to swap a picture
 
-## Presentation layer
+## Presentation art
 
-The immersive game reads these files in addition to the portraits and enemy illustrations above.
+The immersive game reads these files in addition to the portraits and enemy illustrations above. Replacing a file does not require an engine change.
 
-- Hero stage sprites — `public/art/sprites/<hero-id>.webp`. Transparent full-body cut-outs.
-- Enemy stage sprites — `public/art/enemy-sprites/<id>.webp`, for example `C03.webp`. Optional. If the file is missing or fails to load, the stage uses the framed illustration from `public/art/enemies`.
-- Boss stage sprites — `public/art/boss-sprites/<boss-id>.webp`. Optional. If missing, the stage uses `public/art/bosses/<boss-id>.webp`.
-- Room paintings — `public/art/environments/grand-hall.webp`, `library.webp`, `nature.webp`, `crystal.webp`, `spirit.webp`, `royal.webp`, `fading.webp`, `observatory.webp`, `final.webp`.
-- Castle map — `public/art/environments/castle-map.webp`.
-- Menu painting — `public/art/scenes/heroes.webp`.
-- Card motifs — `public/art/cards/*.webp`. Shared by many cards. The frame, emblem, and name tell collections apart.
+- Hero stage sprites — `public/art/sprites/<hero-id>.webp`.
+- Outfit portraits — `public/art/outfits/<hero>/<slug>.webp`. Outfit stage sprites — `public/art/outfit-sprites/<hero>/<slug>.webp`. One pair for each exclusive outfit at character levels 50, 100, 200, 500, and 1000.
+- Enemy stage sprites — `public/art/enemy-sprites/<id>.webp`. If the file is missing, the stage uses the framed illustration.
+- Boss paintings — `public/art/bosses/<boss-id>.webp`. A missing `public/art/boss-sprites/<id>.webp` shows that painting on the stage.
+- Rooms — `public/art/environments/`, including `treasury.webp`, `sanctuary.webp`, and `discovery.webp`.
+- Story plates — `public/art/scenes/story-protect.webp`, `story-fading.webp`, `story-enter.webp`, `story-victory.webp`.
+- Card motifs — `public/art/cards/*.webp`. Shared by mechanical identity (hero signature, harmony, conversion, enchant, reaction, legendary, and the older motifs). There is no unique painting per card.
+- Card backs — `public/art/card-backs/*.webp`.
+- Familiars — `public/art/familiars/{butterfly,cloud,dragon,fairy,starlight}.webp`.
+- Collection banners — `public/art/collections/{foundations,arcane,artificer,forbidden,legendary}.webp`.
+- Treasure paintings — `public/art/treasures/TRS-*.webp`. Containers — `public/art/treasures/containers/`.
 
 Cut-outs that were not good enough to ship, so the framed illustration is used instead: N01, N10, S06, S10, R10, F03, F07, F09, F10.
 
-Boss files in `public/art/bosses` are vector placeholders. Replacing `hollow-king.webp` and the other 29 files is the highest-value art change. Do not edit gameplay code to swap a picture.
+Still not drawn, so the Book of Memories will not offer Equip: victory poses, animated portraits, animated environments, character musical motifs, most effect cosmetics, and the account level 1000 ensemble.

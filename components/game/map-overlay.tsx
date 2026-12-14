@@ -52,6 +52,8 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
 }) {
   const [zoom, setZoom] = useState(1);
   const [note, setNote] = useState<string | null>(null);
+  const [pickedId, setPickedId] = useState<string | null>(currentRoomId);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const [seen] = useState<Set<string>>(() => {
     if (typeof window === "undefined") return new Set();
     try {
@@ -82,6 +84,7 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
   }
 
   function travel(room: Room) {
+    setPickedId(room.id);
     if (!current || !current.links.includes(room.id)) {
       setNote(room.id === current?.id ? "You are here." : "That room is not connected to yours.");
       audio().sfx("error");
@@ -153,7 +156,7 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
                     <span className="map-party">
                       {party.map((player) => (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img key={player.id} src={portraitFor(player.heroId)} alt="" title={player.name} style={{ borderColor: heroIdentity(player.heroId)?.colors[0] }} />
+                        <img key={player.id} src={player.look?.portrait ?? portraitFor(player.heroId)} alt="" title={player.name} style={{ borderColor: heroIdentity(player.heroId)?.colors[0] }} />
                       ))}
                     </span>
                   ) : null}
@@ -163,11 +166,37 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
           </div>
         </div>
         <footer className="map-foot">
-          {note ? <p role="status">{note}</p> : <p>A connected room costs 1 AP. The Grand Hall and a Library you have found can be traveled to for your whole turn, if you still have all of your AP and you are not in a fight.</p>}
+          {(() => {
+            const picked = view.rooms.find((room) => room.id === pickedId);
+            if (!picked) return note ? <p role="status">{note}</p> : <p>Choose a room. A connected room costs 1 AP.</p>;
+            const env = environmentFor(picked);
+            const foes = picked.discovered ? view.enemies.filter((enemy) => enemy.roomId === picked.id && !enemy.defeated) : [];
+            const linked = Boolean(current?.links.includes(picked.id));
+            return (
+              <div className="map-preview">
+                <span className="map-preview-art" style={{ backgroundImage: `url(${picked.discovered || picked.preview ? env.src : MAP_BACKDROP})` }} />
+                <div>
+                  <b>{picked.discovered ? picked.name : "Unexplored"}</b>
+                  <span>{KIND_LABEL[picked.kind] ?? picked.kind}{picked.discovered && picked.rewardHint ? ` · ${picked.rewardHint}` : ""}</span>
+                  <span>{picked.restored ? "Restored." : picked.lost ? "Lost, still passable." : foes.length ? `${foes.length} ${foes.some((enemy) => enemy.boss) ? "foes, including a boss" : "foes"}.` : picked.discovered ? "Quiet." : "Hidden until someone enters."}</span>
+                  {picked.treasures.length ? <span>{picked.treasures.length} unclaimed {picked.treasures.length === 1 ? "treasure" : "treasures"}.</span> : null}
+                  {note ? <span role="status">{note}</span> : <span>{linked ? "Travel costs 1 AP." : picked.id === currentRoomId ? "You are here." : "Not connected to your room."}</span>}
+                </div>
+              </div>
+            );
+          })()}
           {onFastTravel ? (
             <span className="gear-row">
               {view.rooms.filter((room) => room.discovered && (room.kind === "entrance" || room.kind === "library") && room.id !== currentRoomId).map((room) => (
-                <button key={room.id} type="button" className="act-btn" onClick={() => onFastTravel(room.id)}>{room.kind === "library" ? "Travel to the Library" : "Travel to the Grand Hall"}</button>
+                confirmId === room.id ? (
+                  <span key={room.id} className="travel-confirm">
+                    <span>{room.kind === "library" ? "The Library" : "The Grand Hall"} costs your whole turn, {view.actionAp} AP, and only while you are not in a fight.</span>
+                    <button type="button" className="act-btn" onClick={() => onFastTravel(room.id)}>Confirm</button>
+                    <button type="button" className="act-btn" onClick={() => setConfirmId(null)}>Cancel</button>
+                  </span>
+                ) : (
+                  <button key={room.id} type="button" className={`act-btn travel-${room.kind}`} onClick={() => { setConfirmId(room.id); audio().sfx("select"); }}>{room.kind === "library" ? "Travel to the Library" : "Travel to the Grand Hall"}<small>{view.actionAp} AP</small></button>
+                )
               ))}
             </span>
           ) : null}

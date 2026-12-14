@@ -75,6 +75,8 @@ export function hurtPlayer(state: GameState, player: PlayerState, raw: number, s
     player.hp = 0;
     player.downed = true;
     say(state, "downed", `${player.name} is down.`, { targetId: player.id, sourceId, amount: hp, absorbed });
+  } else if (hp === 0 && absorbed > 0) {
+    say(state, "damage", `${player.name}'s Ward absorbs ${absorbed}. No HP is lost.`, { targetId: player.id, sourceId, amount: 0, absorbed });
   } else {
     say(state, "damage", `${player.name} takes ${hp} damage${absorbed ? ` (${absorbed} absorbed by Ward)` : ""}.`, { targetId: player.id, sourceId, amount: hp, absorbed });
   }

@@ -15,6 +15,8 @@ export function buildJournal(input: {
   awards: StoredAward[];
   outcome: AdventureOutcome;
   now: string;
+  /** Account and mastery levels from before this adventure's awards were applied. */
+  prior?: { peakLevel: number; mastery: ProfileRecord["mastery"] };
 }): AdventureJournal {
   const { profile, ledger, state } = input;
   const mine = ledger.assignments.filter((entry) => entry.profileId === profile.id);
@@ -101,11 +103,14 @@ export function buildJournal(input: {
     })),
     accountXp: accountXp.toString(),
     masteryXp: [...mastery.entries()].map(([characterId, xp]) => {
-      const record = profile.mastery[characterId as HeroId];
-      const after = record ? shownLevel(record.xp, record.peakLevel, MASTERY_CURVE).level : 1;
-      return { characterId, xp: xp.toString(), levelBefore: after, levelAfter: after };
+      const hero = characterId as HeroId;
+      const record = profile.mastery[hero];
+      const earlier = input.prior?.mastery[hero];
+      const before = earlier ? shownLevel(earlier.xp, earlier.peakLevel, MASTERY_CURVE).level : 1;
+      const after = record ? shownLevel(record.xp, record.peakLevel, MASTERY_CURVE).level : before;
+      return { characterId, xp: xp.toString(), levelBefore: before, levelAfter: after };
     }),
-    levelBefore: shownLevel(profile.accountXp, profile.peakLevel, ACCOUNT_CURVE).level,
+    levelBefore: input.prior?.peakLevel ?? shownLevel(profile.accountXp, profile.peakLevel, ACCOUNT_CURVE).level,
     levelAfter: shownLevel(profile.accountXp, profile.peakLevel, ACCOUNT_CURVE).level,
     achievements: Object.entries(profile.achievements).filter(([, state]) => state.completedAt && Date.parse(state.completedAt) >= started).map(([id]) => id),
     discoveries: Object.values(profile.discoveries).filter((entry) => Date.parse(entry.at) >= started).map((entry) => ({ category: entry.category, entryId: entry.entryId })),

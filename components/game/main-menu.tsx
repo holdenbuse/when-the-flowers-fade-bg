@@ -13,6 +13,8 @@ import { portraitFor } from "@/lib/presentation/heroes";
 import { storyFor } from "@/lib/presentation/stories";
 import { GROUP_ART } from "@/lib/presentation/world";
 
+const MENU_SCENE = "/art/scenes/menu.webp";
+
 interface Listed {
   id: string;
   round: number;
@@ -74,7 +76,7 @@ export function MainMenu() {
   const latest = open[0] ?? null;
 
   return (
-    <div className="main-menu" style={{ "--group": `url(${GROUP_ART})` } as React.CSSProperties}>
+    <div className="main-menu" style={{ "--group": `url(${MENU_SCENE})`, "--party": `url(${GROUP_ART})` } as React.CSSProperties}>
       <span className="menu-art" aria-hidden />
       <span className="menu-glow" aria-hidden />
       <span className="menu-petals" aria-hidden>{Array.from({ length: 14 }, (_, i) => <i key={i} style={{ "--i": i } as React.CSSProperties} />)}</span>

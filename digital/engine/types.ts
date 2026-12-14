@@ -401,6 +401,7 @@ export type Command =
   | { id: string; type: "unequip"; cardIid: string }
   | { id: string; type: "harmony"; amount: 2 | 3 | 5 | 6; enemyId?: string }
   | { id: string; type: "claim"; optionId: string }
+  | { id: string; type: "browse"; open: boolean }
   | { id: string; type: "surrender" }
   | { id: string; type: "continue" }
   | { id: string; type: "pause"; paused: boolean };

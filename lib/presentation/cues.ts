@@ -1,6 +1,7 @@
 import type { PresentedEvent } from "@/digital/server/view";
 import type { SfxKey } from "@/lib/presentation/audio";
 import { collectionOf, defOf } from "@/lib/presentation/cards";
+import { TREASURES } from "@/digital/content/treasures";
 
 /**
  * A cue is a presentation of one engine event that already happened.
@@ -77,7 +78,12 @@ export function cueFor(event: PresentedEvent): Cue | null {
     case "fizzle": return { ...base, kind: "fizzle" };
     case "spawn": return { ...base, kind: "spawn", sfx: "intention" };
     case "restore": return { ...base, kind: "restore", sfx: "restore", major: true };
-    case "move": return { ...base, kind: "move", sfx: "move" };
+    case "move": return { ...base, kind: "move", sfx: /travels to/.test(event.text) ? "travel" : "move" };
+    case "treasure": {
+      const found = TREASURES.find((entry) => event.text.includes(entry.name));
+      const legendary = found?.rarity === "legendary" || found?.rarity === "epic";
+      return { ...base, kind: "reward", sfx: legendary ? "treasure-rare" : "treasure", major: found?.rarity === "legendary" };
+    }
     case "buy": return { ...base, kind: "buy", sfx: "purchase" };
     case "evolve": return { ...base, kind: "evolve", sfx: "evolve", major: true };
     case "draw": return { ...base, kind: "draw", sfx: "draw" };

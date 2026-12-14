@@ -33,7 +33,7 @@ export interface CosmeticDef {
   note?: string;
 }
 
-const EQUIP = new Set<CosmeticCategory>(["title", "badge", "portrait", "background", "border", "card-back", "theme"]);
+const EQUIP = new Set<CosmeticCategory>(["title", "badge", "portrait", "background", "border", "card-back", "theme", "outfit", "cursor"]);
 
 export function isEquippable(def: CosmeticDef): boolean {
   return def.representation === "ready" && EQUIP.has(def.category);
@@ -60,20 +60,20 @@ interface MilestoneInput {
 const ACCOUNT_ROWS: MilestoneInput[] = [
   { level: 1, title: "Wanderer", badge: "Seed", cosmetic: "Original profile theme", category: "theme", representation: "ready", preview: { kind: "css", value: "theme-original" } },
   { level: 5, title: "Castle Guest", badge: "Castle Gate", cosmetic: "Botanical profile border", category: "border", representation: "ready", preview: { kind: "css", value: "border-botanical" } },
-  { level: 10, title: "Adventurer", badge: "Compass", cosmetic: "Enchanted Garden card back", category: "card-back", representation: "awaiting-art", preview: { kind: "css", value: "placeholder-botanical" }, note: "Placeholder pattern. The garden card back is not drawn yet." },
-  { level: 15, title: "Explorer", badge: "Golden Key", cosmetic: "Floating petal cursor", category: "cursor", representation: "awaiting-art", preview: { kind: "glyph", value: "petal" }, note: "A custom cursor is not available yet." },
-  { level: 20, title: "Keeper of Memories", badge: "Ancient Book", cosmetic: "Animated garden profile background", category: "background", representation: "ready", preview: { kind: "environment", value: "nature" }, note: "Uses the existing garden painting until an animated background exists." },
+  { level: 10, title: "Adventurer", badge: "Compass", cosmetic: "Enchanted Garden card back", category: "card-back", representation: "ready", preview: { kind: "image", value: "/art/card-backs/enchanted-garden.webp" } },
+  { level: 15, title: "Explorer", badge: "Golden Key", cosmetic: "Floating petal cursor", category: "cursor", representation: "ready", preview: { kind: "css", value: "cursor-petal" }, note: "A petal follows the pointer. It does not hide buttons." },
+  { level: 20, title: "Keeper of Memories", badge: "Ancient Book", cosmetic: "Animated garden profile background", category: "background", representation: "awaiting-art", preview: { kind: "environment", value: "nature" }, note: "The garden painting is the preview. The background does not animate yet, so it cannot be equipped." },
   { level: 25, title: "Spellweaver", badge: "Magic Star", cosmetic: "Arcane card-play effect", category: "effect", representation: "awaiting-art", preview: { kind: "glyph", value: "sparkle" } },
   { level: 30, title: "Guardian of the Castle", badge: "Silver Shield", cosmetic: "Silver floral frame", category: "border", representation: "ready", preview: { kind: "css", value: "border-silver" } },
   { level: 40, title: "Dreamwalker", badge: "Crescent Moon", cosmetic: "Starlight selection effects", category: "effect", representation: "awaiting-art", preview: { kind: "glyph", value: "sparkle" } },
   { level: 50, title: "Master of Magic", badge: "Golden Flower", cosmetic: "Golden Library interface theme", category: "theme", representation: "ready", preview: { kind: "css", value: "theme-library" } },
   { level: 60, title: "Lightbringer", badge: "Rising Sun", cosmetic: "Radiant victory animation", category: "effect", representation: "awaiting-art", preview: { kind: "glyph", value: "lily" } },
-  { level: 75, title: "Grandmaster", badge: "Crystal Crown", cosmetic: "Animated celestial card back", category: "card-back", representation: "awaiting-art", preview: { kind: "css", value: "placeholder-celestial" } },
+  { level: 75, title: "Grandmaster", badge: "Crystal Crown", cosmetic: "Animated celestial card back", category: "card-back", representation: "ready", preview: { kind: "image", value: "/art/card-backs/celestial.webp" }, note: "The celestial back shimmers. It is a still painting with a light sweep, not a new animation file." },
   { level: 100, title: "Archmage", badge: "Celestial Eye", cosmetic: "Enchanted castle profile scene", category: "background", representation: "ready", preview: { kind: "environment", value: "grand-hall" } },
   { level: 150, title: "Ascendant", badge: "Phoenix", cosmetic: "Animated phoenix profile emblem", category: "emblem", representation: "awaiting-art", preview: { kind: "glyph", value: "sparkle" } },
   { level: 200, title: "Living Legend", badge: "Legendary Crown", cosmetic: "Legendary golden interface accents", category: "theme", representation: "ready", preview: { kind: "css", value: "theme-legend" } },
-  { level: 300, title: "Mythic Wanderer", badge: "Constellation", cosmetic: "Cosmic card-back collection", category: "card-back", representation: "awaiting-art", preview: { kind: "css", value: "placeholder-cosmic" } },
-  { level: 500, title: "Eternal Guardian", badge: "Eternal Tree", cosmetic: "Animated eternal garden background", category: "background", representation: "ready", preview: { kind: "environment", value: "nature" }, note: "Uses the existing garden painting. The animated garden is not drawn yet." },
+  { level: 300, title: "Mythic Wanderer", badge: "Constellation", cosmetic: "Cosmic card-back collection", category: "card-back", representation: "ready", preview: { kind: "image", value: "/art/card-backs/cosmic.webp" } },
+  { level: 500, title: "Eternal Guardian", badge: "Eternal Tree", cosmetic: "Animated eternal garden background", category: "background", representation: "awaiting-art", preview: { kind: "environment", value: "nature" }, note: "The garden painting is the preview. The animated garden is not drawn yet, so it cannot be equipped." },
   { level: 750, title: "Beyond the Fading", badge: "Black-and-Gold Flower", cosmetic: "Transforming light-and-shadow theme", category: "theme", representation: "ready", preview: { kind: "css", value: "theme-fade" } },
   { level: 1000, title: "Transcendent", badge: "Celestial Castle", cosmetic: "Transcendent cosmetic ensemble", category: "outfit", representation: "awaiting-art", preview: { kind: "environment", value: "final" }, note: "The ensemble is a reward definition. Its artwork is not in the game yet." },
 ];
@@ -173,9 +173,34 @@ for (const hero of HERO_IDS) {
       preview: { ...row.preview, value: row.preview.kind === "portrait" ? hero : row.preview.value },
       note: row.note,
     }, hero);
-    if (title) {
-      const titleDef = built.defs.find((entry) => entry.category === "title");
-      if (titleDef) titleDef.name = title;
+    const heroName = HEROES[hero].name;
+    const titleDef = built.defs.find((entry) => entry.category === "title");
+    if (title && titleDef) titleDef.name = title;
+    else if (titleDef) {
+      titleDef.name = `${heroName} ${row.rank}`;
+      titleDef.preview = { kind: "text", value: titleDef.name };
+    }
+    const badgeDef = built.defs.find((entry) => entry.category === "badge");
+    if (badgeDef && badgeDef.name === row.rank) badgeDef.name = `${heroName} ${row.rank}`;
+    if (row.level === 1 && row.category === "portrait") {
+      built.rewards.cosmeticId = `portrait.${hero}`;
+      built.defs = built.defs.filter((entry) => !/original portrait|original emblem/i.test(entry.name));
+    }
+    if (outfit && row.category === "outfit") {
+      const worn = built.defs.find((entry) => entry.category === "outfit");
+      if (worn) {
+        worn.representation = "ready";
+        worn.preview = { kind: "image", value: `/art/outfits/${hero}/${slug(outfit)}.webp` };
+        worn.note = "Worn in the lobby, on the map, and in combat. It does not change any number.";
+      }
+    }
+    if (row.category === "card-back") {
+      const back = built.defs.find((entry) => entry.category === "card-back");
+      if (back) {
+        back.representation = "ready";
+        back.preview = { kind: "image", value: `/art/card-backs/${hero}.webp` };
+        back.note = "This hero's card back.";
+      }
     }
     CHARACTER_MILESTONES[hero].push(built.rewards);
     COSMETICS.push(...built.defs);
@@ -284,10 +309,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "alone-in-the-castle", name: "Alone in the Castle", category: "general", requirement: "Win an adventure with one character.", rewardId: rewardCosmetic("achievement.title.lone-wanderer", "Lone Wanderer", "title", "ready", { kind: "text", value: "Lone Wanderer" }), status: "live", goal: 1 },
   { id: "stronger-together", name: "Stronger Together", category: "general", requirement: "Win with six distinct participating players.", rewardId: rewardCosmetic("achievement.badge.fellowship", "Fellowship", "badge", "ready", { kind: "glyph", value: "users" }), status: "live", goal: 1 },
   { id: "no-one-left-behind", name: "No One Left Behind", category: "general", requirement: "Win with everyone standing after a rescue brought someone back.", rewardId: rewardCosmetic("achievement.badge.guardian-angel", "Guardian Angel", "badge", "ready", { kind: "glyph", value: "heal" }), status: "live", goal: 1 },
-  { id: "perfect-garden", name: "A Perfect Garden", category: "general", requirement: "Restore every eligible room and win.", rewardId: rewardCosmetic("achievement.card-back.golden-garden", "Golden Garden card back", "card-back", "awaiting-art", { kind: "css", value: "placeholder-botanical" }, "Card back artwork is not drawn yet."), status: "live", goal: 1 },
+  { id: "perfect-garden", name: "A Perfect Garden", category: "general", requirement: "Restore every eligible room and win.", rewardId: rewardCosmetic("achievement.card-back.golden-garden", "Golden Garden card back", "card-back", "ready", { kind: "image", value: "/art/card-backs/golden-garden.webp" }), status: "live", goal: 1 },
   { id: "keeper-of-knowledge", name: "Keeper of Knowledge", category: "general", requirement: "Discover every Foundations card through play.", rewardId: rewardCosmetic("achievement.badge.illuminated-book", "Illuminated Book", "badge", "ready", { kind: "glyph", value: "book" }), status: "live", goal: 1 },
-  { id: "forbidden-knowledge", name: "Forbidden Knowledge", category: "general", requirement: "Discover every Forbidden Wing card through play.", rewardId: rewardCosmetic("achievement.card-back.dark-grimoire", "Dark Grimoire card back", "card-back", "awaiting-art", { kind: "css", value: "placeholder-dark" }), status: "live", goal: 1 },
-  { id: "legendary-collector", name: "Legendary Collector", category: "general", requirement: "Discover every Legendary card through play.", rewardId: rewardCosmetic("achievement.card-back.legendary", "Legendary card back", "card-back", "awaiting-art", { kind: "css", value: "placeholder-gold" }), status: "live", goal: 1 },
+  { id: "forbidden-knowledge", name: "Forbidden Knowledge", category: "general", requirement: "Discover every Forbidden Wing card through play.", rewardId: rewardCosmetic("achievement.card-back.dark-grimoire", "Dark Grimoire card back", "card-back", "ready", { kind: "image", value: "/art/card-backs/dark-grimoire.webp" }), status: "live", goal: 1 },
+  { id: "legendary-collector", name: "Legendary Collector", category: "general", requirement: "Discover every Legendary card through play.", rewardId: rewardCosmetic("achievement.card-back.legendary", "Legendary card back", "card-back", "ready", { kind: "image", value: "/art/card-backs/legendary.webp" }), status: "live", goal: 1 },
   { id: "first-discovery", name: "First Discovery", category: "general", requirement: "Claim your first treasure.", rewardId: rewardCosmetic("achievement.badge.first-discovery", "First Discovery", "badge", "ready", { kind: "glyph", value: "sparkle" }), status: "live", goal: 1 },
   { id: "relic-hunter", name: "Relic Hunter", category: "general", requirement: "Claim ten distinct treasures.", rewardId: rewardCosmetic("achievement.badge.relic-hunter", "Relic Hunter", "badge", "ready", { kind: "glyph", value: "crown" }), status: "live", goal: 10 },
   { id: "beyond-the-map", name: "Beyond the Map", category: "general", requirement: "Enter a discovery chamber.", rewardId: rewardCosmetic("achievement.badge.beyond-the-map", "Beyond the Map", "badge", "ready", { kind: "glyph", value: "map" }), status: "live", goal: 1 },
@@ -308,7 +333,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "mira-sanctuary", name: "Unbreakable Sanctuary", category: "mira", requirement: "Grant at least 6 Ward in one round as Mira.", rewardId: rewardCosmetic("achievement.effect.celestial-ward", "Celestial Ward effect", "effect", "awaiting-art", { kind: "glyph", value: "ward" }, undefined, "mira"), status: "live", goal: 6 },
   { id: "mira-beacon", name: "Beacon of Hope", category: "mira", requirement: "Rescue a companion as Mira and win with that companion standing.", rewardId: rewardCosmetic("achievement.badge.golden-halo", "Golden halo", "badge", "ready", { kind: "glyph", value: "heal" }, undefined, "mira"), status: "live", goal: 1 },
   { id: "tilly-chaos", name: "Beautiful Chaos", category: "tilly", requirement: "Apply Radiance and generate Harmony with the same action.", rewardId: rewardCosmetic("achievement.effect.rainbow-burst", "Rainbow burst effect", "effect", "awaiting-art", { kind: "glyph", value: "radiance" }, undefined, "tilly"), status: "live", goal: 1 },
-  { id: "tilly-friends", name: "Best Friends Forever", category: "tilly", requirement: "Let Tilly's familiar grant Ward to another hero.", rewardId: rewardCosmetic("achievement.emblem.starlight-familiar", "Starlight familiar", "emblem", "awaiting-art", { kind: "glyph", value: "sparkle" }, "Familiar artwork is not a separate cosmetic yet.", "tilly"), status: "live", goal: 1 },
+  { id: "tilly-friends", name: "Best Friends Forever", category: "tilly", requirement: "Let Tilly's familiar grant Ward to another hero.", rewardId: rewardCosmetic("achievement.emblem.starlight-familiar", "Starlight familiar", "emblem", "ready", { kind: "image", value: "/art/familiars/starlight.webp" }, "Opens Tilly's familiar wardrobe: butterfly, cloud, starlight sprite, flower fairy, and miniature dragon.", "tilly"), status: "live", goal: 1 },
   { id: "prince-momentum", name: "Royal Momentum", category: "white-prince", requirement: "Deal damage and gain Momentum with the same action.", rewardId: rewardCosmetic("achievement.effect.golden-crown", "Golden crown effect", "effect", "awaiting-art", { kind: "glyph", value: "momentum" }, undefined, "white-prince"), status: "live", goal: 1 },
   { id: "prince-sovereign", name: "A True Sovereign", category: "white-prince", requirement: "Cooperative protection challenge.", rewardId: rewardCosmetic("achievement.emblem.royal-banner", "Royal banner", "emblem", "awaiting-art", { kind: "glyph", value: "flag" }, "The engine has no separate White Prince protection challenge.", "white-prince"), status: "planned", goal: 1 },
   { id: "arthur-remember", name: "I Remember Everything", category: "arthur", requirement: "Record an action and reproduce it with Echo the Minute.", rewardId: rewardCosmetic("achievement.effect.floating-manuscript", "Floating manuscript effect", "effect", "awaiting-art", { kind: "glyph", value: "echo" }, undefined, "arthur"), status: "live", goal: 1 },

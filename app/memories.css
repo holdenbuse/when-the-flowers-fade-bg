@@ -33,6 +33,9 @@
 .book-list li, .book-discoveries li, .book-wardrobe article { display: grid; gap: 0.2rem; }
 .book-discoveries, .book-wardrobe { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
 .book-discoveries .is-hidden { opacity: 0.7; }
+.book-discoveries.is-treasures .is-hidden .book-thumb,
+.book-discoveries.is-treasures .is-hidden .book-mystery { filter: brightness(0) saturate(0); opacity: 0.55; }
+.book-discoveries.is-treasures .is-hidden span { color: transparent; text-shadow: none; }
 .book-thumb, .book-swatch, .book-mystery, .book-glyph-frame, .book-text-preview {
   width: 100%;
   aspect-ratio: 1;

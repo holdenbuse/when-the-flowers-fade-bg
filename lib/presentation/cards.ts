@@ -12,50 +12,55 @@ export interface CollectionIdentity {
   border: "simple" | "illuminated" | "riveted" | "thorned" | "radiant" | "crest" | "plain" | "broken";
   colors: { frame: string; edge: string; ink: string; glow: string; plate: string };
   background: string;
+  banner: string | null;
 }
 
 export const COLLECTIONS: Record<CollectionKey, CollectionIdentity> = {
   foundations: {
     key: "foundations", name: "Foundations", theme: "Natural, accessible, fundamental magic", emblem: "seed", border: "simple",
     colors: { frame: "#efe3c0", edge: "#7d9a5a", ink: "#2d3a20", glow: "#b9e79a", plate: "#f8f0da" },
-    background: "/art/environments/nature.webp",
+    background: "/art/environments/nature.webp", banner: "/art/collections/foundations.webp",
   },
   arcane: {
     key: "arcane", name: "Arcane Archives", theme: "Knowledge, advanced spellcraft and discovery", emblem: "star-book", border: "illuminated",
     colors: { frame: "#2c2a63", edge: "#b8b6e8", ink: "#eef0ff", glow: "#a9a5ff", plate: "#3b3880" },
-    background: "/art/environments/observatory.webp",
+    background: "/art/environments/observatory.webp", banner: "/art/collections/arcane.webp",
   },
   artificer: {
     key: "artificer", name: "Artificer's Collection", theme: "Enchanted craftsmanship, equipment and inventions", emblem: "gear", border: "riveted",
     colors: { frame: "#7b4a2a", edge: "#d9a066", ink: "#fff1e0", glow: "#5fd6c8", plate: "#2f5b5a" },
-    background: "/art/environments/crystal.webp",
+    background: "/art/environments/crystal.webp", banner: "/art/collections/artificer.webp",
   },
   forbidden: {
     key: "forbidden", name: "Forbidden Wing", theme: "Dangerous knowledge and tempting forbidden magic", emblem: "fractured-seal", border: "thorned",
     colors: { frame: "#241a2c", edge: "#b58aa0", ink: "#f0dce6", glow: "#c070ff", plate: "#3d2440" },
-    background: "/art/environments/fading.webp",
+    background: "/art/environments/fading.webp", banner: "/art/collections/forbidden.webp",
   },
   legendary: {
     key: "legendary", name: "Legendary Collection", theme: "Extraordinary, ancient and prestigious magic", emblem: "crown", border: "radiant",
     colors: { frame: "#fbf3dc", edge: "#d8aa3e", ink: "#3a2a0a", glow: "#ffe48a", plate: "#fff9ea" },
-    background: "/art/environments/royal.webp",
+    background: "/art/environments/royal.webp", banner: "/art/collections/legendary.webp",
   },
   personal: {
     key: "personal", name: "Personal", theme: "A hero's own technique", emblem: "hero", border: "crest",
     colors: { frame: "#3b1942", edge: "#e0bd74", ink: "#fbf4e2", glow: "#efd593", plate: "#512355" },
-    background: "/art/environments/grand-hall.webp",
+    background: "/art/environments/grand-hall.webp", banner: null,
   },
   starter: {
     key: "starter", name: "Starter", theme: "A hero's opening technique", emblem: "sprout", border: "plain",
     colors: { frame: "#203527", edge: "#c9a35a", ink: "#fbf4e2", glow: "#efd593", plate: "#2b4633" },
-    background: "/art/environments/grand-hall.webp",
+    background: "/art/environments/grand-hall.webp", banner: null,
   },
   corruption: {
     key: "corruption", name: "Corruption", theme: "Not an ability. It clogs a draw.", emblem: "crack", border: "broken",
     colors: { frame: "#141016", edge: "#6d6470", ink: "#d9d0dc", glow: "#7a3a8a", plate: "#221a25" },
-    background: "/art/environments/fading.webp",
+    background: "/art/environments/fading.webp", banner: null,
   },
 };
+
+export function bannerFor(name: string): string | null {
+  return Object.values(COLLECTIONS).find((entry) => entry.name === name)?.banner ?? null;
+}
 
 export function collectionOf(def: Pick<CardDef, "collection" | "kind"> | undefined | null): CollectionIdentity {
   if (!def) return COLLECTIONS.starter;
@@ -73,7 +78,17 @@ export function collectionOf(def: Pick<CardDef, "collection" | "kind"> | undefin
 
 export const LIBRARY_COLLECTIONS: CollectionKey[] = ["foundations", "arcane", "artificer", "forbidden", "legendary"];
 
-export type ArtKey = "strike" | "ward" | "heal" | "growth" | "radiance" | "resonance" | "knowledge" | "echo" | "fate" | "forbidden" | "relic" | "sweep" | "royal" | "corruption";
+export type ArtKey = "strike" | "ward" | "heal" | "growth" | "radiance" | "resonance" | "knowledge" | "echo" | "fate" | "forbidden" | "relic" | "sweep" | "royal" | "corruption" | "harmony" | "conversion" | "enchant" | "reaction" | "legendary" | "hero-orin" | "hero-rowan" | "hero-mira" | "hero-tilly" | "hero-prince" | "hero-arthur" | "hero-stranger";
+
+const HERO_ART: Record<string, ArtKey> = {
+  orin: "hero-orin",
+  rowan: "hero-rowan",
+  mira: "hero-mira",
+  tilly: "hero-tilly",
+  "white-prince": "hero-prince",
+  arthur: "hero-arthur",
+  "old-stranger": "hero-stranger",
+};
 
 function flatten(steps: Step[]): Step[] {
   return steps.flatMap((step) => {
@@ -88,9 +103,15 @@ function flatten(steps: Step[]): Step[] {
 export function artFor(def: CardDef | undefined | null): ArtKey {
   if (!def) return "strike";
   if (def.kind === "corruption") return "corruption";
-  if (def.kind === "equipment" || def.kind === "enchant") return "relic";
+  if (def.kind === "equipment") return "relic";
+  if (def.kind === "enchant") return "enchant";
+  if (def.collection === "Legendary Collection") return "legendary";
   if (def.collection === "Forbidden Wing") return "forbidden";
+  if (def.timing === "reaction") return "reaction";
   const steps = flatten(def.steps);
+  if (steps.some((step) => step.op === "convert")) return "conversion";
+  if (steps.some((step) => step.op === "spend-harmony" || (step.op === "gain" && step.res === "harmony"))) return "harmony";
+  if (def.owner && (def.collection === "Personal" || def.collection === "Starter") && HERO_ART[def.owner]) return HERO_ART[def.owner]!;
   const ops = new Set(steps.map((step) => step.op));
   if (ops.has("echo")) return "echo";
   if (ops.has("if-fate") || steps.some((step) => step.op === "gain" && step.res === "fate")) return "fate";

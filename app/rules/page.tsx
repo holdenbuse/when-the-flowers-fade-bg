@@ -15,7 +15,7 @@ export default function RulesPage() {
       <div className="rules-columns">
         <Panel tone="parchment" title="Your choices" icon="book">
           <ul className="bullet-list">
-            <li><span>Play a card, strike for 1 AP, or defend for 1 AP to gain 2 Ward.</span></li>
+            <li><span>Play a card, strike for 1 AP, or defend for 1 AP to gain 1 Ward.</span></li>
             <li><span>Move to a neighboring room for 1 AP. A room does not have to be restored first.</span></li>
             <li><span>Restore the room you are standing in for 1 AP and 2 Mana after its enemies are defeated.</span></li>
             <li><span>Buy or evolve in the Library, then finish the turn when you are done.</span></li>

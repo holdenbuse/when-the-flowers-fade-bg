@@ -9,7 +9,7 @@ import { Plate, ScreenShell } from "@/components/game/screen-shell";
 import { CARDS, HERO_ORDER } from "@/digital/content/cards";
 import type { CardDef, HeroId } from "@/digital/engine/types";
 import { cardName } from "@/lib/presentation/cards";
-import { HEROES, portraitFor, spriteFor } from "@/lib/presentation/heroes";
+import { HEROES, portraitFor } from "@/lib/presentation/heroes";
 import { lineFor } from "@/lib/presentation/stories";
 
 const COUNTER_LABEL: Record<string, string> = { petal: "Petals", momentum: "Momentum", fate: "Fate" };
@@ -40,26 +40,24 @@ export function CharactersScreen() {
             </button>
           ))}
         </nav>
-        <section className="chars-stage" key={hero} aria-label={identity.name}>
-          <span className="chars-aura" aria-hidden />
+        <section className="chars-preview" key={hero} aria-label={identity.name}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="chars-sprite" src={spriteFor(hero)} alt={`${identity.name}, ${identity.title}`} />
+          <img className="chars-portrait" src={portraitFor(hero)} alt={`${identity.name}, ${identity.title}`} />
+          <Plate className="chars-info">
+            <span className="modal-kicker">{identity.title}</span>
+            <h2>{identity.name}</h2>
+            <p className="spot-epithet">“{quote}”</p>
+            <p>{identity.identity}</p>
+            <div className="chars-facts">
+              <span><Glyph name="sparkle" size={14} /><b>Passive</b> {identity.passive.name}</span>
+              <span><Glyph name="hourglass" size={14} /><b>Handling</b> {["Light", "Moderate", "Involved"][identity.handling - 1]}</span>
+              {identity.counters.length ? <span><Glyph name={identity.counters[0]!} size={14} /><b>Tracks</b> {identity.counters.map((counter) => COUNTER_LABEL[counter]).join(", ")}</span> : null}
+              <span><Glyph name="speaker" size={14} /><b>Voice</b> {VOICE_LABEL[identity.voice]}</span>
+            </div>
+            <p className="spot-passive"><b>{identity.passive.name}.</b> {identity.passive.text}</p>
+            <ul className="spot-strengths">{identity.strengths.map((strength) => <li key={strength}><Glyph name="sparkle" size={12} />{strength}</li>)}</ul>
+          </Plate>
         </section>
-        <Plate className="chars-info" key={`info-${hero}`}>
-          <span className="modal-kicker">{identity.title}</span>
-          <h2>{identity.name}</h2>
-          <p className="spot-epithet">“{quote}”</p>
-          <p>{identity.identity}</p>
-          <div className="chars-facts">
-            <span><Glyph name="sparkle" size={14} /><b>Passive</b> {identity.passive.name}</span>
-            <span><Glyph name="hourglass" size={14} /><b>Handling</b> {["Light", "Moderate", "Involved"][identity.handling - 1]}</span>
-            {identity.counters.length ? <span><Glyph name={identity.counters[0]!} size={14} /><b>Tracks</b> {identity.counters.map((counter) => COUNTER_LABEL[counter]).join(", ")}</span> : null}
-            <span><Glyph name="speaker" size={14} /><b>Voice</b> {VOICE_LABEL[identity.voice]}</span>
-          </div>
-          <p className="spot-passive"><b>{identity.passive.name}.</b> {identity.passive.text}</p>
-          <ul className="spot-strengths">{identity.strengths.map((strength) => <li key={strength}><Glyph name="sparkle" size={12} />{strength}</li>)}</ul>
-          <p className="small muted">Look: {identity.motif}.</p>
-        </Plate>
         <section className="chars-cards" aria-label={`${identity.name}'s cards`}>
           {[{ title: "Opening hand", cards: starters }, { title: "Personal techniques", cards: personal }, { title: "Evolutions", cards: evolutions }].map((group) => group.cards.length ? (
             <div key={group.title} className="chars-shelf">

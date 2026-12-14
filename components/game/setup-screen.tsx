@@ -41,6 +41,12 @@ const COLLECTION_ADDS: Record<number, string> = {
   5: "Adds legendary cards. Every system is in play.",
 };
 
+function treasureNote(rooms: number): string {
+  if (rooms < 10) return "No treasure rooms. Adventure and longer castles have them.";
+  if (rooms < 15) return "A treasury and an elite each offer two treasures. Clear the elite before claiming.";
+  return "A treasury, an elite, and a discovery each offer two treasures. Clear the elite before claiming.";
+}
+
 function next<T>(list: readonly T[], value: T, delta: number): T {
   const index = list.indexOf(value);
   return list[Math.max(0, Math.min(list.length - 1, index + delta))]!;
@@ -204,7 +210,7 @@ export function SetupScreen() {
                   <span className="room-dots" aria-hidden>{Array.from({ length: Math.min(entry.rooms, 20) }, (_, i) => <i key={i} />)}</span>
                   <b>{entry.name}</b>
                   <small className="tile-stage">{entry.rooms} castle rooms</small>
-                  <span className="tile-text">Restore {RESTORE_GOAL[entry.rooms]} rooms to open the final chamber.</span>
+                  <span className="tile-text">Restore {RESTORE_GOAL[entry.rooms]} rooms to open the final chamber. {treasureNote(entry.rooms)}</span>
                 </button>
               ))}
             </div>
@@ -231,7 +237,7 @@ export function SetupScreen() {
                 <dl className="overview-list">
                   <div><dt><Glyph name="lily" size={16} />Difficulty</dt><dd>{difficulty.name} — {DIFFICULTY_LOOK[settings.difficulty]!.mood}</dd></div>
                   <div><dt><Glyph name="book" size={16} />Collections</dt><dd className="ov-colls">{LIBRARY_COLLECTIONS.slice(0, settings.complexity).map((key) => <span key={key}><CollectionEmblem emblem={COLLECTIONS[key].emblem} size={14} />{COLLECTIONS[key].name}</span>)}</dd></div>
-                  <div><dt><Glyph name="map" size={16} />Castle</dt><dd>{settings.durationRooms} rooms. Restore {goal} to open the final chamber. You also need to find the Library and clear an encounter.</dd></div>
+                  <div><dt><Glyph name="map" size={16} />Castle</dt><dd>{settings.durationRooms} rooms. Restore {goal} to open the final chamber. You also need to find the Library and clear an encounter. {treasureNote(settings.durationRooms)}</dd></div>
                   <div><dt><Glyph name="fading" size={16} />The Fading</dt><dd>Starts at 0. If it reaches 10, the flowers fade and the adventure ends.</dd></div>
                 </dl>
                 {error ? <p className="error" role="alert">{error}</p> : null}

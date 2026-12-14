@@ -52,6 +52,9 @@ export async function PATCH(request: Request) {
         borderId?: string | null;
         cardBackId?: string | null;
         themeId?: string | null;
+        cursorId?: string | null;
+        familiarId?: string | null;
+        outfits?: Partial<Record<string, string | null>>;
         preferences?: unknown;
         switchTo?: string;
       };
@@ -68,6 +71,9 @@ export async function PATCH(request: Request) {
       if ("borderId" in body) equipped.borderId = body.borderId ?? null;
       if ("cardBackId" in body) equipped.cardBackId = body.cardBackId ?? null;
       if ("themeId" in body) equipped.themeId = body.themeId ?? null;
+      if ("cursorId" in body) equipped.cursorId = body.cursorId ?? null;
+      if ("familiarId" in body) equipped.familiarId = body.familiarId ?? null;
+      if (body.outfits) equipped.outfits = body.outfits;
       const updated = await updateProfile(repo, token, profile.id, {
         displayName: body.displayName,
         portraitId: body.portraitId,

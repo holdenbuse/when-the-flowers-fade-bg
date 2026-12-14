@@ -26,6 +26,12 @@ export interface Equipped {
   borderId: string | null;
   cardBackId: string | null;
   themeId: string | null;
+  /** One equipped outfit cosmetic id per hero. Absent on profiles saved before outfits. */
+  outfits?: Partial<Record<HeroId, string | null>>;
+  /** Account cursor cosmetic id. */
+  cursorId?: string | null;
+  /** Tilly familiar id. Opens only after Best Friends Forever is earned. */
+  familiarId?: string | null;
 }
 
 export interface LifetimeStats {

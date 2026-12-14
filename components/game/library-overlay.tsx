@@ -6,19 +6,19 @@ import { CollectionEmblem, Filigree, Glyph } from "@/components/game/emblems";
 import { GameCard } from "@/components/game/game-card";
 import type { SendResult } from "@/components/game/use-session";
 import { audio } from "@/lib/presentation/audio";
-import { collectionOf, defOf, cardName } from "@/lib/presentation/cards";
+import { bannerFor, collectionOf, defOf, cardName } from "@/lib/presentation/cards";
 import { portraitFor } from "@/lib/presentation/heroes";
 
 type Player = DigitalView["players"][number];
 type Offer = DigitalView["market"][number]["offers"][number];
 
-export function LibraryOverlay({ view, seat, canShop, busy, send, onMinimize }: {
+export function LibraryOverlay({ view, seat, canShop, busy, send, onClose }: {
   view: DigitalView;
   seat: Player | null;
   canShop: boolean;
   busy: boolean;
   send: (command: Record<string, unknown>) => Promise<SendResult>;
-  onMinimize: () => void;
+  onClose: () => void;
 }) {
   const [inspect, setInspect] = useState<Offer | null>(null);
   const [acquired, setAcquired] = useState<{ defId: string; kind: string; key: number } | null>(null);
@@ -62,13 +62,14 @@ export function LibraryOverlay({ view, seat, canShop, busy, send, onMinimize }: 
             <button type="button" role="tab" aria-selected={tab === "market"} className={tab === "market" ? "on" : ""} onClick={() => setTab("market")}>Shelves</button>
             <button type="button" role="tab" aria-selected={tab === "deck"} className={tab === "deck" ? "on" : ""} onClick={() => setTab("deck")}>Your hand</button>
           </div>
-          <button type="button" className="icon-btn modal-close" onClick={onMinimize} aria-label="Return to the room"><Glyph name="close" size={18} /></button>
+          <button type="button" className="btn-ghost library-back" onClick={onClose}>Back</button>
+          <button type="button" className="icon-btn modal-close" onClick={onClose} aria-label="Close the Library"><Glyph name="close" size={18} /></button>
         </header>
         {tab === "market" ? (
           <div className="library-shelves">
             {view.market.map((row) => (
               <section key={row.id} className="shelf" aria-label={row.title}>
-                <h3 className="shelf-title">{row.title}</h3>
+                <h3 className="shelf-title" style={bannerFor(row.title) ? { backgroundImage: `url(${bannerFor(row.title)})` } : undefined}>{row.title}</h3>
                 <div className="shelf-cards">
                   {row.offers.map((offer) => {
                     const def = defOf(offer.defId);
@@ -140,7 +141,7 @@ export function LibraryOverlay({ view, seat, canShop, busy, send, onMinimize }: 
               })}
             </div>
           ) : <span />}
-          <button type="button" className="btn-gold" disabled={busy || !canShop} onClick={() => void send({ type: "finish" })}>
+          <button type="button" className="btn-gold" disabled={busy} onClick={onClose}>
             Leave the Library <Glyph name="arrow" size={16} />
           </button>
         </footer>

@@ -59,6 +59,9 @@ export function syncRewards(profile: ProfileRecord, now: string): string[] {
   const account = shownLevel(profile.accountXp, profile.peakLevel, ACCOUNT_CURVE);
   if (account.level > profile.peakLevel) profile.peakLevel = account.level;
   const accountLevel = Math.max(account.level, profile.peakLevel);
+  const worn = profile.equipped.portraitId ?? "";
+  const legacyPortrait = worn.match(/^character\.([a-z-]+)\.portrait\.original-portrait/);
+  if (legacyPortrait?.[1] && cosmeticById(`portrait.${legacyPortrait[1]}`)) profile.equipped.portraitId = `portrait.${legacyPortrait[1]}`;
   for (const id of accountRewardIds(accountLevel)) {
     if (grant(profile, id, `account-level:${accountLevel}`, now)) unlocked.push(id);
   }
@@ -94,6 +97,9 @@ export function createProfile(id: string, publicCode: string, now: string): Prof
       borderId: null,
       cardBackId: null,
       themeId: "account.theme.original-profile-theme",
+      outfits: {},
+      cursorId: null,
+      familiarId: null,
     },
     lifetime: emptyLifetime(),
     mastery,

@@ -51,8 +51,8 @@ export interface DigitalView {
   hash: string;
   tutorial: boolean;
   practice: boolean;
-  /** Set only for a training lesson. Public adventures leave this null. */
-  training: { heroId: HeroId; title: string; lesson: string } | null;
+  /** Set only for a training lesson or chamber. Public adventures leave this null. */
+  training: { heroId: HeroId; title: string; lesson: string; chamber?: boolean } | null;
   settings: DigitalSettings;
   storyId: string;
   storyTitle: string;
@@ -319,8 +319,14 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     storyTitle: storyById(activeStoryId(state))?.title ?? "The castle",
     practice: state.practice,
     training: (() => {
-      const preset = state.training ? trainingPreset(state.training) : undefined;
-      return preset ? { heroId: preset.heroId, title: preset.title, lesson: preset.lesson } : null;
+      if (!state.training) return null;
+      const preset = trainingPreset(state.training);
+      return {
+        heroId: state.training,
+        title: state.trainingTitle ?? preset?.title ?? "Training",
+        lesson: state.trainingLesson ?? preset?.lesson ?? "",
+        ...(state.chamber ? { chamber: true } : {}),
+      };
     })(),
     settings: state.settings,
     events: state.log.slice(-40).map((event) => presentEvent(state, event, yours)),

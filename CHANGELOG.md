@@ -81,3 +81,4 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 ### Training lessons
 
 - Each hero has one training lesson: a short castle, a fixed seed, and that hero alone. The server chooses the seed and the settings. The Book of Memories does not record it. A party or an open seat cannot start a lesson.
+- The Training Chamber builds a practice fight from the real heroes, enemies, bosses, cards, equipment, treasure, and starting resources. A fixed lesson stays fixed. A custom setup can be saved in the browser and is checked again at the start. Restart rebuilds that setup. Problems are listed one sentence at a time.

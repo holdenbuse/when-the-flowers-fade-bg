@@ -369,6 +369,12 @@ export interface GameState {
   bossInfluenceApplied?: boolean;
   /** Training lesson hero. Present only for a training sandbox, which is also practice. */
   training?: HeroId;
+  /** Title shown for a training lesson or a training chamber. */
+  trainingTitle?: string;
+  /** Lesson text shown for a training lesson or a training chamber. */
+  trainingLesson?: string;
+  /** A configurable training chamber, which is also practice. */
+  chamber?: boolean;
 }
 
 export interface CreateOptions {
@@ -395,6 +401,51 @@ export interface CreateOptions {
   bossInfluence?: boolean;
   /** Training sandbox for one hero. Forces practice so the Book of Memories stays unchanged. */
   training?: HeroId;
+  /** Configurable training chamber. Forces practice. Reset rebuilds this same setup. */
+  chamber?: TrainingChamber;
+}
+
+export interface TrainingFoe {
+  defId: string;
+  boss: boolean;
+  hp: number;
+}
+
+export interface TrainingCardGrant {
+  heroId: HeroId;
+  defId: string;
+  zone: "hand" | "deck";
+}
+
+export interface TrainingGrant {
+  heroId: HeroId;
+  defId: string;
+}
+
+export interface TrainingResources {
+  hp: number;
+  ward: number;
+  ap: number;
+  mana: number;
+  essence: number;
+  harmony: number;
+  fading: number;
+  petal: number;
+  momentum: number;
+  fate: number;
+}
+
+/** A validated training chamber. Public adventures never store one. */
+export interface TrainingChamber {
+  presetId: string;
+  title: string;
+  lesson: string;
+  heroes: HeroId[];
+  enemies: TrainingFoe[];
+  cards: TrainingCardGrant[];
+  equipment: TrainingGrant[];
+  treasures: TrainingGrant[];
+  resources: TrainingResources;
 }
 
 export type Command =

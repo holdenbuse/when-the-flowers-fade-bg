@@ -7,6 +7,7 @@ import { sfx } from "@/components/game/runtime";
 import { Plate, ScreenShell } from "@/components/game/screen-shell";
 import { HERO_ORDER } from "@/digital/content/cards";
 import { trainingPreset } from "@/digital/content/training";
+import { TrainingChamber } from "@/components/game/training-chamber";
 import type { DigitalSettings, HeroId } from "@/digital/engine/types";
 import { readJson } from "@/lib/client/read-json";
 import { DIFFICULTIES, DURATIONS } from "@/lib/domain/presets";
@@ -61,6 +62,7 @@ export function SetupScreen() {
   const [open, setOpen] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [chamber, setChamber] = useState(false);
 
   useEffect(() => {
     document.querySelector(".screen-body")?.scrollTo(0, 0);
@@ -131,7 +133,8 @@ export function SetupScreen() {
           ))}
         </nav>
 
-        <div className="setup-stage" key={step}>
+        {chamber ? <TrainingChamber onBack={() => setChamber(false)} /> : null}
+        <div className="setup-stage" key={step} hidden={chamber}>
           {step === "party" ? (
             <div className="setup-party">
               <div className="hero-roster" role="group" aria-label="Choose the heroes you will play">
@@ -252,6 +255,7 @@ export function SetupScreen() {
                   </button>
                   <button type="button" className="btn-ghost" disabled={pending || heroes.length === 0} onClick={() => void begin({ tutorial: true })}>Tutorial</button>
                   <button type="button" className="btn-ghost" disabled={pending || heroes.length === 0} onClick={() => void begin({ practice: true })}>Practice</button>
+                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => { sfx("page"); setChamber(true); }}>Training Chamber</button>
                   {heroes.length === 1 && seats === 0 ? (
                     <button type="button" className="btn-ghost" disabled={pending} onClick={() => void begin({ training: heroes[0] })}>Train {HEROES[heroes[0]!].name}</button>
                   ) : null}
@@ -261,8 +265,9 @@ export function SetupScreen() {
           ) : null}
         </div>
 
-        <footer className="setup-foot">
+        <footer className="setup-foot" hidden={chamber}>
           <button type="button" className="btn-ghost" disabled={stepIndex === 0} onClick={() => { sfx("page"); setStep(next(STEPS, STEPS[stepIndex]!, -1).id); }}>Back</button>
+          <button type="button" className="btn-ghost" onClick={() => { sfx("page"); setChamber(true); }}>Training Chamber</button>
           <span className="setup-summary">
             {heroes.length ? heroes.map((hero) => HEROES[hero].name).join(", ") : "No hero chosen"}{seats ? ` + ${seats} friend${seats === 1 ? "" : "s"}` : ""} · {difficulty.name} · {COLLECTIONS[LIBRARY_COLLECTIONS[settings.complexity - 1]!].name} · {duration.name}
           </span>

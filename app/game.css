@@ -1095,3 +1095,11 @@ img[src*="card-backs/celestial"] { animation: card-sweep 4.5s ease-in-out infini
 .results-plate { width: 100%; height: 120px; object-fit: cover; border-radius: 12px; margin-bottom: 8px; }
 .story-narration { display: grid; gap: 12px; max-width: min(720px, 86vw); }
 .story-narration img { width: 100%; height: 220px; object-fit: cover; border-radius: 16px; }
+.chamber-form { display: grid; gap: 12px; max-width: 760px; }
+.chamber-form label, .chamber-row, .chamber-resources { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chamber-form select, .chamber-form input { min-height: 40px; }
+.chamber-form fieldset { display: grid; gap: 8px; border: 1px solid rgba(239, 213, 147, 0.35); border-radius: 12px; padding: 10px; }
+.chamber-picks { display: flex; flex-wrap: wrap; gap: 10px; }
+.chamber-resources label { display: grid; gap: 4px; font-size: 0.8rem; }
+.chamber-resources input { width: 72px; }
+.chamber-form ul { margin: 0; padding-left: 18px; }

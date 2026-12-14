@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
+import { diagnoseChamber } from "@/digital/content/training-chamber";
 import { TRAINING_SETTINGS, trainingPreset } from "@/digital/content/training";
 import { applyCommand, createGame, fingerprint } from "@/digital/engine/game";
 import { CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, type Command, type CreateOptions, type DigitalSettings, type GameState, type HeroId } from "@/digital/engine/types";
@@ -167,7 +168,30 @@ export async function createDigital(input: {
   browserId?: string;
   /** One hero's lesson. The server picks the seed and the short castle. The client cannot supply them. */
   training?: HeroId;
+  /** Configurable chamber. Diagnosed again here so a caller cannot skip the catalog checks. */
+  chamber?: unknown;
 }): Promise<{ id: string; view: DigitalView }> {
+  if (input.chamber) {
+    const diagnosed = diagnoseChamber(input.chamber);
+    if (!diagnosed.chamber) throw new Error(diagnosed.issues.map((issue) => issue.message).join(" "));
+    const chamber = diagnosed.chamber;
+    const seats = chamber.heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: input.controllerId, name: HERO_NAME[heroId] }));
+    const options: CreateOptions = {
+      seed: `training-chamber-${chamber.presetId}`,
+      settings: { ...TRAINING_SETTINGS },
+      seats,
+      practice: true,
+      training: chamber.heroes[0],
+      chamber,
+      hostProfileId: input.hostProfileId ?? input.controllerId,
+    };
+    if (input.browserId && input.browserId !== input.controllerId) options.browserKeys = { [input.browserId]: input.controllerId };
+    const id = randomUUID();
+    const held = remember({ id, options, state: createGame(options), activeMs: 0, touchedAt: Date.now(), ledger: beginLedger(id, options) });
+    if (!held) throw new Error("This engine cannot start a game on the current rules version.");
+    await persist(held);
+    return { id: held.id, view: await viewOf(held, input.controllerId) };
+  }
   const preset = input.training ? trainingPreset(input.training) : undefined;
   if (input.training && !preset) throw new Error("That training lesson is not available.");
   const assigned = input.assigned ?? [];

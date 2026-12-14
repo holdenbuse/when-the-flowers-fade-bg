@@ -296,6 +296,71 @@ function dealOpening(state: GameState, player: PlayerState): void {
   player.deck = rest.items.map((defId) => makeCard(state, player.id, defId, "deck"));
 }
 
+function grantTreasureEffects(state: GameState, player: PlayerState, defId: string): void {
+  const def = treasureById(defId);
+  if (!def) return;
+  const here = state.players.filter((entry) => entry.roomId === player.roomId && !entry.downed);
+  for (const effect of def.effects) {
+    if (effect.kind === "essence") gainEssence(player, effect.n);
+    if (effect.kind === "mana") player.mana = Math.min(MANA_CAP, player.mana + effect.n);
+    if (effect.kind === "fate") player.fate = Math.min(COUNTER_CAP, player.fate + effect.n);
+    if (effect.kind === "harmony") state.harmony = Math.min(HARMONY_CAP, state.harmony + effect.n);
+    if (effect.kind === "fading") changeFading(state, effect.n, player.id);
+    if (effect.kind === "lantern") state.fadingShield = true;
+    if (effect.kind === "card") player.discard.push(makeCard(state, player.id, effect.defId, "discard"));
+    if (effect.kind === "heal") {
+      for (const ally of effect.who === "party" ? here : [player]) healPlayer(state, ally, effect.n, player.id);
+    }
+    if (effect.kind === "ward") {
+      for (const ally of effect.who === "party" ? here : [player]) addWardPlayer(state, ally, effect.n);
+    }
+  }
+  say(state, "treasure", `${player.name} claims ${def.name}. ${def.text}`, { sourceId: def.id, targetId: player.id });
+}
+
+function applyChamber(state: GameState, chamber: NonNullable<CreateOptions["chamber"]>): void {
+  state.practice = true;
+  state.chamber = true;
+  state.training = chamber.heroes[0];
+  state.trainingTitle = chamber.title;
+  state.trainingLesson = chamber.lesson;
+  state.libraryDiscovered = false;
+  const room = state.rooms[0];
+  if (room) room.name = "Training Chamber";
+  beginFight(state, "room-0");
+  for (const player of state.players) {
+    const resources = chamber.resources;
+    player.maxHp = 12;
+    player.hp = resources.hp;
+    player.ward = resources.ward;
+    player.ap = resources.ap;
+    player.mana = resources.mana;
+    player.essence = resources.essence;
+    player.petal = resources.petal;
+    player.momentum = resources.momentum;
+    player.fate = resources.fate;
+    for (const card of chamber.cards.filter((entry) => entry.heroId === player.heroId)) {
+      const iid = makeCard(state, player.id, card.defId, card.zone);
+      player[card.zone].push(iid);
+    }
+    for (const item of chamber.equipment.filter((entry) => entry.heroId === player.heroId)) {
+      const def = CARD_BY_ID.get(item.defId);
+      const iid = makeCard(state, player.id, item.defId, "equipped");
+      const inst = state.cards[iid];
+      if (inst && typeof def?.charges === "number") inst.charges = def.charges;
+      player.equipped.push(iid);
+    }
+  }
+  state.harmony = chamber.resources.harmony;
+  state.fading = chamber.resources.fading;
+  for (const treasure of chamber.treasures) {
+    const player = state.players.find((entry) => entry.heroId === treasure.heroId);
+    if (player) grantTreasureEffects(state, player, treasure.defId);
+  }
+  for (const enemy of livingEnemies(state, "room-0")) planEnemy(state, enemy, "ai");
+  say(state, "begin", `${chamber.title}. ${chamber.lesson}`);
+}
+
 export function createGame(options: CreateOptions): GameState {
   const seed = options.seed || "flowers";
   const state: GameState = {
@@ -318,11 +383,14 @@ export function createGame(options: CreateOptions): GameState {
     state.rng.map = pick.state;
     state.bossId = source[pick.n]!.id;
   }
-  if (options.fixture) {
-    state.rooms.push({ id: "room-0", name: "Duel", kind: "combat", links: [], discovered: true, spawned: true, cleared: false, restored: false, lost: false, eligible: true, progress: 0, progressNeed: 0, rewardClaimed: true, family: "royal", threat: "standard", rewardHint: "", decision: null, recoveryDone: false });
-    state.libraryDiscovered = true;
-    for (const enemy of options.fixture.enemies) pushEnemy(state, enemy.defId, "room-0", Boolean(enemy.boss), enemy.hp);
+  const fixtureEnemies = options.fixture?.enemies ?? options.chamber?.enemies.map((enemy) => ({ defId: enemy.defId, hp: enemy.hp, boss: enemy.boss }));
+  if (fixtureEnemies) {
+    state.fixture = true;
+    state.rooms.push({ id: "room-0", name: options.chamber ? "Training Chamber" : "Duel", kind: "combat", links: [], discovered: true, spawned: true, cleared: false, restored: false, lost: false, eligible: true, progress: 0, progressNeed: 0, rewardClaimed: true, family: "royal", threat: "standard", rewardHint: "", decision: null, recoveryDone: false });
+    state.libraryDiscovered = !options.chamber;
+    for (const enemy of fixtureEnemies) pushEnemy(state, enemy.defId, "room-0", Boolean(enemy.boss), enemy.hp);
     for (const player of state.players) dealOpening(state, player);
+    if (options.chamber) applyChamber(state, options.chamber);
     return state;
   }
   buildRooms(state);
@@ -1684,23 +1752,7 @@ function claimTreasure(state: GameState, player: PlayerState, optionId: string):
   const def = treasureById(optionId);
   if (!def) throw new RuleError("treasure", "That treasure is not in the catalog.");
   treasure.claimed = true;
-  const here = state.players.filter((entry) => entry.roomId === room.id && !entry.downed);
-  for (const effect of def.effects) {
-    if (effect.kind === "essence") gainEssence(player, effect.n);
-    if (effect.kind === "mana") player.mana = Math.min(MANA_CAP, player.mana + effect.n);
-    if (effect.kind === "fate") player.fate = Math.min(COUNTER_CAP, player.fate + effect.n);
-    if (effect.kind === "harmony") state.harmony = Math.min(HARMONY_CAP, state.harmony + effect.n);
-    if (effect.kind === "fading") changeFading(state, effect.n, player.id);
-    if (effect.kind === "lantern") state.fadingShield = true;
-    if (effect.kind === "card") player.discard.push(makeCard(state, player.id, effect.defId, "discard"));
-    if (effect.kind === "heal") {
-      for (const ally of effect.who === "party" ? here : [player]) healPlayer(state, ally, effect.n, player.id);
-    }
-    if (effect.kind === "ward") {
-      for (const ally of effect.who === "party" ? here : [player]) addWardPlayer(state, ally, effect.n);
-    }
-  }
-  say(state, "treasure", `${player.name} claims ${def.name}. ${def.text}`, { sourceId: def.id, targetId: player.id });
+  grantTreasureEffects(state, player, def.id);
 }
 
 function buy(state: GameState, player: PlayerState, offerId: string): void {

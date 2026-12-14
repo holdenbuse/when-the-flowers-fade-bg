@@ -926,7 +926,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           <p className="choice-prompt">{seat.storyOffer.prompt}</p>
           <div className="risk-options">
             {seat.storyOffer.choices.map((choice) => (
-              <button key={choice.id} type="button" className={`risk-btn${storyPick === choice.id ? " on" : ""}`} onClick={() => setStoryPick(choice.id)}>
+              <button key={choice.id} type="button" className={`risk-btn story-choice${storyPick === choice.id ? " on" : ""}`} onClick={() => setStoryPick(choice.id)}>
                 <b>{choice.label}</b>
                 <span>{choice.consequence}{choice.personal ? " Only you receive it." : ""}</span>
               </button>

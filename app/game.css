@@ -705,6 +705,7 @@
 .menu-list > * { justify-content: flex-start; }
 .risk-options { display: grid; gap: 10px; }
 .risk-btn { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--g-line); }
+.risk-btn.story-choice { grid-template-columns: 1fr; justify-items: start; text-align: left; }
 .risk-btn svg { grid-row: span 2; color: var(--g-gold); }
 .risk-btn b { font-family: var(--font-display); font-size: 1.15rem; }
 .risk-btn span { font-size: 0.9rem; color: var(--parchment-200); }

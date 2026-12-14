@@ -141,7 +141,7 @@ export function LibraryOverlay({ view, seat, canShop, busy, send, onClose }: {
               })}
             </div>
           ) : <span />}
-          <button type="button" className="btn-gold" disabled={busy || !canShop} onClick={() => void send({ type: "finish" })}>
+          <button type="button" className="btn-gold" disabled={busy} onClick={onClose}>
             Leave the Library <Glyph name="arrow" size={16} />
           </button>
         </footer>

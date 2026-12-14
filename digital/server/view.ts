@@ -4,7 +4,7 @@ import { CARD_BY_ID } from "@/digital/content/cards";
 import { PASSIVES } from "@/digital/content/passives";
 import { fingerprint, roomChoices } from "@/digital/engine/game";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
-import { ECONOMIES } from "@/digital/engine/economy";
+import { ECONOMIES, EXTRACT_ESSENCE, RECOVER_HEAL } from "@/digital/engine/economy";
 import { treasureById } from "@/digital/content/treasures";
 import type { CardDef, DigitalSettings, EnemyState, GameEvent, GameState, HeroId, MarkKind, PlayerState } from "@/digital/engine/types";
 
@@ -245,6 +245,33 @@ function handOf(state: GameState, player: PlayerState): CardFace[] {
   });
 }
 
+function lockedChoice(id: "restore" | "essence" | "recover", label: string, detail: string, reason: string) {
+  return { id, label, detail, legal: false, reason };
+}
+
+/** Legal choices come from the rules. Locked ones stay visible so a hero can see why Restore, Recover, or Extract is missing. */
+function presentedRoomChoices(state: GameState, room: GameState["rooms"][number]) {
+  if (!room.discovered || room.kind === "entrance" || room.kind === "final" || room.kind === "risk" || !room.eligible) return [];
+  if (room.decision && room.decision !== "pending") return [];
+  if (room.decision === "pending") {
+    const choices = roomChoices(state, room.id);
+    const ids = new Set(choices.map((choice) => choice.id));
+    const extra = [];
+    if (!ids.has("essence")) extra.push(lockedChoice("essence", "Extract Essence", `Gain ${EXTRACT_ESSENCE} Essence. This room can never be restored.`, "Extract Essence arrives with the Artificer's Collection."));
+    if (!ids.has("recover")) extra.push(lockedChoice("recover", "Recover", `Each standing hero here heals ${RECOVER_HEAL}. This room can never be restored.`, "Recover arrives with the Artificer's Collection."));
+    return [...choices, ...extra];
+  }
+  const fighting = state.enemies.some((enemy) => !enemy.defeated && enemy.hp > 0 && enemy.roomId === room.id);
+  const reason = room.kind === "research" && room.progress < room.progressNeed ? "Finish the research first." : fighting || !room.cleared ? "Clear this room first." : null;
+  if (!reason) return [];
+  const rich = state.settings.complexity >= 3;
+  return [
+    lockedChoice("restore", "Restore", "Counts toward the final chamber.", reason),
+    lockedChoice("essence", "Extract Essence", `Gain ${EXTRACT_ESSENCE} Essence. This room can never be restored.`, rich ? reason : "Extract Essence arrives with the Artificer's Collection."),
+    lockedChoice("recover", "Recover", `Each standing hero here heals ${RECOVER_HEAL}. This room can never be restored.`, rich ? reason : "Recover arrives with the Artificer's Collection."),
+  ];
+}
+
 export function project(sessionId: string, state: GameState, controllerId: string, activeMs: number): DigitalView {
   const yours = state.players.filter((player) => player.controllerId === controllerId).map((player) => player.id);
   const inspected = state.players.some((player) => yours.includes(player.id) && player.heroId === "old-stranger" && player.forecastSeen);
@@ -293,7 +320,7 @@ export function project(sessionId: string, state: GameState, controllerId: strin
         rewardHint: visible ? room.rewardHint : "",
         decision: room.discovered ? room.decision : null,
         preview: !room.discovered && adjacent,
-        choices: room.discovered && room.decision === "pending" ? roomChoices(state, room.id) : [],
+        choices: presentedRoomChoices(state, room),
         treasures: room.discovered && room.treasure && !room.treasure.claimed
           ? room.treasure.offers.flatMap((id) => {
             const treasure = treasureById(id);

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { ENEMY_ACTIONS } from "@/digital/content/enemy-actions";
-import { CARDS, CARD_BY_ID, HERO_ORDER, openingIds } from "@/digital/content/cards";
+import { CARDS, CARD_BY_ID, HERO_NAME, HERO_ORDER, openingIds } from "@/digital/content/cards";
 import { librarySignature } from "@/digital/content/library-cards";
 import { applyCommand, cardCount, createGame, fingerprint, replay, zonesOf } from "@/digital/engine/game";
-import type { Command, CreateOptions, GameState } from "@/digital/engine/types";
+import { hurtPlayer } from "@/digital/engine/ops";
+import { project } from "@/digital/server/view";
+import type { Command, CreateOptions, GameState, HeroId } from "@/digital/engine/types";
 
 const settings = { difficulty: 1 as const, complexity: 1 as const, durationRooms: 4 as const };
 
@@ -34,7 +36,7 @@ describe("milestone 01 rules state", () => {
     const left = replay(created, commands);
     const right = replay(created, commands);
     expect(left.hash).toBe(right.hash);
-    expect(left.state.players[0]!.ward).toBe(2);
+    expect(left.state.players[0]!.ward).toBe(1);
     expect(left.state.players[0]!.ap).toBe(2);
   });
 
@@ -159,7 +161,7 @@ describe("milestone 04 through 06 combat", () => {
   it("absorbs damage with Ward, cancels a dead enemy, and advances five rounds", () => {
     let state = createGame({ ...options("combat"), fixture: { enemies: [{ defId: "C03", hp: 8 }] } });
     state = play(state, { id: "def", type: "defend" });
-    expect(state.players[0]!.ward).toBe(2);
+    expect(state.players[0]!.ward).toBe(1);
     const card = state.players[0]!.hand.find((iid) => CARD_BY_ID.get(state.cards[iid]!.defId)?.steps.some((step) => step.op === "damage"));
     expect(card).toBeTruthy();
     state = play(state, { id: "hit", type: "play", cardIid: card!, enemyId: state.enemies[0]!.id });
@@ -268,5 +270,95 @@ describe("milestone 07 castle", () => {
     expect(shared.every((card) => card.owner === null)).toBe(true);
     const fate = shared.filter((card) => card.steps.some((step) => step.op === "if-fate")).map((card) => card.id).sort();
     expect(fate).toEqual(["LEG-02", "LEG-12"]);
+  });
+});
+
+describe("ward in the current room", () => {
+  it("stacks Defend at 1, keeps it through the round, spends it on damage, and clears it when leaving", () => {
+    let state = createGame({ ...options("ward-stay", ["orin"]), fixture: { enemies: [{ defId: "N01", hp: 30 }] } });
+    state = play(state, { id: "d1", type: "defend" });
+    state = play(state, { id: "d2", type: "defend" });
+    expect(state.players[0]!.ward).toBe(2);
+    for (const enemy of state.enemies) enemy.intention = null;
+    const held = state.players[0]!.ward;
+    const round = state.round;
+    state = play(state, { id: "fin", type: "finish" });
+    let guard = 0;
+    while (state.pending?.kind === "reaction" && guard < 8) {
+      state = play(state, { id: `pass-${guard}`, type: "pass" });
+      guard += 1;
+    }
+    expect(state.round).toBeGreaterThan(round);
+    expect(state.players[0]!.ward).toBe(held);
+    const beforeHp = state.players[0]!.hp;
+    hurtPlayer(state, state.players[0]!, 3, "e1");
+    expect(state.players[0]!.ward).toBe(0);
+    expect(state.players[0]!.hp).toBe(beforeHp - 1);
+    const shown = project("session", state, "local", 0);
+    expect(shown.players[0]!.ward).toBe(state.players[0]!.ward);
+
+    let castle = createGame(options("ward-leave", ["mira"]));
+    const library = castle.rooms.find((room) => room.kind === "library")!;
+    castle = play(castle, { id: "in", type: "move", roomId: library.id });
+    castle.players[0]!.ward = 3;
+    const quiet = castle.players[0]!.ward;
+    castle = play(castle, { id: "stay", type: "finish" });
+    expect(castle.players[0]!.ward).toBe(quiet);
+    const hall = castle.rooms.find((room) => room.kind === "entrance")!;
+    castle = play(castle, { id: "out", type: "move", roomId: hall.id });
+    expect(castle.players[0]!.ward).toBe(0);
+    expect(castle.players[0]!.roomId).toBe(hall.id);
+    const left = project("session", castle, "local", 0);
+    expect(left.players[0]!.ward).toBe(0);
+  });
+
+  it("buys and equips gear at the printed price", () => {
+    let state = createGame({ ...options("gear", ["orin"]), settings: { difficulty: 1, complexity: 3, durationRooms: 4 } });
+    const library = state.rooms.find((room) => room.kind === "library")!;
+    state = play(state, { id: "mv", type: "move", roomId: library.id });
+    const row = state.market.find((entry) => entry.id === "Artificer's Collection");
+    expect(row).toBeTruthy();
+    const def = CARD_BY_ID.get("ARTI-02")!;
+    expect(def.price).toBe(4);
+    const offer = { id: "offer-plate", defId: def.id, row: row!.id, price: def.price };
+    row!.offers.push(offer);
+    state.players[0]!.essence = offer!.price;
+    state = play(state, { id: "buy", type: "buy", offerId: offer!.id });
+    const iid = state.players[0]!.discard.find((id) => state.cards[id]!.defId === def.id)!;
+    state = play(state, { id: "eq", type: "play", cardIid: iid });
+    expect(state.players[0]!.equipped).toContain(iid);
+    expect(state.cards[iid]!.zone).toBe("equipped");
+    state = play(state, { id: "off", type: "unequip", cardIid: iid });
+    expect(state.players[0]!.equipped).not.toContain(iid);
+    expect(CARD_BY_ID.get("ARTI-02")?.steps.find((step) => step.op === "ward" && "n" in step && step.n === 3)).toBeTruthy();
+  });
+});
+
+describe("room actions for every hero", () => {
+  function choiceIds(hero: HeroId, complexity: 1 | 3) {
+    const state = createGame({
+      seed: "same-castle",
+      settings: { difficulty: 1, complexity, durationRooms: 4 },
+      seats: [{ id: "p1", heroId: hero, controllerId: "local", name: HERO_NAME[hero] }],
+    });
+    const library = state.rooms.find((room) => room.kind === "library")!;
+    const moved = play(state, { id: "mv", type: "move", roomId: library.id });
+    const view = project("same", moved, "local", 0);
+    const room = view.rooms.find((entry) => entry.id === library.id)!;
+    return room.choices.map((choice) => `${choice.id}:${choice.legal}:${choice.reason ?? ""}`).join("|");
+  }
+
+  it("gives every hero the same Restore, Recover, and Extract eligibility in the same library", () => {
+    const foundations = HERO_ORDER.map((hero) => choiceIds(hero, 1));
+    expect(new Set(foundations).size).toBe(1);
+    expect(foundations[0]).toContain("restore:true:");
+    expect(foundations[0]).toContain("essence:false:Extract Essence arrives with the Artificer's Collection.");
+    expect(foundations[0]).toContain("recover:false:Recover arrives with the Artificer's Collection.");
+    const rich = HERO_ORDER.map((hero) => choiceIds(hero, 3));
+    expect(new Set(rich).size).toBe(1);
+    expect(rich[0]).toContain("restore:true:");
+    expect(rich[0]).toContain("essence:");
+    expect(rich[0]).toContain("recover:");
+    expect(rich[0]).not.toContain("Artificer's Collection");
   });
 });

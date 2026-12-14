@@ -160,6 +160,92 @@ test("codex, characters, and the book use one panel and the named cosmetics", as
   }
 });
 
+async function chooseTilly(page: Page) {
+  await page.goto("/digital");
+  await page.getByRole("button", { name: /Orin/ }).click();
+  await page.getByRole("button", { name: /Tilly/ }).click();
+  await expect(page.getByRole("button", { name: /Tilly/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Orin/ })).toHaveAttribute("aria-pressed", "false");
+}
+
+async function enterLibrary(page: Page) {
+  await skipIntro(page);
+  await page.getByRole("button", { name: "Travel" }).click();
+  await page.getByRole("button", { name: /Library.*1 AP/ }).click();
+  await expect(page.getByRole("main", { name: "Library battlefield" })).toBeVisible();
+}
+
+test("a normal Tilly game can leave the Library and see room actions", async ({ page }) => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await chooseTilly(page);
+    await page.getByRole("button", { name: "Length" }).click();
+    await expect(page.getByRole("radio", { name: /Skirmish/ })).toContainText("No treasure rooms");
+    await expect(page.getByRole("radio", { name: /Adventure 10/ })).toContainText("Clear the elite");
+    await page.getByRole("button", { name: "Overview" }).click();
+    await expect(page.getByText("No treasure rooms")).toBeVisible();
+    await page.getByRole("button", { name: "Enter the castle" }).click();
+    await page.waitForURL(/\/digital\/[0-9a-f-]+/);
+    await enterLibrary(page);
+    await page.getByRole("button", { name: "Open Library" }).click();
+    const library = page.getByRole("dialog", { name: "The Library" });
+    await expect(library).toBeVisible();
+    await library.getByRole("button", { name: /Leave the Library/ }).click();
+    await expect(library).toHaveCount(0);
+    await expect(page.getByRole("main", { name: "Library battlefield" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "End turn" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: /Restore room/ })).toBeEnabled();
+    const extract = page.getByRole("button", { name: /Extract Essence/ });
+    const recover = page.getByRole("button", { name: /^Recover/ });
+    await expect(extract).toBeDisabled();
+    await expect(recover).toBeDisabled();
+    await expect(extract).toContainText("Artificer's Collection");
+    await expect(recover).toContainText("Artificer's Collection");
+    await page.getByRole("button", { name: /Belongings/ }).click();
+    const belongings = page.getByRole("dialog", { name: "Belongings" });
+    await expect(belongings.getByText("Buy gear from the Library shelves")).toBeVisible();
+    await expect(belongings.getByText("Harmony is not equipment")).toBeVisible();
+    await expect(belongings.getByText("2, 3, 5, and 6")).toBeVisible();
+    await belongings.getByRole("button", { name: "Close" }).click();
+  }
+});
+
+test("Artificer's Collection offers Restore, Recover, and Extract in a normal game", async ({ page }) => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await chooseTilly(page);
+    await page.getByRole("button", { name: "Collections" }).click();
+    await page.getByRole("radio", { name: /Artificer's Collection/ }).click();
+    await page.getByRole("button", { name: "Length" }).click();
+    await page.getByRole("radio", { name: /Adventure 10/ }).click();
+    await page.getByRole("button", { name: "Overview" }).click();
+    await expect(page.getByText("Clear the elite")).toBeVisible();
+    await page.getByRole("button", { name: "Enter the castle" }).click();
+    await page.waitForURL(/\/digital\/[0-9a-f-]+/);
+    await enterLibrary(page);
+    await expect(page.getByRole("button", { name: /Restore room/ })).toBeEnabled();
+    await expect(page.getByRole("button", { name: /Extract Essence/ })).toBeEnabled();
+    await expect(page.getByRole("button", { name: /^Recover/ })).toBeEnabled();
+  }
+});
+
+test("Practice can leave the Library and keep playing", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await chooseTilly(page);
+  await page.getByRole("button", { name: "Overview" }).click();
+  await page.getByRole("button", { name: "Practice" }).click();
+  await page.waitForURL(/\/digital\/[0-9a-f-]+/);
+  await enterLibrary(page);
+  await page.getByRole("button", { name: "Open Library" }).click();
+  await page.getByRole("button", { name: /Leave the Library/ }).click();
+  await expect(page.getByRole("dialog", { name: "The Library" })).toHaveCount(0);
+  await expect(page.getByRole("main", { name: "Library battlefield" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "End turn" })).toBeEnabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: /Restore room/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "End turn" })).toBeEnabled();
+});
+
 test("past adventures can be deleted from the menu", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await startSolo(page);

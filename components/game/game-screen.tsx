@@ -716,6 +716,11 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           />
         </div>
         <div className="action-dock" aria-label="Actions">
+          {room?.choices.map((choice) => (
+            <button key={choice.id} type="button" className="act-btn act-restore act-room" disabled={busy || !canAct || !choice.legal} title={choice.reason ?? choice.detail} onClick={() => void commit({ type: "decide", optionId: choice.id as "restore" | "essence" | "recover" | "relic" })}>
+              <Glyph name={choice.id === "restore" ? "lily" : choice.id === "recover" ? "heal" : "essence"} size={20} /><span>{choice.id === "restore" ? "Restore room" : choice.label}</span><span className="act-why">{choice.legal ? choice.detail : choice.reason ?? choice.detail}</span>
+            </button>
+          ))}
           <button type="button" className="act-btn act-belongings" onClick={() => setPanel("belongings")}>
             <Glyph name="gear" size={20} /><span>Belongings</span><small>{seat?.equipped.length ? `${seat.equipped.length} worn` : "Gear"}</small>
           </button>
@@ -731,14 +736,9 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           }} title="1 AP · deal 1 damage">
             <Glyph name="sword" size={20} /><span>Strike</span><small>1 AP</small>
           </button>
-          <button type="button" className="act-btn act-defend" disabled={busy || !canAct || (seat?.ap ?? 0) < 1 || liveEnemies.length === 0} onClick={() => void commit({ type: "defend" })} title="1 AP · gain 2 Ward. Only during a fight.">
+          <button type="button" className="act-btn act-defend" disabled={busy || !canAct || (seat?.ap ?? 0) < 1 || liveEnemies.length === 0} onClick={() => void commit({ type: "defend" })} title="1 AP · gain 1 Ward. Only during a fight.">
             <Glyph name="ward" size={20} /><span>Defend</span><small>1 AP</small>
           </button>
-          {room?.choices.map((choice) => (
-            <button key={choice.id} type="button" className="act-btn act-restore" disabled={busy || !canAct || !choice.legal} title={choice.reason ?? choice.detail} onClick={() => void commit({ type: "decide", optionId: choice.id as "restore" | "essence" | "recover" | "relic" })}>
-              <Glyph name={choice.id === "restore" ? "lily" : choice.id === "recover" ? "heal" : "essence"} size={20} /><span>{choice.id === "restore" ? "Restore room" : choice.label}</span><small>{choice.detail}</small>
-            </button>
-          ))}
           {room?.kind === "research" && !room.cleared ? (
             <button type="button" className="act-btn act-research" disabled={busy || !canAct || (seat?.ap ?? 0) < 1} onClick={() => void commit({ type: "progress" })}>
               <Glyph name="eye" size={20} /><span>Research {room.progress}/{room.progressNeed}</span><small>1 AP</small>

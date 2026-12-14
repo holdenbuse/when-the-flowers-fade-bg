@@ -100,7 +100,7 @@ export function Atelier({ view, seat, canAct, canShop, busy, enemyId, replacing,
         </header>
         <section aria-label="Harmony">
           <h3><HarmonyCrest value={harmony} max={view.harmonyMax} /> Harmony</h3>
-          <p className="small">The party earns Harmony by supporting each other. Spending it is a shared act, and it does not cost AP.</p>
+          <p className="small">The party earns Harmony by supporting each other. Spending it is a shared act, and it does not cost AP. Harmony is not equipment. These four spends stay at 2, 3, 5, and 6.</p>
           <div className="harmony-options">
             {HARMONY.map((option) => {
               const short = harmony < option.cost;
@@ -116,13 +116,14 @@ export function Atelier({ view, seat, canAct, canShop, busy, enemyId, replacing,
         </section>
         <section aria-label="Equipment">
           <h3>Equipment</h3>
-          {seat.equipped.length === 0 ? <p className="small">Nothing is equipped. Two items can be worn. Play an equipment card, or equip one from the Library.</p> : null}
+          <p className="small">Buy gear from the Library shelves when the Artificer’s Collection is in play. The shelf shows the Essence price and the effect. Playing the card also spends its printed AP and Mana. You can wear two items. Equip one from your hand, or from your discard while you stand in the Library with no enemies present. A third item replaces one you choose. Worn items are marked Equipped below.</p>
+          {seat.equipped.length === 0 ? <p className="small">Nothing is equipped. 0 of 2 worn.</p> : <p className="small">{seat.equipped.length} of 2 worn.</p>}
           <ul className="gear-list">
             {seat.equipped.map((item) => (
               <li key={item.iid}>
                 <b>{item.name}</b>
                 <span>{item.text}</span>
-                <span className="small">{item.auto ? "Resolves on its own." : item.used ? "Already used this round." : "Ready."}{item.charges !== null ? ` ${item.charges} charges left.` : ""}</span>
+                <span className="small">{item.auto ? "Equipped. Resolves on its own." : item.used ? "Equipped. Already used this round." : "Equipped. Ready to use."}{item.charges !== null ? ` ${item.charges} charges left.` : ""}</span>
                 <span className="gear-actions">
                   {!item.auto && item.name !== "Living Wreath" ? (
                     <button type="button" disabled={busy || !ready || item.used || item.charges === 0} onClick={() => onCommit({ type: "trigger", cardIid: item.iid, enemyId })}>Use</button>
@@ -133,6 +134,23 @@ export function Atelier({ view, seat, canAct, canShop, busy, enemyId, replacing,
               </li>
             ))}
           </ul>
+          {(seat.reserve ?? []).some((item) => item.kind === "equipment") ? (
+            <>
+              <h3>Waiting in your discard</h3>
+              <ul className="gear-list">
+                {(seat.reserve ?? []).filter((item) => item.kind === "equipment").map((item) => (
+                  <li key={item.iid}>
+                    <b>{item.name}</b>
+                    <span>{item.text}</span>
+                    <span className="small">{canShop ? "In your discard. You can equip it here." : "In your discard. Stand in the Library, with no enemies, to equip it."}{seat.equipped.length >= 2 ? " Unequip one worn item first." : ""}</span>
+                    <span className="gear-actions">
+                      <button type="button" disabled={busy || !canShop || seat.equipped.length >= 2} onClick={() => onCommit({ type: "play", cardIid: item.iid })}>Equip</button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : <p className="small">No equipment is waiting in your discard. Buy a piece from the Library shelves, then equip it.</p>}
         </section>
         {allies.length ? (
           <section aria-label="Give Essence">

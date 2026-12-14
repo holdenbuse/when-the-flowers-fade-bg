@@ -852,11 +852,17 @@ function refreshLocks(state: GameState): void {
   }
 }
 
+function enterRoom(state: GameState, player: PlayerState, nextId: string): void {
+  if (player.roomId !== nextId) {
+    if (player.ward > 0) say(state, "ward", `${player.name}'s Ward fades on leaving the room.`, { targetId: player.id, amount: player.ward, sourceId: player.roomId });
+    player.ward = 0;
+  }
+  player.roomId = nextId;
+}
+
 function exploreRefresh(state: GameState): void {
   state.phase = "action";
   for (const player of state.players) {
-    if (!player.preserveWard) player.ward = 0;
-    player.preserveWard = false;
     player.finished = false;
     player.discardedThisRound = false;
     if (!player.downed) player.ap = economyProfile(state).refreshAp;
@@ -947,8 +953,6 @@ function stepQueue(state: GameState): void {
 function cleanup(state: GameState): void {
   state.phase = "cleanup";
   for (const player of state.players) {
-    if (!player.preserveWard) player.ward = 0;
-    player.preserveWard = false;
     player.finished = false;
     player.reactionUsed = false;
     player.purchases = 0;
@@ -1269,7 +1273,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     fightReady(player, state);
     if (player.ap < 1) throw new RuleError("cost", "Defend costs 1 AP.");
     player.ap -= 1;
-    const gained = addWardPlayer(state, player, 2);
+    const gained = addWardPlayer(state, player, 1);
     say(state, "ward", `${player.name} defends for ${gained} Ward.`, { amount: gained, targetId: player.id });
     return;
   }
@@ -1281,7 +1285,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     if (next.kind === "final" && !state.finalUnlocked) throw new RuleError("move", "The final chamber is still locked.");
     if (player.ap < 1) throw new RuleError("cost", "Moving costs 1 AP.");
     player.ap -= 1;
-    player.roomId = next.id;
+    enterRoom(state, player, next.id);
     next.discovered = true;
     if (next.kind === "library") state.libraryDiscovered = true;
     say(state, "move", `${player.name} enters ${next.name}.`, { targetId: player.id, sourceId: next.id });
@@ -1523,7 +1527,7 @@ function fastTravel(state: GameState, player: PlayerState, roomId: string): void
   const allowance = economyProfile(state).refreshAp;
   if (player.ap < allowance) throw new RuleError("cost", `Fast travel needs your full ${allowance} AP.`);
   player.ap = 0;
-  player.roomId = dest.id;
+  enterRoom(state, player, dest.id);
   dest.discovered = true;
   if (dest.kind === "library") state.libraryDiscovered = true;
   say(state, "move", `${player.name} travels to ${dest.name} and spends the turn.`, { targetId: player.id, sourceId: dest.id });

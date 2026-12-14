@@ -233,7 +233,7 @@ function XpBar({ into, need, label }: { into: string | undefined; need: string |
 export function BookScreen() {
   const [data, setData] = useState<BookResponse | null>(null);
   const [section, setSection] = useState<Section>("overview");
-  const [hero, setHero] = useState(0);
+  const [heroId, setHeroId] = useState("orin");
   const [shelf, setShelf] = useState("characters");
   const [error, setError] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
@@ -287,6 +287,7 @@ export function BookScreen() {
   const profile = book?.profile;
   const current = SECTIONS.find((entry) => entry.id === section) ?? SECTIONS[0];
   const abilities = book?.collection.find((entry) => entry.id === "abilities");
+  const hero = Math.max(0, book?.mastery.findIndex((entry) => entry.id === heroId) ?? 0);
   const focus = book?.mastery[hero];
   const worn = book?.cosmetics.find((entry) => entry.id === profile?.portraitId);
   const face = previewImage(worn?.preview, worn?.characterId ?? null) ?? (knownHero(profile?.portraitId) ? portraitFor(knownHero(profile?.portraitId)!) : null);
@@ -341,13 +342,23 @@ export function BookScreen() {
                       <Picture src={face} alt="" className="book-portrait" />
                       <div>
                         <h3>{profile.displayName}</h3>
-                        <p>{profile.title ?? "No title equipped"} · Level {profile.level}</p>
-                        <XpBar into={profile.xpRaw} need={profile.needRaw} label="Experience toward the next level" />
-                        <p>Experience {profile.xp} / {profile.need} · Lifetime {profile.lifetimeXp}</p>
+                        <p>{profile.title ?? "No title equipped"} · Account level {profile.level}</p>
+                        <p>Lifetime account experience {profile.lifetimeXp}. This total stays when a new level begins.</p>
+                        <XpBar into={profile.xpRaw} need={profile.needRaw} label="Account experience toward the next level" />
+                        <p className="small">{profile.xp} / {profile.need} toward the next account level. The portrait is the one this profile has equipped. It is not a character mastery level.</p>
                         <p className="small">Featured badges: {profile.badges.length ? profile.badges.join(", ") : "None yet"}</p>
                         <p className="small">Profile opened {new Date(profile.createdAt).toLocaleDateString()} · Most played {profile.mostPlayed ?? "No adventures yet"}</p>
                       </div>
                     </div>
+                  </Plate>
+                  <Plate>
+                    <h3>Character mastery</h3>
+                    <p className="small">Each hero keeps a separate record. A win with Tilly does not replace the level, lifetime experience, or victories already stored for Orin.</p>
+                    <ul className="book-list" aria-label="Character mastery">
+                      {book.mastery.map((entry) => (
+                        <li key={entry.id}><b>{entry.name}</b><span>Mastery {entry.level} · Lifetime {entry.lifetimeXp} · {entry.victories} {entry.victories === 1 ? "victory" : "victories"}</span></li>
+                      ))}
+                    </ul>
                   </Plate>
                   <div className="book-groups two">
                     <Plate>
@@ -378,8 +389,8 @@ export function BookScreen() {
                 <Plate>
                   <SectionIntro title={current.label} text={current.text} />
                   <div className="book-hero-row" role="tablist" aria-label="Heroes">
-                    {book.mastery.map((entry, index) => (
-                      <button key={entry.id} type="button" role="tab" aria-selected={index === hero} className={index === hero ? "is-on" : ""} onClick={() => setHero(index)}>
+                    {book.mastery.map((entry) => (
+                      <button key={entry.id} type="button" role="tab" aria-selected={entry.id === heroId} className={entry.id === heroId ? "is-on" : ""} onClick={() => setHeroId(entry.id)}>
                         <Picture src={portraitFor(entry.id)} alt="" />
                         <span>{entry.name}</span>
                         <small>Level {entry.level}</small>
@@ -390,8 +401,9 @@ export function BookScreen() {
                     <HeroFigure key={focus.id} id={focus.id} name={focus.name} />
                     <div>
                       <h3>{focus.name}</h3>
-                      <p>Mastery {focus.level} · {focus.xp} / {focus.need} · Lifetime {focus.lifetimeXp}</p>
+                      <p>Lifetime {focus.lifetimeXp} · Mastery {focus.level}</p>
                       <XpBar into={focus.xpRaw} need={focus.needRaw} label={`${focus.name} mastery toward the next level`} />
+                      <p className="small">{focus.xp} / {focus.need} toward the next level. That bar starts again at each level. Lifetime experience stays. A win with another hero does not change this record.</p>
                       <p className="small">Next milestone: {focus.upcoming ?? "Prestige continues past the named ranks."}</p>
                     </div>
                   </div>
@@ -429,7 +441,7 @@ export function BookScreen() {
                             <b>{OUTCOME_LABEL[entry.outcome] ?? entry.outcome}</b>
                             <span>{entry.characters.map(heroName).join(", ") || "No character"} · {DIFFICULTY_NAMES[entry.difficulty] ?? `Difficulty ${entry.difficulty}`}</span>
                             <span>{entry.playerCount} {entry.playerCount === 1 ? "player" : "players"} · {entry.characterCount} {entry.characterCount === 1 ? "character" : "characters"}</span>
-                            <span>{clock(entry.playtimeMs)} · {entry.accountXp} account XP · level {entry.levelBefore} to {entry.levelAfter}</span>
+                            <span>{clock(entry.playtimeMs)} · {entry.accountXp} account XP · account level {entry.levelBefore} to {entry.levelAfter}</span>
                           </div>
                         </li>
                       ))}

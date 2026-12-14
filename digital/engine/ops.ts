@@ -1,7 +1,7 @@
 import { bossPhase } from "@/content/bosses/hollow-king";
 import { BOSSES } from "@/content/bosses/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
-import { ESSENCE_ON_KILL, HAND_LIMIT } from "@/digital/engine/economy";
+import { ESSENCE_ON_KILL, fadingLimitFor, HAND_LIMIT } from "@/digital/engine/economy";
 import { nextInt } from "@/lib/domain/rng";
 import type { CardDef, EnemyState, GameEvent, GameState, PlayerState, RoomState } from "@/digital/engine/types";
 import { RuleError } from "@/digital/engine/types";
@@ -210,10 +210,11 @@ export function changeFading(state: GameState, amount: number, sourceId: string)
       }
     }
   }
-  if (state.fading >= FADING_LIMIT && !state.outcome) {
-    state.outcome = { kind: "defeat", reason: "Fading reached 10." };
+  const limit = fadingLimitFor(state.settings.durationRooms);
+  if (state.fading >= limit && !state.outcome) {
+    state.outcome = { kind: "defeat", reason: `Fading reached ${limit}.` };
     state.phase = "result";
-    say(state, "defeat", "Fading reaches 10. The adventure is lost.", { amount: state.fading });
+    say(state, "defeat", `Fading reaches ${limit}. The adventure is lost.`, { amount: state.fading });
   }
   return delta;
 }

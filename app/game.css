@@ -792,8 +792,10 @@
 .map-legend span { display: inline-flex; gap: 4px; align-items: center; }
 .map-zoom { display: flex; gap: 6px; }
 .map-zoom .modal-close { position: static; }
-.map-viewport { position: relative; overflow: auto; margin: 0 14px; border-radius: 14px; border: 1px solid rgba(224, 189, 116, 0.3); }
-.map-canvas { position: relative; width: calc(100% * var(--zoom)); height: calc(100% * var(--zoom)); min-height: 360px; background-size: cover; background-position: center; transition: width 0.2s ease, height 0.2s ease; }
+.map-viewport { position: relative; overflow: auto; margin: 0 14px; border-radius: 14px; border: 1px solid rgba(224, 189, 116, 0.3); touch-action: none; max-height: min(68vh, 720px); }
+.map-canvas { position: relative; width: calc(100% * var(--zoom)); height: calc(100% * var(--zoom)); min-height: 420px; background-size: cover; background-position: center; transition: width 0.2s ease, height 0.2s ease; }
+.map-room { touch-action: manipulation; }
+.is-reduced .map-canvas { transition: none; }
 .map-canvas::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, rgba(14, 8, 22, 0.25), rgba(14, 8, 22, 0.75)); }
 .map-edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .map-edges line { stroke: rgba(239, 213, 147, 0.75); stroke-width: 4; vector-effect: non-scaling-stroke; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(239, 213, 147, 0.6)); }

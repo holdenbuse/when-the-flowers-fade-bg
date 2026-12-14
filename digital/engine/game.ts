@@ -6,7 +6,7 @@ import { makeRng, nextInt, shuffle } from "@/lib/domain/rng";
 import { CARD_BY_ID, CARDS, HERO_NAME, openingIds } from "@/digital/content/cards";
 import { offerRarities, treasureById, treasuresOf } from "@/digital/content/treasures";
 import { planEnemy, resolveIntention } from "@/digital/engine/enemy";
-import { economyOf, EXTRACT_ESSENCE, HAND_LIMIT, harmonyEssenceReward, PURCHASE_CAP, RECOVER_HEAL, RESTORE_GOALS, STARTING_AP, STARTING_ESSENCE, STARTING_MANA, type EconomyId } from "@/digital/engine/economy";
+import { castleRooms, economyOf, EXTRACT_ESSENCE, HAND_LIMIT, harmonyEssenceReward, PURCHASE_CAP, RECOVER_HEAL, RESTORE_GOALS, STARTING_AP, STARTING_ESSENCE, STARTING_MANA, type EconomyId } from "@/digital/engine/economy";
 import {
   AP_CAP,
   COUNTER_CAP,
@@ -154,9 +154,10 @@ function connect(left: RoomState, right: RoomState): void {
 }
 
 function planKinds(count: number): RoomKind[] {
-  const palette: RoomKind[] = ["library", "minor", "sanctuary", "combat", "garden", "research", "treasury", "elite", "discovery", "risk", "combat", "garden", "minor", "sanctuary", "elite", "research", "treasury", "discovery"];
-  const kinds: RoomKind[] = ["entrance"];
-  for (let index = 0; index < count - 2; index += 1) kinds.push(palette[index] ?? "combat");
+  const mix: RoomKind[] = ["minor", "combat", "garden", "research", "elite", "discovery", "risk", "combat", "sanctuary", "garden"];
+  const kinds: RoomKind[] = ["entrance", "library", "sanctuary", "treasury"];
+  const middle = Math.max(0, count - kinds.length - 1);
+  for (let index = 0; index < middle; index += 1) kinds.push(mix[index % mix.length] ?? "combat");
   kinds.push("final");
   return kinds;
 }
@@ -187,7 +188,7 @@ function hintFor(kind: RoomKind): string {
 }
 
 function buildRooms(state: GameState): void {
-  const count = state.settings.durationRooms;
+  const count = castleRooms(state.settings.durationRooms);
   const names = ROOM_TEMPLATES.map((entry) => entry.name.replace(/^Placeholder — /, ""));
   const kinds = planKinds(count);
   for (let index = 0; index < count; index += 1) {
@@ -218,9 +219,20 @@ function buildRooms(state: GameState): void {
     }
   }
   for (let index = 1; index < count; index += 1) connect(state.rooms[index - 1]!, state.rooms[index]!);
-  if (count >= 4) connect(state.rooms[0]!, state.rooms[2]!);
-  if (count >= 6 && state.rooms[1] && state.rooms[3]) connect(state.rooms[1]!, state.rooms[3]!);
-  for (let index = 3; index < count - 2; index += 3) connect(state.rooms[index]!, state.rooms[index + 2]!);
+  const hall = state.rooms[0]!;
+  const library = state.rooms.find((room) => room.kind === "library");
+  const fight = state.rooms.find((room) => room.kind === "minor" || room.kind === "combat");
+  const sanctuary = state.rooms.find((room) => room.kind === "sanctuary");
+  const treasury = state.rooms.find((room) => room.kind === "treasury");
+  if (fight) connect(hall, fight);
+  if (library && sanctuary) connect(library, sanctuary);
+  if (library && treasury) connect(library, treasury);
+  if (library && fight) connect(library, fight);
+  for (let index = 1; index < count - 2; index += 2) {
+    const roll = nextInt(state.rng.map, 2);
+    state.rng.map = roll.state;
+    if (roll.n === 0) connect(state.rooms[index]!, state.rooms[index + 2]!);
+  }
 }
 
 function rollTreasure(state: GameState, kind: "treasury" | "discovery" | "elite"): string[] {

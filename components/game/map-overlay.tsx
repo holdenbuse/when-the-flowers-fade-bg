@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import type { DigitalView } from "@/digital/server/view";
 import { Filigree, Glyph } from "@/components/game/emblems";
 import { audio } from "@/lib/presentation/audio";
@@ -51,6 +51,7 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
   onFastTravel?: (roomId: string) => void;
 }) {
   const [zoom, setZoom] = useState(1);
+  const boardRef = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<string | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(currentRoomId);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -81,6 +82,26 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
       const other = view.rooms.find((entry) => entry.id === id);
       if (other && visibleIds.has(other.id) && room.id < other.id && (room.discovered || other.discovered)) edges.push([room, other]);
     }
+  }
+
+  function panStart(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    if (!target || typeof target.closest !== "function" || target.closest(".map-room, button, a")) return;
+    const board = boardRef.current;
+    if (!board) return;
+    const origin = { x: event.clientX, y: event.clientY, left: board.scrollLeft, top: board.scrollTop };
+    const move = (ev: PointerEvent) => {
+      if (Math.abs(ev.clientX - origin.x) + Math.abs(ev.clientY - origin.y) < 6) return;
+      board.scrollLeft = origin.left - (ev.clientX - origin.x);
+      board.scrollTop = origin.top - (ev.clientY - origin.y);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
   }
 
   function travel(room: Room) {
@@ -120,8 +141,13 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
             <button type="button" className="icon-btn modal-close" onClick={onClose} aria-label="Close map"><Glyph name="close" size={18} /></button>
           </span>
         </header>
-        <div className="map-viewport" onWheel={(event) => setZoom((value) => Math.max(0.7, Math.min(1.8, value - event.deltaY * 0.001)))}>
-          <div className="map-canvas" style={{ "--zoom": zoom, backgroundImage: `url(${MAP_BACKDROP})` } as CSSProperties}>
+        <div
+          className="map-viewport"
+          ref={boardRef}
+          onWheel={(event) => setZoom((value) => Math.max(0.7, Math.min(1.8, value - event.deltaY * 0.001)))}
+          onPointerDown={panStart}
+        >
+          <div className="map-canvas" style={{ "--zoom": zoom, backgroundImage: `url(${MAP_BACKDROP})`, minHeight: Math.max(420, rows * 96), minWidth: Math.max(320, cols * 148) } as CSSProperties}>
             <svg className="map-edges" viewBox={`0 0 ${cols * 100} ${rows * 100}`} preserveAspectRatio="none" aria-hidden>
               {edges.map(([a, b]) => {
                 const open = a.discovered && b.discovered;

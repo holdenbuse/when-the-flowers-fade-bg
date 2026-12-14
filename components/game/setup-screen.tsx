@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CollectionEmblem, Glyph } from "@/components/game/emblems";
 import { sfx } from "@/components/game/runtime";
@@ -10,7 +10,7 @@ import type { DigitalSettings, HeroId } from "@/digital/engine/types";
 import { readJson } from "@/lib/client/read-json";
 import { DIFFICULTIES, DURATIONS } from "@/lib/domain/presets";
 import { COLLECTIONS, LIBRARY_COLLECTIONS } from "@/lib/presentation/cards";
-import { RESTORE_GOALS } from "@/digital/engine/economy";
+import { castleRooms, fadingLimitFor, RESTORE_GOALS } from "@/digital/engine/economy";
 import { HEROES, portraitFor, spriteFor } from "@/lib/presentation/heroes";
 
 /** Mirrors the engine's restore goals by castle size so the overview can say what to expect. */
@@ -42,8 +42,7 @@ const COLLECTION_ADDS: Record<number, string> = {
 };
 
 function treasureNote(rooms: number): string {
-  if (rooms < 10) return "No treasure rooms. Adventure and longer castles have them.";
-  if (rooms < 15) return "A treasury and an elite each offer two treasures. Clear the elite before claiming.";
+  if (rooms < 6) return "A treasury offers two treasures. Claim one, or restore the room.";
   return "A treasury, an elite, and a discovery each offer two treasures. Clear the elite before claiming.";
 }
 
@@ -61,6 +60,10 @@ export function SetupScreen() {
   const [open, setOpen] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    document.querySelector(".screen-body")?.scrollTo(0, 0);
+  }, [step]);
 
   const maxOpen = Math.max(0, Math.min(5, 6 - heroes.length));
   const seats = Math.min(open, maxOpen);
@@ -209,7 +212,7 @@ export function SetupScreen() {
                 <button key={entry.rooms} type="button" role="radio" aria-checked={settings.durationRooms === entry.rooms} className={`choice-tile length-tile${settings.durationRooms === entry.rooms ? " is-on" : ""}`} onClick={() => { sfx("select"); setSettings({ ...settings, durationRooms: entry.rooms }); }}>
                   <span className="room-dots" aria-hidden>{Array.from({ length: Math.min(entry.rooms, 20) }, (_, i) => <i key={i} />)}</span>
                   <b>{entry.name}</b>
-                  <small className="tile-stage">{entry.rooms} castle rooms</small>
+                  <small className="tile-stage">{castleRooms(entry.rooms)} castle rooms</small>
                   <span className="tile-text">Restore {RESTORE_GOAL[entry.rooms]} rooms to open the final chamber. {treasureNote(entry.rooms)}</span>
                 </button>
               ))}
@@ -237,8 +240,8 @@ export function SetupScreen() {
                 <dl className="overview-list">
                   <div><dt><Glyph name="lily" size={16} />Difficulty</dt><dd>{difficulty.name} — {DIFFICULTY_LOOK[settings.difficulty]!.mood}</dd></div>
                   <div><dt><Glyph name="book" size={16} />Collections</dt><dd className="ov-colls">{LIBRARY_COLLECTIONS.slice(0, settings.complexity).map((key) => <span key={key}><CollectionEmblem emblem={COLLECTIONS[key].emblem} size={14} />{COLLECTIONS[key].name}</span>)}</dd></div>
-                  <div><dt><Glyph name="map" size={16} />Castle</dt><dd>{settings.durationRooms} rooms. Restore {goal} to open the final chamber. You also need to find the Library and clear an encounter. {treasureNote(settings.durationRooms)}</dd></div>
-                  <div><dt><Glyph name="fading" size={16} />The Fading</dt><dd>Starts at 0. If it reaches 10, the flowers fade and the adventure ends.</dd></div>
+                  <div><dt><Glyph name="map" size={16} />Castle</dt><dd>{castleRooms(settings.durationRooms)} rooms. Restore {goal} to open the final chamber. The hall branches toward a fight, a sanctuary, and a treasury. You also need to find the Library and clear an encounter. {treasureNote(settings.durationRooms)}</dd></div>
+                  <div><dt><Glyph name="fading" size={16} />The Fading</dt><dd>Starts at 0. If it reaches {fadingLimitFor(settings.durationRooms)}, the flowers fade and the adventure ends.</dd></div>
                 </dl>
                 {error ? <p className="error" role="alert">{error}</p> : null}
                 <div className="overview-actions">

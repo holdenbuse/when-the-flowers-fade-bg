@@ -135,8 +135,9 @@ describe("library, corruption, bosses, and seats", () => {
 
   it("hides the forecast and the other hand, and rejects a foreign seat", async () => {
     const hidden = createGame(options("hidden", ["orin", "mira"], { settings: { difficulty: 1, complexity: 1, durationRooms: 4 } }));
+    const fight = hidden.rooms.find((room) => room.kind === "minor")!;
     const library = play(hidden, { id: "move", type: "move", roomId: "room-1" });
-    const spawned = play(library, { id: "move-2", type: "move", roomId: "room-2" });
+    const spawned = play(library, { id: "move-2", type: "move", roomId: fight.id });
     const secret = project("hidden", spawned, "host", 0);
     expect(secret.enemies.length).toBeGreaterThan(0);
     expect(secret.enemies.every((enemy) => enemy.forecast === undefined)).toBe(true);

@@ -67,3 +67,4 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 
 - A resolved Harmony spend credits 1 Essence per Harmony spent to the hero who spent it. Generation, a failed action, and a replayed command pay nothing. The party does not each receive a copy. See `docs/milestones/M20_CHECKPOINT.md`.
 - Belongings asks before the spend and states the Essence credit. The Library reviews a purchase, evolution, or retirement before the deck changes.
+- A length of 4, 6, 10, 15, or 20 now generates twice as many rooms. The hall branches toward a fight, a sanctuary, and a treasury. Restore goals double with the castle. Fading still ends a short castle at 10, and longer castles raise that ceiling. The map can be dragged as well as zoomed.

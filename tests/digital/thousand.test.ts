@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HERO_ORDER } from "@/digital/content/cards";
+import { castleRooms } from "@/digital/engine/economy";
 import { replay } from "@/digital/engine/game";
 import { runSeed } from "@/digital/sim/policy";
 import type { CreateOptions, DigitalSettings, HeroId } from "@/digital/engine/types";
@@ -26,7 +27,7 @@ describe("milestone 11 exact simulator", () => {
             if (results.length >= 1000) break;
             const settings = { difficulty, complexity, durationRooms };
             const options = adventure(`matrix-${index}`, settings, party);
-            const result = runSeed(options, Math.max(1600, durationRooms * party * 40));
+            const result = runSeed(options, Math.max(3200, castleRooms(durationRooms) * party * 40));
             if (!win && result.outcome?.kind === "victory") win = { result, options };
             if (!loss && result.outcome?.kind === "defeat") loss = { result, options };
             results.push({ seed: options.seed, kind: result.outcome?.kind ?? "cutoff", difficulty, party, duration: durationRooms, rounds: result.rounds, commands: result.commands, error: result.error, trace: result.trace });
@@ -37,7 +38,7 @@ describe("milestone 11 exact simulator", () => {
     }
     while (results.length < 1000) {
       const options = adventure(`extra-${results.length}`, { difficulty: ((results.length % 5) + 1) as 1 | 2 | 3 | 4 | 5, complexity: 1, durationRooms: 4 }, 1 + (results.length % 4));
-      const result = runSeed(options, 1600);
+      const result = runSeed(options, 3200);
       if (!win && result.outcome?.kind === "victory") win = { result, options };
       if (!loss && result.outcome?.kind === "defeat") loss = { result, options };
       results.push({ seed: options.seed, kind: result.outcome?.kind ?? "cutoff", difficulty: options.settings.difficulty, party: options.seats.length, duration: options.settings.durationRooms, rounds: result.rounds, commands: result.commands, error: result.error, trace: result.trace });
@@ -68,5 +69,5 @@ describe("milestone 11 exact simulator", () => {
       expect(again.hash).toBe(sample.result.hash);
       expect(again.state.outcome?.kind).toBe(sample.result.outcome?.kind);
     }
-  }, 300000);
+  }, 600000);
 });

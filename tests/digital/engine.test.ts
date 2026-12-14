@@ -312,6 +312,41 @@ describe("ward in the current room", () => {
     expect(left.players[0]!.ward).toBe(0);
   });
 
+  it("blocks a shown 3 with 3 Ward, and shows the extra damage before it lands", () => {
+    const calm = createGame({ ...options("shown-3", ["orin"]), fixture: { enemies: [{ defId: "N01", hp: 30 }] } });
+    calm.players[0]!.ward = 3;
+    const hp = calm.players[0]!.hp;
+    calm.enemies[0]!.intention = { actionId: "A01", targetIds: ["p1"], global: false, text: "Deal 3 damage to one character." };
+    const shown = project("session", calm, "local", 0);
+    expect(shown.enemies[0]!.intention).toBe("Deal 3 damage to one character.");
+    const blocked = play(calm, { id: "fin", type: "finish" });
+    expect(blocked.players[0]!.hp).toBe(hp);
+    expect(blocked.players[0]!.ward).toBe(0);
+    expect(blocked.log.some((event) => event.text.includes("No HP is lost."))).toBe(true);
+
+    const pressed = createGame({
+      ...options("shown-4", ["orin"]),
+      settings: { difficulty: 5, complexity: 1, durationRooms: 4 },
+      fixture: { enemies: [{ defId: "N01", hp: 30 }] },
+    });
+    pressed.players[0]!.ward = 3;
+    const before = pressed.players[0]!.hp;
+    pressed.enemies[0]!.intention = { actionId: "A01", targetIds: ["p1"], global: false, text: "Deal 3 damage to one character." };
+    expect(project("session", pressed, "local", 0).enemies[0]!.intention).toBe("Deal 4 damage to one character.");
+    const hit = play(pressed, { id: "fin", type: "finish" });
+    expect(hit.players[0]!.hp).toBe(before - 1);
+    expect(hit.players[0]!.ward).toBe(0);
+
+    pressed.players[0]!.hp = before;
+    pressed.players[0]!.ward = 4;
+    pressed.enemies[0]!.intention = { actionId: "A01", targetIds: ["p1"], global: false, text: "Deal 3 damage to one character." };
+    pressed.phase = "action";
+    pressed.players[0]!.finished = false;
+    const covered = play(pressed, { id: "fin2", type: "finish" });
+    expect(covered.players[0]!.hp).toBe(before);
+    expect(covered.players[0]!.ward).toBe(0);
+  });
+
   it("buys and equips gear at the printed price", () => {
     let state = createGame({ ...options("gear", ["orin"]), settings: { difficulty: 1, complexity: 3, durationRooms: 4 } });
     const library = state.rooms.find((room) => room.kind === "library")!;

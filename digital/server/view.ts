@@ -2,6 +2,7 @@ import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
 import { PASSIVES } from "@/digital/content/passives";
+import { forecastQueuedBonus, presentIntention } from "@/digital/engine/enemy";
 import { fingerprint, roomChoices } from "@/digital/engine/game";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
 import { ECONOMIES, EXTRACT_ESSENCE, RECOVER_HEAL } from "@/digital/engine/economy";
@@ -333,9 +334,9 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     enemies: state.enemies.map((enemy) => ({
       id: enemy.id, defId: enemy.defId, name: enemy.name, roomId: enemy.roomId, family: enemy.family,
       hp: enemy.hp, maxHp: enemy.maxHp, ward: enemy.ward, defeated: enemy.defeated, boss: enemy.boss,
-      intention: enemy.intention?.text ?? null, intentionTargets: enemy.intention?.targetIds ?? [], intentionGlobal: enemy.intention?.global ?? false,
+      intention: presentIntention(state, enemy.intention, enemy.nextDamageBonus), intentionTargets: enemy.intention?.targetIds ?? [], intentionGlobal: enemy.intention?.global ?? false,
       markKinds: { ...enemy.marks }, ...enemyFace(enemy),
-      ...(inspected && enemy.forecast ? { forecast: enemy.forecast.text } : {}),
+      ...(inspected && enemy.forecast ? { forecast: presentIntention(state, enemy.forecast, forecastQueuedBonus(enemy)) ?? undefined } : {}),
     })),
     players: state.players.map((player) => {
       const owned = player.controllerId === controllerId;

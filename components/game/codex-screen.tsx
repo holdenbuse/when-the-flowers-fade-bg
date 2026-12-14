@@ -45,7 +45,7 @@ const RESOURCES = [
   { glyph: "mana", name: "Mana", text: "Paid by stronger cards. Cap 5. Each new combat round adds 1 Mana. Quiet rooms do not." },
   { glyph: "essence", name: "Essence", text: "Spent in the Library. Gained by defeating an enemy, by extracting a room's magic, or by a card that says so. Ending a round does not grant it." },
   { glyph: "hp", name: "HP", text: "At 0 a hero is downed. An ally can spend 2 AP to bring them back to 2 HP; they act next round. When a fight ends and someone is still standing, every downed hero in that room returns at half health, rounded up. A total party wipe is not revived. Cleared rooms do not revive anyone again." },
-  { glyph: "ward", name: "Ward", text: "Absorbs damage before HP, up to 6. 3 Ward hit by 5 ordinary damage leaves 0 Ward and 2 HP lost. Ward clears at the end of a round. Defend is only legal during a fight." },
+  { glyph: "ward", name: "Ward", text: "Absorbs damage before HP, up to 6. The number on an enemy intention is the damage that will land, including any increase from difficulty or Fading. 3 Ward against that 3 loses no HP. 3 Ward against 5 loses the 3 Ward and 2 HP. Piercing damage ignores Ward. End Turn and a new round do not clear it. Leaving the room sets it to 0. Defend is only legal during a fight." },
 ];
 
 export function CodexScreen({ catalog }: { catalog: { enemies: CodexEnemy[]; bosses: CodexBoss[] } }) {

@@ -158,6 +158,30 @@ function playersOf(state: GameState, ids: string[]): PlayerState[] {
   return ids.map((id) => playerById(state, id)).filter((entry): entry is PlayerState => Boolean(entry && !entry.downed));
 }
 
+function damageStep(actionId: string | undefined) {
+  const action = actionId ? ENEMY_ACTION_BY_ID[actionId] : undefined;
+  const step = action?.steps.find((entry) => entry.op === "damage");
+  return action?.dealsDamage && step?.op === "damage" ? step : null;
+}
+
+export function forecastQueuedBonus(enemy: EnemyState): number {
+  const current = enemy.intention?.copiedActionId ?? enemy.intention?.actionId;
+  return damageStep(current) ? 0 : enemy.nextDamageBonus;
+}
+
+/** The sentence the player sees. The damage number includes the same increase the strike will deal. */
+export function presentIntention(state: GameState, plan: { actionId: string; copiedActionId?: string; text: string } | null, queuedBonus: number): string | null {
+  if (!plan) return null;
+  const actionId = plan.copiedActionId ?? plan.actionId;
+  const step = damageStep(actionId);
+  const copied = plan.copiedActionId ? ENEMY_ACTION_BY_ID[plan.copiedActionId] : undefined;
+  const text = copied?.text ?? plan.text;
+  if (!step) return plan.copiedActionId ? text : plan.text;
+  const extra = Math.max(0, queuedBonus) + threatBonus(state);
+  if (extra === 0) return text;
+  return text.replace(`${step.n} damage`, `${step.n + extra} damage`);
+}
+
 /** Extra damage on difficulties 4–5 and when Fading is already high. 1.5× and 1.75× were not used: a 6-damage intention on 12 HP would skip the chance to answer. */
 function threatBonus(state: GameState): number {
   let extra = 0;

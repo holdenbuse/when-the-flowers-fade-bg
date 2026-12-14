@@ -209,5 +209,29 @@ describe("endless", () => {
     const kept = await memoriesRepository().transaction(async (tx) => tx.getProfile(profileId));
     expect(kept?.endlessBest?.floor).toBe(3);
     expect(kept?.accountXp).toBe("0");
+
+    const otherId = "33333333-3333-4333-8333-333333333333";
+    await memoriesRepository().transaction(async (tx) => {
+      await tx.saveProfile(createProfile(otherId, "OTHER", "2026-12-14T00:00:00.000Z"));
+    });
+    const other = await memoriesRepository().transaction(async (tx) => tx.getProfile(otherId));
+    expect(other?.endlessBest).toBeUndefined();
+    expect(other?.accountXp).toBe("0");
+
+    const practice = createGame({
+      seed: "practice-best",
+      settings: { difficulty: 1, complexity: 1, durationRooms: 4 },
+      seats: [{ id: "p1", heroId: "orin", controllerId: profileId, name: "Orin" }],
+      practice: true,
+      endless: true,
+    });
+    practice.endless!.floor = 9;
+    practice.outcome = { kind: "victory", reason: "practice" };
+    const practiceLedger = emptyLedger("practice-best", 1, practice.storyId ?? "story", "2026-12-14T00:00:00.000Z", practice.players);
+    const ignored = await noteProgress({ ledger: practiceLedger, before: null, after: practice, events: [], command: null, seatId: "p1" });
+    expect(ignored.journaled).toBe(false);
+    expect(ignored.endlessRecord).toBeUndefined();
+    const still = await memoriesRepository().transaction(async (tx) => tx.getProfile(profileId));
+    expect(still?.endlessBest?.floor).toBe(3);
   });
 });

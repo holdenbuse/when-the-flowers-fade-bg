@@ -4,6 +4,7 @@ import { ENEMIES } from "@/content/enemies/catalog";
 import { ROOM_TEMPLATES } from "@/content/rooms/templates";
 import { makeRng, nextInt, shuffle } from "@/lib/domain/rng";
 import { blessingById, curseById, type MagicEffect } from "@/digital/content/advanced-magic";
+import { fusionById, FUSIONS } from "@/digital/content/fusions";
 import { CARD_BY_ID, CARDS, HERO_NAME, openingIds } from "@/digital/content/cards";
 import { ENDLESS_RULE } from "@/digital/content/endless";
 import { offerRarities, treasureById, treasuresOf } from "@/digital/content/treasures";
@@ -960,7 +961,7 @@ function runSteps(state: GameState, player: PlayerState, steps: Step[], bag: Bag
 const SIGNATURE_NEED = 3;
 
 function noteSignature(state: GameState, player: PlayerState): void {
-  if (state.resolvingSignature) return;
+  if (state.resolvingSignature || state.resolvingFusion) return;
   if (!state.adventure?.advancedMagic) return;
   if (player.signature?.used || player.signature?.ready) return;
   const signature = player.signature ?? { progress: 0, ready: false, used: false, consent: [] };
@@ -1046,6 +1047,74 @@ function castSignature(state: GameState, player: PlayerState): void {
     }
   } finally {
     state.resolvingSignature = false;
+  }
+}
+
+function fusionMembers(state: GameState, heroes: [string, string]): PlayerState[] | null {
+  const members = heroes.map((heroId) => state.players.find((entry) => entry.heroId === heroId && entry.controllerId !== "open" && !entry.downed));
+  if (members.some((entry) => !entry)) return null;
+  return members as PlayerState[];
+}
+
+function fusionIsReady(state: GameState, id: string): boolean {
+  if (!state.adventure?.advancedMagic) return false;
+  if (state.fusionsUsed?.includes(id)) return false;
+  const fusion = fusionById(id);
+  if (!fusion) return false;
+  const members = fusionMembers(state, fusion.heroes);
+  if (!members) return false;
+  return members.every((entry) => (entry.signature?.progress ?? 0) >= 1);
+}
+
+function resolveFusion(state: GameState, player: PlayerState, optionId: string): void {
+  if (!state.adventure?.advancedMagic) throw new RuleError("fusion", "Fusions stay hidden until Advanced Magic is on.");
+  const fusion = fusionById(optionId);
+  if (!fusion || !FUSIONS.some((entry) => entry.id === optionId)) throw new RuleError("fusion", "No fusion is named that.");
+  if (!fusionIsReady(state, optionId)) throw new RuleError("fusion", "That fusion is not ready.");
+  const consent = state.fusionConsent ?? {};
+  const agreed = consent[optionId] ?? [];
+  if (!agreed.includes(player.id)) agreed.push(player.id);
+  consent[optionId] = agreed;
+  state.fusionConsent = consent;
+  const needed = state.players.filter((entry) => entry.controllerId !== "open" && !entry.downed);
+  const waiting = needed.filter((entry) => !agreed.includes(entry.id));
+  if (waiting.length > 0) {
+    say(state, "fusion", `${player.name} agrees to ${fusion.name}. ${waiting.map((entry) => entry.name).join(" and ")} still must agree.`, { targetId: player.id });
+    return;
+  }
+  state.fusionsUsed = [...(state.fusionsUsed ?? []), optionId];
+  castFusion(state, player, fusion);
+}
+
+function castFusion(state: GameState, player: PlayerState, fusion: { id: string; heroes: [string, string]; name: string; effect: "damage" | "ward" | "heal" | "harmony" | "essence" | "fading"; text: string }): void {
+  state.resolvingFusion = true;
+  try {
+    const members = fusionMembers(state, fusion.heroes) ?? [];
+    if (fusion.effect === "damage") {
+      const foe = livingEnemies(state, player.roomId)[0];
+      if (foe) hurtEnemy(state, foe, 2, player.id);
+      say(state, "fusion", `${fusion.name} deals 2.`, { targetId: foe?.id, amount: 2 });
+    } else if (fusion.effect === "ward") {
+      for (const member of members) addWardPlayer(state, member, 1);
+      say(state, "fusion", `${fusion.name} grants 1 Ward to each of these two.`, { amount: 1 });
+    } else if (fusion.effect === "heal") {
+      const target = [...members].sort((a, b) => a.hp - b.hp)[0] ?? player;
+      const healed = healPlayer(state, target, 2, player.id);
+      say(state, "fusion", `${fusion.name} heals ${target.name} for ${healed}.`, { targetId: target.id, amount: healed });
+    } else if (fusion.effect === "harmony") {
+      state.harmony = Math.min(HARMONY_CAP, state.harmony + 1);
+      say(state, "fusion", `${fusion.name} grants 1 Harmony. It is not spent.`, { amount: 1 });
+    } else if (fusion.effect === "essence") {
+      for (const member of members) gainEssence(member, 1);
+      say(state, "fusion", `${fusion.name} grants 1 Essence to each of these two.`, { amount: 1 });
+    } else if (state.fading > 0) {
+      changeFading(state, -1, player.id);
+      say(state, "fusion", `${fusion.name} lowers Fading by 1.`, { amount: 1 });
+    } else {
+      say(state, "fusion", `${fusion.name} finds Fading already at 0.`, { amount: 0 });
+    }
+  } finally {
+    state.resolvingFusion = false;
   }
 }
 
@@ -1958,6 +2027,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
   if (command.type === "decide") return decide(state, player, command.optionId);
   if (command.type === "endless") return resolveEndless(state, player, command.optionId);
   if (command.type === "signature") return resolveSignature(state, player);
+  if (command.type === "fusion") return resolveFusion(state, player, command.optionId);
   if (command.type === "discard") {
     ready(player, state);
     if (player.discardedThisRound) throw new RuleError("discard", "You already discarded a card this round.");

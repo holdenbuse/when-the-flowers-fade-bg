@@ -187,7 +187,7 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
           <fieldset>
             <legend>Rules</legend>
             <label><input type="checkbox" checked={advancedMagic} onChange={(event) => { setAdvancedMagic(event.target.checked); if (!event.target.checked) { setModifiers((current) => current.filter((id) => id !== "unstable-magic")); setBlessingId(""); setCurseId(""); } }} />Advanced Magic</label>
-            <p className="small">{advancedMagic ? "Advanced Magic is on. You may add Unstable Magic, one blessing, and one curse." : "Advanced Magic is off. Unstable Magic, blessings, and curses stay hidden."}</p>
+            <p className="small">{advancedMagic ? "Advanced Magic is on. You may add Unstable Magic, one blessing, and one curse. Signatures and fusions are earned in the adventure. They are not chosen here." : "Advanced Magic is off. Unstable Magic, blessings, curses, signatures, and fusions stay hidden."}</p>
             {advancedMagic ? (
               <>
                 <label>Blessing

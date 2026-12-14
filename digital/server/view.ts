@@ -9,6 +9,7 @@ import { activeStoryId, isPersonalEffect, storyOffer } from "@/digital/engine/st
 import { blessingById, curseById } from "@/digital/content/advanced-magic";
 import { ADVENTURE_MODIFIERS } from "@/digital/content/adventures";
 import { ENDLESS_RULE } from "@/digital/content/endless";
+import { FUSIONS } from "@/digital/content/fusions";
 import { trainingPreset } from "@/digital/content/training";
 import { storyById } from "@/lib/presentation/stories";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
@@ -60,6 +61,8 @@ export interface DigitalView {
   adventure: { title: string; summary: string; qualifying: boolean; modifiers: string[]; enemyScale: number; advancedMagic: boolean; blessing: string | null; curse: string | null } | null;
   /** Set only for an endless run. A normal castle leaves this null. */
   endless: { floor: number; pending: boolean; recovered: boolean; studied: boolean; readyIds: string[]; rule: string } | null;
+  /** Null unless Advanced Magic is on. An empty list means no pair is seated. */
+  fusions: { id: string; name: string; ready: boolean; used: boolean; consent: string[] }[] | null;
   settings: DigitalSettings;
   storyId: string;
   storyTitle: string;
@@ -354,6 +357,13 @@ export function project(sessionId: string, state: GameState, controllerId: strin
       readyIds: state.endless.ready,
       rule: ENDLESS_RULE,
     } : null,
+    fusions: state.adventure?.advancedMagic ? FUSIONS.flatMap((fusion) => {
+      const members = fusion.heroes.map((heroId) => state.players.find((entry) => entry.heroId === heroId && entry.controllerId !== "open"));
+      if (members.some((entry) => !entry)) return [];
+      const used = state.fusionsUsed?.includes(fusion.id) ?? false;
+      const ready = !used && members.every((entry) => (entry?.signature?.progress ?? 0) >= 1 && !entry?.downed);
+      return [{ id: fusion.id, name: fusion.name, ready, used, consent: [...(state.fusionConsent?.[fusion.id] ?? [])] }];
+    }) : null,
     settings: state.settings,
     events: state.log.slice(-40).map((event) => presentEvent(state, event, yours)),
     rooms: state.rooms.map((room, index) => {

@@ -776,6 +776,11 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
               <Glyph name="lily" size={20} /><span>Agree</span><small>Signature</small>
             </button>
           ) : null}
+          {view2.fusions?.filter((fusion) => fusion.ready && seat && !fusion.consent.includes(seat.id)).map((fusion) => (
+            <button key={fusion.id} type="button" className="act-btn act-risk" disabled={busy || !canAct} onClick={() => void commit({ type: "fusion", optionId: fusion.id })} title="Both heroes have used their own mechanic. Seated heroes agree, and this resolves once.">
+              <Glyph name="harmony" size={20} /><span>{fusion.name}</span><small>Fusion</small>
+            </button>
+          ))}
           {room?.kind === "research" && !room.cleared ? (
             <button type="button" className="act-btn act-research" disabled={busy || !canAct || (seat?.ap ?? 0) < 1} onClick={() => void commit({ type: "progress" })}>
               <Glyph name="eye" size={20} /><span>Research {room.progress}/{room.progressNeed}</span><small>1 AP</small>

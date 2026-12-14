@@ -385,6 +385,12 @@ export interface GameState {
   magicResolved?: boolean;
   /** True while a signature is resolving, so the cast cannot count as another use. */
   resolvingSignature?: boolean;
+  /** True while a fusion is resolving, so the cast cannot count as a signature use. */
+  resolvingFusion?: boolean;
+  /** Pair ids that have already resolved. Older saves omit it. */
+  fusionsUsed?: string[];
+  /** Seat ids that have agreed to a pair that is not resolved yet. */
+  fusionConsent?: Record<string, string[]>;
 }
 
 export interface CreateOptions {
@@ -511,6 +517,7 @@ export type Command =
   | { id: string; type: "decide"; optionId: "restore" | "essence" | "recover" | "relic" }
   | { id: string; type: "endless"; optionId: "continue" | "recover" | "study" | "finish" }
   | { id: string; type: "signature" }
+  | { id: string; type: "fusion"; optionId: string }
   | { id: string; type: "discard"; cardIid: string }
   | { id: string; type: "delay"; enemyId: string }
   | { id: string; type: "progress" }

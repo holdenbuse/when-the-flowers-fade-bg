@@ -1076,59 +1076,61 @@ function resolveSignature(state: GameState, player: PlayerState): void {
 }
 
 function castSignature(state: GameState, player: PlayerState): void {
+  if (player.essence < 1) throw new RuleError("cost", "A signature costs 1 Essence.");
+  player.essence -= 1;
   state.resolvingSignature = true;
   try {
     const foe = livingEnemies(state, player.roomId)[0];
     if (player.heroId === "orin") {
       let gained = 0;
       if (foe) {
-        hurtEnemy(state, foe, 3, player.id);
+        hurtEnemy(state, foe, 4, player.id);
         const before = foe.marks.growth;
         foe.marks.growth = Math.min(MARK_CAP, before + 2);
         gained = foe.marks.growth - before;
       }
-      say(state, "signature", `${player.name} blooms for 3 and applies ${gained} Growth.`, { targetId: foe?.id, amount: 3 });
+      say(state, "signature", `${player.name} blooms for 4 and applies ${gained} Growth.`, { targetId: foe?.id, amount: 4 });
     } else if (player.heroId === "rowan") {
       let moved = 0;
       if (foe) {
         for (const kind of Object.keys(foe.marks) as (keyof typeof foe.marks)[]) {
-          if (kind === "resonance" || moved >= 2) continue;
-          const take = Math.min(2 - moved, foe.marks[kind]);
+          if (kind === "resonance" || moved >= 3) continue;
+          const take = Math.min(3 - moved, foe.marks[kind]);
           foe.marks[kind] -= take;
           moved += take;
         }
         foe.marks.resonance = Math.min(MARK_CAP, foe.marks.resonance + moved);
       }
-      if (moved === 0 && foe) hurtEnemy(state, foe, 2, player.id);
-      say(state, "signature", moved > 0 ? `${player.name} refracts ${moved} marks into Resonance.` : `${player.name} refracts and deals 2.`, { targetId: foe?.id, amount: moved || 2 });
+      if (moved === 0 && foe) hurtEnemy(state, foe, 3, player.id);
+      say(state, "signature", moved > 0 ? `${player.name} refracts ${moved} marks into Resonance.` : `${player.name} refracts and deals 3.`, { targetId: foe?.id, amount: moved || 3 });
     } else if (player.heroId === "mira") {
       const here = livingPlayers(state).filter((entry) => entry.roomId === player.roomId);
       const target = [...here].sort((a, b) => a.hp - b.hp)[0] ?? player;
-      const healed = healPlayer(state, target, 4, player.id);
-      addWardPlayer(state, target, 2);
-      say(state, "signature", `${player.name} keeps the light. ${target.name} heals ${healed} and gains 2 Ward.`, { targetId: target.id, amount: healed });
+      const healed = healPlayer(state, target, 5, player.id);
+      addWardPlayer(state, target, 3);
+      say(state, "signature", `${player.name} keeps the light. ${target.name} heals ${healed} and gains 3 Ward.`, { targetId: target.id, amount: healed });
     } else if (player.heroId === "tilly") {
-      const gained = addWardPlayer(state, player, 2);
-      state.harmony = Math.min(HARMONY_CAP, state.harmony + 1);
-      say(state, "signature", `${player.name}'s familiar grants ${gained} Ward and 1 Harmony.`, { targetId: player.id, amount: gained });
+      const gained = addWardPlayer(state, player, 3);
+      state.harmony = Math.min(HARMONY_CAP, state.harmony + 2);
+      say(state, "signature", `${player.name}'s familiar grants ${gained} Ward and 2 Harmony.`, { targetId: player.id, amount: gained });
     } else if (player.heroId === "white-prince") {
-      const spent = player.momentum;
-      player.momentum = 0;
-      if (foe) hurtEnemy(state, foe, 2 + spent, player.id);
-      say(state, "signature", `${player.name} spends ${spent} Momentum and deals ${2 + spent}.`, { targetId: foe?.id, amount: 2 + spent });
+      const spent = Math.min(3, player.momentum);
+      player.momentum -= spent;
+      if (foe) hurtEnemy(state, foe, 3 + spent, player.id);
+      say(state, "signature", `${player.name} spends ${spent} Momentum and deals ${3 + spent}.`, { targetId: foe?.id, amount: 3 + spent });
     } else if (player.heroId === "arthur") {
       const recorded = player.recorded;
       player.recorded = null;
-      if (recorded === "Damage" && foe) hurtEnemy(state, foe, 3, player.id);
-      else if (recorded === "Ward") addWardPlayer(state, player, 3);
-      else if (recorded === "Heal") healPlayer(state, player, 3, player.id);
+      if (recorded === "Damage" && foe) hurtEnemy(state, foe, 4, player.id);
+      else if (recorded === "Ward") addWardPlayer(state, player, 4);
+      else if (recorded === "Heal") healPlayer(state, player, 4, player.id);
       else if (recorded === "Mark" && foe) foe.marks.growth = Math.min(MARK_CAP, foe.marks.growth + 3);
-      else if (foe) hurtEnemy(state, foe, 2, player.id);
-      say(state, "signature", recorded ? `${player.name} copies ${recorded} for 3 and clears the record.` : `${player.name} has no record, so the copy deals 2.`, { targetId: player.id });
+      else if (foe) hurtEnemy(state, foe, 3, player.id);
+      say(state, "signature", recorded ? `${player.name} copies ${recorded} for 4 and clears the record.` : `${player.name} has no record, so the copy deals 3.`, { targetId: player.id });
     } else {
       player.fate = Math.min(COUNTER_CAP, player.fate + 1);
-      if (foe) hurtEnemy(state, foe, 2, player.id);
-      say(state, "signature", `${player.name} reads ahead, deals 2, and gains 1 Fate.`, { targetId: foe?.id, amount: 2 });
+      if (foe) hurtEnemy(state, foe, 3, player.id);
+      say(state, "signature", `${player.name} reads ahead, deals 3, and gains 1 Fate.`, { targetId: foe?.id, amount: 3 });
     }
   } finally {
     state.resolvingSignature = false;
@@ -1161,43 +1163,36 @@ function resolveFusion(state: GameState, player: PlayerState, optionId: string):
   if (!agreed.includes(player.id)) agreed.push(player.id);
   consent[optionId] = agreed;
   state.fusionConsent = consent;
-  const needed = state.players.filter((entry) => entry.controllerId !== "open" && !entry.downed);
-  const waiting = needed.filter((entry) => !agreed.includes(entry.id));
+  const members = fusionMembers(state, fusion.heroes);
+  if (!members || !members.some((entry) => entry.id === player.id)) throw new RuleError("fusion", "Only the two heroes in this fusion can agree.");
+  const waiting = members.filter((entry) => !agreed.includes(entry.id));
   if (waiting.length > 0) {
     say(state, "fusion", `${player.name} agrees to ${fusion.name}. ${waiting.map((entry) => entry.name).join(" and ")} still must agree.`, { targetId: player.id });
     return;
   }
+  if (members.some((entry) => entry.essence < 1)) throw new RuleError("cost", "Each of these two heroes must pay 1 Essence.");
   state.fusionsUsed = [...(state.fusionsUsed ?? []), optionId];
   castFusion(state, player, fusion);
 }
 
-function castFusion(state: GameState, player: PlayerState, fusion: { id: string; heroes: [string, string]; name: string; effect: "damage" | "ward" | "heal" | "harmony" | "essence" | "fading"; text: string }): void {
+function castFusion(state: GameState, player: PlayerState, fusion: { id: string; heroes: [string, string]; name: string; text: string; damage: number; ward: number; heal: number; harmony: number; essence: number; mana: number; fading: number; growth: number }): void {
   state.resolvingFusion = true;
   try {
     const members = fusionMembers(state, fusion.heroes) ?? [];
-    if (fusion.effect === "damage") {
-      const foe = livingEnemies(state, player.roomId)[0];
-      if (foe) hurtEnemy(state, foe, 2, player.id);
-      say(state, "fusion", `${fusion.name} deals 2.`, { targetId: foe?.id, amount: 2 });
-    } else if (fusion.effect === "ward") {
-      for (const member of members) addWardPlayer(state, member, 1);
-      say(state, "fusion", `${fusion.name} grants 1 Ward to each of these two.`, { amount: 1 });
-    } else if (fusion.effect === "heal") {
+    for (const member of members) member.essence -= 1;
+    const foe = livingEnemies(state, player.roomId)[0];
+    if (fusion.damage > 0 && foe) hurtEnemy(state, foe, fusion.damage, player.id);
+    if (fusion.growth > 0 && foe) foe.marks.growth = Math.min(MARK_CAP, foe.marks.growth + fusion.growth);
+    if (fusion.ward > 0) for (const member of members) addWardPlayer(state, member, fusion.ward);
+    if (fusion.heal > 0) {
       const target = [...members].sort((a, b) => a.hp - b.hp)[0] ?? player;
-      const healed = healPlayer(state, target, 2, player.id);
-      say(state, "fusion", `${fusion.name} heals ${target.name} for ${healed}.`, { targetId: target.id, amount: healed });
-    } else if (fusion.effect === "harmony") {
-      state.harmony = Math.min(HARMONY_CAP, state.harmony + 1);
-      say(state, "fusion", `${fusion.name} grants 1 Harmony. It is not spent.`, { amount: 1 });
-    } else if (fusion.effect === "essence") {
-      for (const member of members) gainEssence(member, 1);
-      say(state, "fusion", `${fusion.name} grants 1 Essence to each of these two.`, { amount: 1 });
-    } else if (state.fading > 0) {
-      changeFading(state, -1, player.id);
-      say(state, "fusion", `${fusion.name} lowers Fading by 1.`, { amount: 1 });
-    } else {
-      say(state, "fusion", `${fusion.name} finds Fading already at 0.`, { amount: 0 });
+      healPlayer(state, target, fusion.heal, player.id);
     }
+    if (fusion.harmony > 0) state.harmony = Math.min(HARMONY_CAP, state.harmony + fusion.harmony);
+    if (fusion.essence > 0) for (const member of members) gainEssence(member, fusion.essence);
+    if (fusion.mana > 0) for (const member of members) member.mana = Math.min(MANA_CAP, member.mana + fusion.mana);
+    if (fusion.fading < 0 && state.fading > 0) changeFading(state, fusion.fading, player.id);
+    say(state, "fusion", `${fusion.name}. ${fusion.text}`, { targetId: foe?.id, amount: fusion.damage });
   } finally {
     state.resolvingFusion = false;
   }

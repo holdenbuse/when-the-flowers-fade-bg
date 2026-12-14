@@ -76,11 +76,12 @@ describe("signatures", () => {
     state.enemies[0]!.marks.growth = 0;
     const before = state.enemies[0]!.hp;
     state = play(state, { id: "cast", type: "signature" });
-    expect(before - state.enemies[0]!.hp).toBe(3);
+    expect(before - state.enemies[0]!.hp).toBe(4);
     expect(state.enemies[0]!.marks.growth).toBe(2);
+    expect(state.players[0]?.essence).toBe(0);
     expect(state.players[0]?.signature?.used).toBe(true);
     expect(state.players[0]?.signature?.progress).toBe(3);
-    expect(state.log.some((event) => event.text.includes("blooms for 3"))).toBe(true);
+    expect(state.log.some((event) => event.text.includes("blooms for 4"))).toBe(true);
     const again = applyCommand(state, { id: "again", type: "signature" }, "p1");
     expect(again.ok).toBe(false);
     expect(project("session", state, "host", 0).players[0]?.signature?.used).toBe(true);
@@ -105,7 +106,7 @@ describe("signatures", () => {
     expect(state.players[0]?.signature?.used).toBe(false);
     expect(state.log.some((event) => event.text.includes("Mira") && event.text.includes("agree"))).toBe(true);
     state = play(state, { id: "guest", type: "signature" }, "p2");
-    expect(before - state.enemies[0]!.hp).toBe(3);
+    expect(before - state.enemies[0]!.hp).toBe(4);
     expect(state.players[0]?.signature?.used).toBe(true);
   });
 });

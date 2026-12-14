@@ -64,7 +64,9 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [panel, setPanel] = useState<null | "map" | "log" | "menu" | "settings" | "history" | "surrender" | "risk" | "passive" | "codex" | "belongings" | "treasure">(null);
   const [codexQuery, setCodexQuery] = useState("");
-  const [libraryHidden, setLibraryHidden] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
+  const stuckLibrary = useRef(false);
+  const closingLibrary = useRef(false);
   const [cinematic, setCinematic] = useState<{ heroId: string; defId: string; key: number } | null>(null);
   const [banners, setBanners] = useState<BannerItem[]>([]);
   const [castToast, setCastToast] = useState<{ text: string; key: number; tone: string } | null>(null);
@@ -104,7 +106,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const downedHere = current?.players.filter((player) => player.downed && player.roomId === seat?.roomId && player.id !== seat?.id) ?? [];
   const live = Boolean(current && !current.pending && !current.paused && !current.outcome);
   const canAct = Boolean(seat && !seat.finished && !seat.downed && current?.phase === "action" && live);
-  const canShop = Boolean(seat && !seat.finished && !seat.downed && current?.phase === "library" && room?.kind === "library" && live);
+  const canShop = Boolean(seat && !seat.finished && !seat.downed && room?.kind === "library" && liveEnemies.length === 0 && (current?.phase === "action" || current?.phase === "library") && live);
   const canReact = current?.pending?.kind === "reaction" && Boolean(seat && responding.includes(seat.id));
   const hand = seat?.hand ?? [];
   const orinWithPetal = current?.players.some((player) => player.heroId === "orin" && player.petal > 0 && !player.downed) ?? false;
@@ -329,7 +331,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     if (current.outcome) return "The adventure is over.";
     if (current.paused) return "The game is paused.";
     if (current.pending) return current.pending.yours ? "Answer the waiting choice first." : "Waiting for another player's choice.";
-    if (current.phase !== "action") return current.phase === "library" ? "Cards wait while the Library is open." : "Wait for your turn.";
+    if (current.phase !== "action") return current.phase === "library" ? "Close the Library to return to the room." : "Wait for your turn.";
     if (seat.downed) return `${seat.name} is down.`;
     if (seat.finished) return "You have ended your turn.";
     const cost = costShort(card);
@@ -495,6 +497,11 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     await commit({ type: "finish" });
   }
 
+  function closeLibrary() {
+    setBrowsing(false);
+    if (current?.phase === "library" && seat) void send(seat.id, { type: "browse", open: false });
+  }
+
   // Keyboard controls.
   const keyRef = useRef<(event: KeyboardEvent) => void>(() => {});
   useEffect(() => {
@@ -503,6 +510,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
       if (cinematic || bossIntro || introDone === false) return;
       if (event.key === "Escape") {
+        if (browsing) { closeLibrary(); return; }
         if (panel) setPanel(null);
         else if (mode) cancel();
         else setPanel("menu");
@@ -519,7 +527,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
         return;
       }
       if (event.key === "Enter" && mode && plan && !plan.step) { void playSelected(); event.preventDefault(); return; }
-      if (event.key.toLowerCase() === "e" && (canAct || canShop)) { void endTurn(); return; }
+      if (event.key.toLowerCase() === "e" && canAct && !browsing) { void endTurn(); return; }
       if (event.key.toLowerCase() === "m") { setPanel((value) => (value === "map" ? null : "map")); return; }
       if (event.key.toLowerCase() === "l") { setPanel((value) => (value === "log" ? null : "log")); return; }
     };
@@ -529,6 +537,22 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, []);
+
+  useEffect(() => {
+    if (!view || !seat || view.outcome || view.phase !== "library") return;
+    const here = view.rooms.find((entry) => entry.id === seat.roomId);
+    const fighting = view.enemies.some((enemy) => !enemy.defeated && enemy.roomId === seat.roomId);
+    if (here?.kind === "library" && !fighting) {
+      if (!stuckLibrary.current) {
+        stuckLibrary.current = true;
+        setBrowsing(true);
+      }
+      return;
+    }
+    if (closingLibrary.current) return;
+    closingLibrary.current = true;
+    void send(seat.id, { type: "browse", open: false }).finally(() => { closingLibrary.current = false; });
+  }, [view, seat, send]);
 
   if (!current) {
     return (
@@ -564,7 +588,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     const entry = view2.rooms.find((candidate) => candidate.id === id);
     return entry?.discovered ? entry.name : "Unexplored";
   };
-  const libraryOpen = view2.phase === "library" && !libraryHidden && !view2.outcome;
+  const libraryOpen = browsing && room?.kind === "library" && liveEnemies.length === 0 && !view2.outcome && (view2.phase === "action" || view2.phase === "library");
   const fadeStyle = { "--fade-sat": fade.saturation, "--fade-bright": fade.brightness, "--fade-vignette": fade.vignette, "--fade-accent": fade.accent, "--fade-portrait": fade.portraitSaturation, "--env-tint": env.tint } as CSSProperties;
   const prompt = (() => {
     if (canReact) return { text: view2.pending?.prompt ?? "An enemy is about to act.", sub: "Choose a reaction card, or pass." };
@@ -748,11 +772,11 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           <button type="button" className="act-btn act-map" onClick={() => setPanel("map")}>
             <Glyph name="map" size={20} /><span>Travel</span><small>1 AP</small>
           </button>
-          {view2.phase === "library" && libraryHidden ? (
-            <button type="button" className="act-btn act-library" onClick={() => setLibraryHidden(false)}><Glyph name="book" size={20} /><span>Open Library</span></button>
+          {canShop && !browsing ? (
+            <button type="button" className="act-btn act-library" onClick={() => { audio().sfx("page"); setBrowsing(true); }}><Glyph name="book" size={20} /><span>Open Library</span></button>
           ) : null}
-          <button type="button" className={`act-btn act-end${confirmEnd ? " confirm" : ""}`} disabled={busy || (!canAct && !canShop)} onClick={() => void endTurn()}>
-            <Glyph name="hourglass" size={20} /><span>{confirmEnd ? "End anyway?" : canShop ? "Leave Library" : "End turn"}</span><small>{confirmEnd ? `${seat?.ap ?? 0} AP left` : "E"}</small>
+          <button type="button" className={`act-btn act-end${confirmEnd ? " confirm" : ""}`} disabled={busy || !canAct} onClick={() => void endTurn()}>
+            <Glyph name="hourglass" size={20} /><span>{confirmEnd ? "End anyway?" : "End turn"}</span><small>{confirmEnd ? `${seat?.ap ?? 0} AP left` : "E"}</small>
           </button>
         </div>
       </section>
@@ -770,7 +794,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       {!view2.outcome && seat?.finished && view2.players.some((player) => !player.finished && !player.downed) ? <div className="waiting-banner low" role="status"><Glyph name="users" size={14} />Waiting for {view2.players.filter((player) => !player.finished && !player.downed).map((player) => player.name).join(", ")}</div> : null}
       {view2.openSeats.length ? <div className="waiting-banner seats" role="status"><Glyph name="users" size={14} />Open seats: {view2.openSeats.map((entry) => entry.name).join(", ")} · Join code <b aria-label="Join code">{view2.id}</b></div> : null}
 
-      {libraryOpen ? <LibraryOverlay view={view2} seat={seat} canShop={canShop} busy={busy} send={(command) => (seat ? send(seat.id, command) : Promise.resolve({ ok: false }))} onMinimize={() => setLibraryHidden(true)} /> : null}
+      {libraryOpen ? <LibraryOverlay view={view2} seat={seat} canShop={canShop} busy={busy} send={(command) => (seat ? send(seat.id, command) : Promise.resolve({ ok: false }))} onClose={closeLibrary} /> : null}
 
       {view2.pending?.yours && view2.pending.kind !== "reaction" ? (
         <Modal title="A choice awaits" kicker={seat?.name}>
@@ -809,6 +833,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           treasures={room.treasures}
           actor={seat.name}
           busy={busy}
+          sealed={!room.cleared}
           onClaim={(id) => void (async () => { if (await commit({ type: "claim", optionId: id })) setPanel(null); })()}
           onClose={() => setPanel(null)}
         />

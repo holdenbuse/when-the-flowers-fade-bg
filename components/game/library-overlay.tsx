@@ -12,13 +12,13 @@ import { portraitFor } from "@/lib/presentation/heroes";
 type Player = DigitalView["players"][number];
 type Offer = DigitalView["market"][number]["offers"][number];
 
-export function LibraryOverlay({ view, seat, canShop, busy, send, onMinimize }: {
+export function LibraryOverlay({ view, seat, canShop, busy, send, onClose }: {
   view: DigitalView;
   seat: Player | null;
   canShop: boolean;
   busy: boolean;
   send: (command: Record<string, unknown>) => Promise<SendResult>;
-  onMinimize: () => void;
+  onClose: () => void;
 }) {
   const [inspect, setInspect] = useState<Offer | null>(null);
   const [acquired, setAcquired] = useState<{ defId: string; kind: string; key: number } | null>(null);
@@ -62,7 +62,8 @@ export function LibraryOverlay({ view, seat, canShop, busy, send, onMinimize }: 
             <button type="button" role="tab" aria-selected={tab === "market"} className={tab === "market" ? "on" : ""} onClick={() => setTab("market")}>Shelves</button>
             <button type="button" role="tab" aria-selected={tab === "deck"} className={tab === "deck" ? "on" : ""} onClick={() => setTab("deck")}>Your hand</button>
           </div>
-          <button type="button" className="icon-btn modal-close" onClick={onMinimize} aria-label="Return to the room"><Glyph name="close" size={18} /></button>
+          <button type="button" className="btn-ghost library-back" onClick={onClose}>Back</button>
+          <button type="button" className="icon-btn modal-close" onClick={onClose} aria-label="Close the Library"><Glyph name="close" size={18} /></button>
         </header>
         {tab === "market" ? (
           <div className="library-shelves">

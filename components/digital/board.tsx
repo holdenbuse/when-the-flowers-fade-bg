@@ -189,7 +189,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
   const localAllies = current.players.filter((player) => !player.downed && player.roomId === seat?.roomId && (current.players.length === 1 || player.id !== seat?.id));
   const selectedAlly = localAllies.find((player) => player.id === allyId) ?? localAllies[0];
   const canAct = Boolean(seat && !seat.finished && !seat.downed && current.phase === "action" && !current.pending && !current.paused && !current.outcome);
-  const canShop = Boolean(seat && !seat.finished && !seat.downed && current.phase === "library" && !current.pending && !current.paused && !current.outcome);
+  const canShop = Boolean(seat && !seat.finished && !seat.downed && room?.kind === "library" && here.length === 0 && (current.phase === "action" || current.phase === "library") && !current.pending && !current.paused && !current.outcome);
   const canReact = current.pending?.kind === "reaction" && Boolean(actorId && responding.includes(actorId));
   const links = room?.links.map((id) => current.rooms.find((entry) => entry.id === id)).filter((entry) => entry && (entry.kind !== "final" || current.finalUnlocked)) ?? [];
   const progress = { restoreGoal: current.restoreGoal, restoredCount: current.restored, finalChamberUnlocked: current.finalUnlocked, rooms } as PublicSnapshot;
@@ -318,7 +318,8 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
                     <p className="small muted">Deck {seat.deckCount} · Hand {seat.handCount}. A reaction waits until an enemy is about to act.</p>
                   </>
                 ) : <p className="muted">You do not have a seat in this adventure.</p>}
-                {view.phase === "library" ? (
+                {current.phase === "library" && !canShop ? <button className="secondary" type="button" disabled={busy} onClick={() => void send({ type: "browse", open: false })}>Return to the room</button> : null}
+                {canShop ? (
                   <div className="stack">
                     <p className="kicker">Library market</p>
                     <div className="enemy-row">

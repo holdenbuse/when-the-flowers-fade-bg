@@ -34,10 +34,11 @@ export function HarmonyCrest({ value, max }: { value: number; max: number }) {
   );
 }
 
-export function TreasureReveal({ treasures, actor, busy, onClaim, onClose }: {
+export function TreasureReveal({ treasures, actor, busy, sealed = false, onClaim, onClose }: {
   treasures: Treasure[];
   actor: string;
   busy: boolean;
+  sealed?: boolean;
   onClaim: (id: string) => void;
   onClose: () => void;
 }) {
@@ -52,7 +53,7 @@ export function TreasureReveal({ treasures, actor, busy, onClaim, onClose }: {
           <div>
             <span className="modal-kicker">{container.label}</span>
             <h2>{treasures.length === 1 ? "A treasure waits" : `${treasures.length} treasures wait`}</h2>
-            <p>{actor} can claim one. The record is permanent. The effect lasts for this adventure.</p>
+            <p>{sealed ? "Clear this room, then claim one treasure." : `${actor} can claim one. The record is permanent. The effect lasts for this adventure.`}</p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><Glyph name="close" size={18} /></button>
         </header>
@@ -65,7 +66,7 @@ export function TreasureReveal({ treasures, actor, busy, onClaim, onClose }: {
               <h3>{treasure.name}</h3>
               <p>{treasure.text}</p>
               <p className="small">Unclaimed. {actor} receives it.</p>
-              <button type="button" className="btn-gold" disabled={busy} onClick={() => onClaim(treasure.id)}>Claim</button>
+              <button type="button" className="btn-gold" disabled={busy || sealed} onClick={() => onClaim(treasure.id)}>{sealed ? "Clear the room first" : "Claim"}</button>
             </article>
           ))}
         </div>

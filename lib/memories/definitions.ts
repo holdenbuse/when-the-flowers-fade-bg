@@ -173,9 +173,18 @@ for (const hero of HERO_IDS) {
       preview: { ...row.preview, value: row.preview.kind === "portrait" ? hero : row.preview.value },
       note: row.note,
     }, hero);
-    if (title) {
-      const titleDef = built.defs.find((entry) => entry.category === "title");
-      if (titleDef) titleDef.name = title;
+    const heroName = HEROES[hero].name;
+    const titleDef = built.defs.find((entry) => entry.category === "title");
+    if (title && titleDef) titleDef.name = title;
+    else if (titleDef) {
+      titleDef.name = `${heroName} ${row.rank}`;
+      titleDef.preview = { kind: "text", value: titleDef.name };
+    }
+    const badgeDef = built.defs.find((entry) => entry.category === "badge");
+    if (badgeDef && badgeDef.name === row.rank) badgeDef.name = `${heroName} ${row.rank}`;
+    if (row.level === 1 && row.category === "portrait") {
+      built.rewards.cosmeticId = `portrait.${hero}`;
+      built.defs = built.defs.filter((entry) => !/original portrait|original emblem/i.test(entry.name));
     }
     if (outfit && row.category === "outfit") {
       const worn = built.defs.find((entry) => entry.category === "outfit");

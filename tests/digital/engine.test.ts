@@ -203,4 +203,70 @@ describe("milestone 07 castle", () => {
     const again = applyCommand(state, { id: "again", type: "restore" }, "p1");
     expect(again.ok).toBe(false);
   });
+
+  it("keeps combat turns going after End Turn once the Library has been found", () => {
+    const state = createGame({ ...options("softlock"), fixture: { enemies: [{ defId: "N01", hp: 40 }] } });
+    expect(state.libraryDiscovered).toBe(true);
+    const first = play(state, { id: "fin", type: "finish" });
+    expect(first.phase).not.toBe("library");
+    expect(["action", "enemy", "result"]).toContain(first.phase);
+    if (!first.outcome && first.phase === "action") {
+      const second = play(first, { id: "fin2", type: "finish" });
+      expect(second.phase).not.toBe("library");
+      expect(second.round).toBeGreaterThan(1);
+    }
+  });
+
+  it("lets a hero buy in the Library during the action phase and refuses a purchase from a fight", () => {
+    let state = createGame(options("shelves"));
+    const library = state.rooms.find((room) => room.kind === "library")!;
+    state = play(state, { id: "mv", type: "move", roomId: library.id });
+    state = play(state, { id: "rs", type: "restore" });
+    const ap = state.players[0]!.ap;
+    state.players[0]!.essence = 15;
+    const offer = state.market[0]!.offers[0]!;
+    state = play(state, { id: "buy", type: "buy", offerId: offer.id });
+    expect(state.phase).toBe("action");
+    expect(state.players[0]!.ap).toBe(ap);
+    expect(state.round).toBe(1);
+    const fight = createGame({ ...options("fight-shop"), fixture: { enemies: [{ defId: "N01", hp: 8 }] } });
+    fight.phase = "library";
+    const closed = play(fight, { id: "close", type: "browse", open: false });
+    expect(closed.phase).not.toBe("library");
+    const quiet = createGame(options("quiet-close"));
+    quiet.phase = "library";
+    const quietAp = quiet.players[0]!.ap;
+    const returned = play(quiet, { id: "back", type: "browse", open: false });
+    expect(returned.phase).toBe("action");
+    expect(returned.players[0]!.ap).toBe(quietAp);
+  });
+
+  it("offers two treasures on treasury, discovery, and elite rooms, and none on a skirmish", () => {
+    const castle = createGame({ ...options("hoard"), settings: { difficulty: 1, complexity: 1, durationRooms: 10 } });
+    const stocked = castle.rooms.filter((room) => room.kind === "treasury" || room.kind === "discovery" || room.kind === "elite");
+    expect(stocked.length).toBeGreaterThan(0);
+    for (const room of stocked) expect(room.treasure?.offers).toHaveLength(2);
+    const treasury = castle.rooms.find((room) => room.kind === "treasury")!;
+    expect(treasury.cleared).toBe(true);
+    const elite = castle.rooms.find((room) => room.kind === "elite")!;
+    elite.discovered = true;
+    castle.players[0]!.roomId = elite.id;
+    expect(applyCommand(castle, { id: "early-claim", type: "claim", optionId: elite.treasure!.offers[0]! }, "p1").ok).toBe(false);
+    treasury.discovered = true;
+    castle.players[0]!.roomId = treasury.id;
+    const claimed = play(castle, { id: "claim", type: "claim", optionId: treasury.treasure!.offers[0]! });
+    expect(claimed.rooms.find((room) => room.id === treasury.id)!.treasure?.claimed).toBe(true);
+    expect(claimed.log.some((event) => event.type === "treasure")).toBe(true);
+    const skirmish = createGame(options("short-castle"));
+    expect(skirmish.rooms.some((room) => room.treasure)).toBe(false);
+  });
+
+  it("lets every hero buy shared library cards", () => {
+    const collections = ["Foundations", "Arcane Archives", "Artificer's Collection", "Forbidden Wing", "Legendary Collection"];
+    const shared = CARDS.filter((card) => collections.includes(card.collection ?? ""));
+    expect(shared.length).toBeGreaterThan(0);
+    expect(shared.every((card) => card.owner === null)).toBe(true);
+    const fate = shared.filter((card) => card.steps.some((step) => step.op === "if-fate")).map((card) => card.id).sort();
+    expect(fate).toEqual(["LEG-02", "LEG-12"]);
+  });
 });

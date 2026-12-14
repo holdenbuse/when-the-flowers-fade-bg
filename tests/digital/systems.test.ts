@@ -51,8 +51,8 @@ describe("library, corruption, bosses, and seats", () => {
   it("buys a card into the discard and refuses a second buyer of the same offer", () => {
     let state = createGame(options("market", ["orin"]));
     state = play(state, { id: "move", type: "move", roomId: "room-1" });
-    state = play(state, { id: "finish", type: "finish" });
-    expect(state.phase).toBe("library");
+    expect(state.phase).toBe("action");
+    expect(state.rooms.find((room) => room.id === "room-1")?.kind).toBe("library");
     const row = state.market[0]!;
     state.players[0]!.essence = 15;
     const offer = row.offers.find((entry) => entry.price <= 15);
@@ -69,8 +69,7 @@ describe("library, corruption, bosses, and seats", () => {
 
   it("rejects retirement that would leave fewer than 8 drawable cards", () => {
     const state = createGame(options("retire", ["orin"], { settings: { difficulty: 1, complexity: 1, durationRooms: 4 } }));
-    const moved = play(state, { id: "move", type: "move", roomId: "room-1" });
-    const library = play(moved, { id: "finish", type: "finish" });
+    const library = play(state, { id: "move", type: "move", roomId: "room-1" });
     const iid = library.players[0]!.hand[0]!;
     const result = applyCommand(library, { id: "retire", type: "retire", cardIid: iid }, "p1");
     expect(result.ok).toBe(false);
@@ -89,9 +88,8 @@ describe("library, corruption, bosses, and seats", () => {
     expect(played.ok).toBe(false);
     state.players[0]!.essence = 2;
     const library = state.rooms.find((room) => room.kind === "library")!;
-    const walked = play(state, { id: "to-library", type: "move", roomId: library.id });
-    const opened = play(walked, { id: "open-library", type: "finish" });
-    expect(opened.phase).toBe("library");
+    const opened = play(state, { id: "to-library", type: "move", roomId: library.id });
+    expect(opened.phase).toBe("action");
     const cleansed = play(opened, { id: "clean", type: "cleanse", cardIid: iid });
     expect(cleansed.players[0]!.hand.includes(iid)).toBe(false);
     expect(cleansed.corruptionReserve).toContain(drawn);

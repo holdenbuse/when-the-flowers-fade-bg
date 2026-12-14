@@ -360,6 +360,13 @@ export interface GameState {
   storySeen?: string[];
   /** Rooms that already offered a story moment. */
   storyRooms?: string[];
+  /**
+   * Experimental boss influence. Absent or false in public play.
+   * Setup does not offer a control for it.
+   */
+  bossInfluence?: boolean;
+  /** The influence already resolved once for this adventure. */
+  bossInfluenceApplied?: boolean;
 }
 
 export interface CreateOptions {
@@ -379,6 +386,11 @@ export interface CreateOptions {
    */
   browserKeys?: Record<string, string>;
   economy?: "A" | "B" | "C";
+  /**
+   * Experimental. Public session creation never sets this.
+   * When true, six existing bosses apply one extra disclosed effect at the final chamber. No new boss is added.
+   */
+  bossInfluence?: boolean;
 }
 
 export type Command =

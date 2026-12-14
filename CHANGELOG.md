@@ -72,3 +72,8 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 ### Story choices
 
 - Each seed picks one of the five stories. Quiet rooms can offer a one-time moment from that story or from a shared pool, with the consequence shown before confirm. A party must agree. Personal rewards go only to the hero who chose them. The final chamber stays shut until that story's door choice is answered.
+
+### Boss influence prototype
+
+- An experimental create option, off unless a caller sets `bossInfluence`. Public setup has no control for it, and a normal game never logs it.
+- When it is on, Thorn Matriarch, Green Eclipse, Memory Crown, Execution Bell, Color Eater, and Unwritten Queen each add one disclosed effect at the final chamber, using the identity they already have. Other bosses are unchanged. No room moves, and no new boss is added.

@@ -6,6 +6,7 @@ import { makeRng, nextInt, shuffle } from "@/lib/domain/rng";
 import { CARD_BY_ID, CARDS, HERO_NAME, openingIds } from "@/digital/content/cards";
 import { offerRarities, treasureById, treasuresOf } from "@/digital/content/treasures";
 import { planEnemy, resolveIntention } from "@/digital/engine/enemy";
+import { applyBossInfluence } from "@/digital/engine/influence";
 import { bossEncounter, isPersonalEffect, storyChoice, storyEncounterById, storyIdForSeed, storyOffer, storySeen } from "@/digital/engine/story";
 import { castleRooms, economyOf, EXTRACT_ESSENCE, HAND_LIMIT, harmonyEssenceReward, PURCHASE_CAP, RECOVER_HEAL, RESTORE_GOALS, STARTING_AP, STARTING_ESSENCE, STARTING_MANA, type EconomyId } from "@/digital/engine/economy";
 import {
@@ -307,6 +308,7 @@ export function createGame(options: CreateOptions): GameState {
     practice: Boolean(options.practice), paused: false, activeMs: 0,
     storyId: storyIdForSeed(seed), storySeen: [], storyRooms: [],
   };
+  if (options.bossInfluence) state.bossInfluence = true;
   state.players = options.seats.map((seat) => blankPlayer(seat, "room-0"));
   if (!options.bossId) {
     const pool = BOSSES.filter((boss) => boss.randomPool && options.settings.difficulty >= boss.minDifficulty && options.settings.complexity >= boss.minComplexity && options.settings.durationRooms >= boss.minDurationRooms);
@@ -854,6 +856,10 @@ function spawnRoom(state: GameState, roomId: string): void {
   beginFight(state, room.id);
   for (const enemy of livingEnemies(state, room.id)) planEnemy(state, enemy, "ai");
   say(state, "spawn", `${room.name} reveals ${livingEnemies(state, room.id).map((entry) => entry.name).join(", ")}.`, { sourceId: room.id });
+  if (room.kind === "final") {
+    const boss = state.enemies.find((enemy) => enemy.boss && enemy.roomId === room.id && !enemy.defeated);
+    if (boss) applyBossInfluence(state, boss);
+  }
 }
 
 function refreshLocks(state: GameState): void {

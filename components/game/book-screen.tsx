@@ -82,6 +82,7 @@ interface BookResponse {
       lifetimeXp: string;
       mostPlayed: string | null;
       winRate: number | null;
+      endlessBest: number | null;
       lifetime: {
         adventures: number;
         victories: number;

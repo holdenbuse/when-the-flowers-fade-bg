@@ -87,9 +87,20 @@ function fire(state: GameState, when: MagicWhen): GameState {
     return finished.state;
   }
   if (when === "play") {
-    const card = state.players[0]?.hand[0];
-    expect(card).toBeTruthy();
-    const played = applyCommand(state, { id: "play-magic", type: "play", cardIid: card!, targetId: state.players[0]!.id }, "p1");
+    const here = state.players[0]!.roomId;
+    const localFight = state.enemies.some((entry) => !entry.defeated && entry.roomId === here);
+    const stood = localFight ? state : walkTo(state, "combat");
+    const player = stood.players[0]!;
+    player.ap = 3;
+    const foe = stood.enemies.find((entry) => !entry.defeated && entry.roomId === player.roomId);
+    const iid = [...player.hand, ...player.deck, ...player.discard].find((card) => stood.cards[card]?.defId === "ORI-01");
+    expect(foe).toBeTruthy();
+    expect(iid).toBeTruthy();
+    stood.cards[iid!]!.zone = "hand";
+    player.hand = [iid!, ...player.hand.filter((card) => card !== iid)];
+    player.deck = player.deck.filter((card) => card !== iid);
+    player.discard = player.discard.filter((card) => card !== iid);
+    const played = applyCommand(stood, { id: "play-magic", type: "play", cardIid: iid!, enemyId: foe!.id }, "p1");
     expect(played.ok, played.message).toBe(true);
     return played.state;
   }

@@ -7,6 +7,7 @@ import { PURCHASE_CAP } from "@/digital/engine/economy";
 import { drawableCount, fingerprint, roomChoices } from "@/digital/engine/game";
 import { activeStoryId, isPersonalEffect, storyOffer } from "@/digital/engine/story";
 import { ADVENTURE_MODIFIERS } from "@/digital/content/adventures";
+import { ENDLESS_RULE } from "@/digital/content/endless";
 import { trainingPreset } from "@/digital/content/training";
 import { storyById } from "@/lib/presentation/stories";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
@@ -56,6 +57,8 @@ export interface DigitalView {
   training: { heroId: HeroId; title: string; lesson: string; chamber?: boolean } | null;
   /** Set only for a custom adventure. A normal castle leaves this null. */
   adventure: { title: string; summary: string; qualifying: boolean; modifiers: string[]; enemyScale: number; advancedMagic: boolean } | null;
+  /** Set only for an endless run. A normal castle leaves this null. */
+  endless: { floor: number; pending: boolean; recovered: boolean; studied: boolean; readyIds: string[]; rule: string } | null;
   settings: DigitalSettings;
   storyId: string;
   storyTitle: string;
@@ -338,6 +341,14 @@ export function project(sessionId: string, state: GameState, controllerId: strin
       modifiers: state.adventure.modifiers.map((id) => ADVENTURE_MODIFIERS.find((entry) => entry.id === id)?.name ?? id),
       enemyScale: state.adventure.enemyScale,
       advancedMagic: state.adventure.advancedMagic,
+    } : null,
+    endless: state.endless ? {
+      floor: state.endless.floor,
+      pending: state.endless.pending,
+      recovered: state.endless.recovered,
+      studied: state.endless.studied,
+      readyIds: state.endless.ready,
+      rule: ENDLESS_RULE,
     } : null,
     settings: state.settings,
     events: state.log.slice(-40).map((event) => presentEvent(state, event, yours)),

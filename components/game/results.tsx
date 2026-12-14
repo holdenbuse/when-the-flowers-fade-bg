@@ -67,6 +67,15 @@ function ProgressionSummary({ sessionId, active }: { sessionId: string; active: 
 /** Shows only values the engine recorded. */
 export function ResultsScreen({ view, story, busy, onReplay }: { view: DigitalView; story: Story; busy: boolean; onReplay: () => void }) {
   const victory = view.outcome?.kind === "victory";
+  useEffect(() => {
+    if (!view.endless || !view.outcome) return;
+    try {
+      const prior = Number(localStorage.getItem("wtff-endless-best") ?? "0");
+      if (view.endless.floor > prior) localStorage.setItem("wtff-endless-best", String(view.endless.floor));
+    } catch {
+      // This browser can still finish the run without storing the best.
+    }
+  }, [view.endless, view.outcome]);
   const lines = victory ? story.victory : story.defeat;
   const stats: [string, string, string][] = [
     ["flag", "Rounds", String(view.round)],
@@ -111,7 +120,7 @@ export function ResultsScreen({ view, story, busy, onReplay }: { view: DigitalVi
           ))}
         </ul>
         <p className="results-settings">{difficultyName(view.settings.difficulty)} · {complexityName(view.settings.complexity)} · {durationMeta(view.settings.durationRooms).name}</p>
-        {view.training ? <p className="small">{view.training.lesson}</p> : view.practice ? <p className="small">Practice stays on this table. It is not written into the Book of Memories.</p> : view.adventure && !view.adventure.qualifying ? <p className="small">{view.adventure.title}. {view.adventure.summary} The Book of Memories does not record this setup. A separate note is kept with the adventure.</p> : <ProgressionSummary sessionId={view.id} active={Boolean(view.outcome)} />}
+        {view.training ? <p className="small">{view.training.lesson}</p> : view.endless ? <p className="small">Endless floor {view.endless.floor}. The Book of Memories does not record this run. A higher floor updates the personal best saved in this browser.</p> : view.practice ? <p className="small">Practice stays on this table. It is not written into the Book of Memories.</p> : view.adventure && !view.adventure.qualifying ? <p className="small">{view.adventure.title}. {view.adventure.summary} The Book of Memories does not record this setup. A separate note is kept with the adventure.</p> : <ProgressionSummary sessionId={view.id} active={Boolean(view.outcome)} />}
         <div className="results-actions">
           <button type="button" className="btn-gold" disabled={busy} onClick={onReplay}><Glyph name="play" size={16} />{view.training?.chamber ? "Restart the chamber" : "Play again"}</button>
           <Link className="btn-ghost" href="/digital">New adventure</Link>

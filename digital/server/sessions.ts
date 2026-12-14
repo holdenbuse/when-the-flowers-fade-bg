@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
 import { diagnoseAdventure } from "@/digital/content/adventures";
+import { diagnoseEndless } from "@/digital/content/endless";
 import { diagnoseChamber } from "@/digital/content/training-chamber";
 import { TRAINING_SETTINGS, trainingPreset } from "@/digital/content/training";
 import { applyCommand, createGame, fingerprint } from "@/digital/engine/game";
@@ -173,7 +174,33 @@ export async function createDigital(input: {
   chamber?: unknown;
   /** Custom adventure. Diagnosed again here. A validated preset may be recorded. */
   adventure?: unknown;
+  /** Endless floors. Diagnosed again here. The Book of Memories does not record the run. */
+  endless?: unknown;
 }): Promise<{ id: string; view: DigitalView }> {
+  if (input.endless) {
+    const diagnosed = diagnoseEndless(input.endless);
+    if (!diagnosed.setup) throw new Error(diagnosed.issues.map((issue) => issue.message).join(" "));
+    const setup = diagnosed.setup;
+    const extras = HERO_ORDER.filter((hero) => !setup.heroes.includes(hero)).slice(0, setup.open);
+    const seats = [
+      ...setup.heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: input.controllerId, name: HERO_NAME[heroId] })),
+      ...extras.map((heroId, index) => ({ id: `p${setup.heroes.length + index + 1}`, heroId, controllerId: "open", name: HERO_NAME[heroId] })),
+    ];
+    const seed = setup.seed || randomUUID();
+    const options: CreateOptions = {
+      seed,
+      settings: setup.settings,
+      seats,
+      endless: true,
+      hostProfileId: input.hostProfileId ?? input.controllerId,
+    };
+    if (input.browserId && input.browserId !== input.controllerId) options.browserKeys = { [input.browserId]: input.controllerId };
+    const id = randomUUID();
+    const held = remember({ id, options, state: createGame(options), activeMs: 0, touchedAt: Date.now(), ledger: beginLedger(id, options) });
+    if (!held) throw new Error("This engine cannot start a game on the current rules version.");
+    await persist(held);
+    return { id: held.id, view: await viewOf(held, input.controllerId) };
+  }
   if (input.adventure) {
     const diagnosed = diagnoseAdventure(input.adventure);
     if (!diagnosed.adventure) throw new Error(diagnosed.issues.map((issue) => issue.message).join(" "));

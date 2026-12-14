@@ -377,6 +377,8 @@ export interface GameState {
   chamber?: boolean;
   /** Present for a custom adventure. Older saves omit it. */
   adventure?: AdventureSetup;
+  /** Present for an endless run. Older saves omit it. The Book of Memories does not record it. */
+  endless?: EndlessState;
 }
 
 export interface CreateOptions {
@@ -407,6 +409,8 @@ export interface CreateOptions {
   chamber?: TrainingChamber;
   /** Custom adventure. Reset rebuilds this same setup. A validated preset may be recorded in the Book of Memories. */
   adventure?: AdventureSetup;
+  /** Endless floors. The same heroes, cards, and resources carry. The Book of Memories does not record the run. */
+  endless?: boolean;
 }
 
 export interface TrainingFoe {
@@ -451,6 +455,15 @@ export type AdventureModifierId =
   | "perfect-harmony"
   | "unstable-magic";
 
+/** One endless climb. Pending is the choice after a clear floor. */
+export interface EndlessState {
+  floor: number;
+  pending: boolean;
+  ready: string[];
+  recovered: boolean;
+  studied: boolean;
+}
+
 /** A custom adventure. Qualifying presets may be written into the Book of Memories. */
 export interface AdventureSetup {
   presetId: string;
@@ -486,6 +499,7 @@ export type Command =
   | { id: string; type: "move"; roomId: string }
   | { id: string; type: "restore" }
   | { id: string; type: "decide"; optionId: "restore" | "essence" | "recover" | "relic" }
+  | { id: string; type: "endless"; optionId: "continue" | "recover" | "study" | "finish" }
   | { id: string; type: "discard"; cardIid: string }
   | { id: string; type: "delay"; enemyId: string }
   | { id: string; type: "progress" }

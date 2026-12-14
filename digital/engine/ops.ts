@@ -296,6 +296,20 @@ export function closeRoomIfClear(state: GameState, roomId: string): void {
       say(state, "rescue", `${player.name} is revived at ${player.hp} HP and can act again next turn.`, { targetId: player.id, amount: player.hp, sourceId: room.id });
     }
   }
+  if (state.endless) {
+    if (!room.cleared) {
+      room.cleared = true;
+      state.encountersCleared += 1;
+      state.harmony = 0;
+      state.endless.pending = true;
+      state.endless.ready = [];
+      state.endless.recovered = false;
+      state.endless.studied = false;
+      say(state, "harmony", "Harmony fades as the encounter ends.", { sourceId: room.id });
+      say(state, "endless", `Floor ${state.endless.floor} is clear. Continue climbs. Recovery and study each cost 2 Essence, once. Finish keeps this floor. Every seated hero agrees before the climb.`);
+    }
+    return;
+  }
   if (room.kind === "final") {
     room.cleared = true;
     state.harmony = 0;

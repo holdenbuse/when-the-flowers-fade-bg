@@ -297,6 +297,14 @@ export interface SessionLedger {
    * A finished custom adventure that is not a validated preset.
    * It is not a Book of Memories journal and it grants no awards.
    */
+  /** A finished endless run. It is not a Book of Memories journal and it grants no awards. */
+  endlessRecord?: {
+    at: string;
+    outcome: AdventureOutcome;
+    floor: number;
+    seed: string;
+    settings: DigitalSettings;
+  };
   customRecord?: {
     at: string;
     outcome: AdventureOutcome;

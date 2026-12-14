@@ -1103,3 +1103,5 @@ img[src*="card-backs/celestial"] { animation: card-sweep 4.5s ease-in-out infini
 .chamber-resources label { display: grid; gap: 4px; font-size: 0.8rem; }
 .chamber-resources input { width: 72px; }
 .chamber-form ul { margin: 0; padding-left: 18px; }
+.endless-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.endless-bar .small { flex-basis: 100%; }

@@ -86,6 +86,11 @@ export function parseCommand(body: unknown): { command: Command; seatId: string 
     return { seatId, command: { id, type, optionId } };
   }
   if (type === "pause") return { seatId, command: { id, type, paused: raw.paused !== false } };
+  if (type === "endless") {
+    const optionId = raw.optionId === "continue" || raw.optionId === "recover" || raw.optionId === "study" || raw.optionId === "finish" ? raw.optionId : undefined;
+    if (!optionId) return { error: "Choose continue, recover, study, or finish." };
+    return { seatId, command: { id, type, optionId } };
+  }
   if (type === "decide") {
     const optionId = raw.optionId === "restore" || raw.optionId === "essence" || raw.optionId === "recover" || raw.optionId === "relic" ? raw.optionId : undefined;
     if (!optionId) return { error: "Choose what to do with the room." };

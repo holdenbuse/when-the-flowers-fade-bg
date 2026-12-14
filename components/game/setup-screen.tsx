@@ -8,6 +8,7 @@ import { Plate, ScreenShell } from "@/components/game/screen-shell";
 import { HERO_ORDER } from "@/digital/content/cards";
 import { trainingPreset } from "@/digital/content/training";
 import { CustomAdventure } from "@/components/game/custom-adventure";
+import { EndlessRun } from "@/components/game/endless-run";
 import { TrainingChamber } from "@/components/game/training-chamber";
 import type { DigitalSettings, HeroId } from "@/digital/engine/types";
 import { readJson } from "@/lib/client/read-json";
@@ -65,6 +66,7 @@ export function SetupScreen() {
   const [pending, setPending] = useState(false);
   const [chamber, setChamber] = useState(false);
   const [adventure, setAdventure] = useState(false);
+  const [endless, setEndless] = useState(false);
 
   useEffect(() => {
     document.querySelector(".screen-body")?.scrollTo(0, 0);
@@ -137,7 +139,8 @@ export function SetupScreen() {
 
         {chamber ? <TrainingChamber onBack={() => setChamber(false)} /> : null}
         {adventure ? <CustomAdventure onBack={() => setAdventure(false)} /> : null}
-        <div className="setup-stage" key={step} hidden={chamber || adventure}>
+        {endless ? <EndlessRun onBack={() => setEndless(false)} /> : null}
+        <div className="setup-stage" key={step} hidden={chamber || adventure || endless}>
           {step === "party" ? (
             <div className="setup-party">
               <div className="hero-roster" role="group" aria-label="Choose the heroes you will play">
@@ -258,8 +261,9 @@ export function SetupScreen() {
                   </button>
                   <button type="button" className="btn-ghost" disabled={pending || heroes.length === 0} onClick={() => void begin({ tutorial: true })}>Tutorial</button>
                   <button type="button" className="btn-ghost" disabled={pending || heroes.length === 0} onClick={() => void begin({ practice: true })}>Practice</button>
-                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => { sfx("page"); setAdventure(true); setChamber(false); }}>Custom Adventure</button>
-                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => { sfx("page"); setChamber(true); setAdventure(false); }}>Training Chamber</button>
+                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => { sfx("page"); setEndless(true); setAdventure(false); setChamber(false); }}>Endless</button>
+                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => { sfx("page"); setAdventure(true); setEndless(false); setChamber(false); }}>Custom Adventure</button>
+                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => { sfx("page"); setChamber(true); setAdventure(false); setEndless(false); }}>Training Chamber</button>
                   {heroes.length === 1 && seats === 0 ? (
                     <button type="button" className="btn-ghost" disabled={pending} onClick={() => void begin({ training: heroes[0] })}>Train {HEROES[heroes[0]!].name}</button>
                   ) : null}
@@ -269,10 +273,11 @@ export function SetupScreen() {
           ) : null}
         </div>
 
-        <footer className="setup-foot" hidden={chamber || adventure}>
+        <footer className="setup-foot" hidden={chamber || adventure || endless}>
           <button type="button" className="btn-ghost" disabled={stepIndex === 0} onClick={() => { sfx("page"); setStep(next(STEPS, STEPS[stepIndex]!, -1).id); }}>Back</button>
-          <button type="button" className="btn-ghost" onClick={() => { sfx("page"); setAdventure(true); setChamber(false); }}>Custom Adventure</button>
-          <button type="button" className="btn-ghost" onClick={() => { sfx("page"); setChamber(true); setAdventure(false); }}>Training Chamber</button>
+          <button type="button" className="btn-ghost" onClick={() => { sfx("page"); setEndless(true); setAdventure(false); setChamber(false); }}>Endless</button>
+          <button type="button" className="btn-ghost" onClick={() => { sfx("page"); setAdventure(true); setEndless(false); setChamber(false); }}>Custom Adventure</button>
+          <button type="button" className="btn-ghost" onClick={() => { sfx("page"); setChamber(true); setAdventure(false); setEndless(false); }}>Training Chamber</button>
           <span className="setup-summary">
             {heroes.length ? heroes.map((hero) => HEROES[hero].name).join(", ") : "No hero chosen"}{seats ? ` + ${seats} friend${seats === 1 ? "" : "s"}` : ""} · {difficulty.name} · {COLLECTIONS[LIBRARY_COLLECTIONS[settings.complexity - 1]!].name} · {duration.name}
           </span>

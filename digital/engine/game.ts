@@ -4,6 +4,7 @@ import { ENEMIES } from "@/content/enemies/catalog";
 import { ROOM_TEMPLATES } from "@/content/rooms/templates";
 import { makeRng, nextInt, shuffle } from "@/lib/domain/rng";
 import { CARD_BY_ID, CARDS, HERO_NAME, openingIds } from "@/digital/content/cards";
+import { ENDLESS_RULE } from "@/digital/content/endless";
 import { offerRarities, treasureById, treasuresOf } from "@/digital/content/treasures";
 import { planEnemy, resolveIntention } from "@/digital/engine/enemy";
 import { applyBossInfluence } from "@/digital/engine/influence";
@@ -441,6 +442,163 @@ function applyChamber(state: GameState, chamber: NonNullable<CreateOptions["cham
   say(state, "begin", `${chamber.title}. ${chamber.lesson}`);
 }
 
+const ENDLESS_FAMILIES = ["nature", "crystal", "spirit", "royal", "fading"] as const;
+
+function tuneEndless(enemy: EnemyState, floor: number, party: number): void {
+  const growth = 1 + (floor - 1) * 0.1;
+  const partyScale = 1 + (party - 1) * 0.25;
+  enemy.maxHp = Math.max(enemy.boss ? 8 : 4, Math.round(enemy.maxHp * growth * partyScale));
+  enemy.hp = enemy.maxHp;
+}
+
+function spawnEndless(state: GameState): void {
+  const endless = state.endless;
+  const room = state.rooms[0];
+  if (!endless || !room) return;
+  const floor = endless.floor;
+  const family = ENDLESS_FAMILIES[(floor - 1) % ENDLESS_FAMILIES.length] ?? "nature";
+  room.name = `Floor ${floor}`;
+  room.family = family;
+  room.cleared = false;
+  room.spawned = true;
+  room.recoveryDone = false;
+  room.threat = floor % 5 === 0 ? "boss" : floor % 5 === 4 ? "elite" : floor % 5 === 1 ? "minor" : "standard";
+  state.enemies = state.enemies.filter((enemy) => enemy.roomId !== room.id);
+  const wasFixture = state.fixture;
+  state.fixture = true;
+  const party = Math.max(1, state.players.length);
+  let pool = ENEMIES.filter((entry) => entry.family === family);
+  if (pool.length === 0) pool = [...ENEMIES];
+  const supports = pool.filter((entry) => entry.personality.some((tag) => tag === "heal" || tag === "protect" || tag === "summon"));
+  const place = (id: string, boss = false) => {
+    const enemy = pushEnemy(state, id, room.id, boss);
+    tuneEndless(enemy, floor, party);
+  };
+  let tactic = "one smaller foe";
+  if (floor % 5 === 0) {
+    const bosses = BOSSES.filter((entry) => entry.randomPool);
+    const boss = bosses[Math.floor(floor / 5 - 1) % Math.max(1, bosses.length)];
+    if (boss) place(boss.id, true);
+    const support = supports[0] ?? pool[0];
+    if (support) place(support.id, false);
+    tactic = "a boss and a supporter";
+  } else if (floor % 5 === 4) {
+    const leader = [...pool].sort((left, right) => right.budget - left.budget)[0];
+    if (leader) place(leader.id, false);
+    tactic = "an elite";
+  } else if (floor % 5 === 3) {
+    const support = supports[0] ?? pool[0];
+    const striker = pool.find((entry) => entry.id !== support?.id && !entry.minor) ?? pool[0];
+    if (support) place(support.id, false);
+    if (striker && striker.id !== support?.id) place(striker.id, false);
+    tactic = "a protector and a striker";
+  } else if (floor % 5 === 2) {
+    const first = pool.find((entry) => !entry.minor) ?? pool[0];
+    const second = pool.find((entry) => entry.id !== first?.id && !entry.minor) ?? pool.find((entry) => entry.id !== first?.id);
+    if (first) place(first.id, false);
+    if (second) place(second.id, false);
+    tactic = "two fighters";
+  } else {
+    const minor = pool.find((entry) => entry.minor) ?? pool[0];
+    if (minor) place(minor.id, false);
+  }
+  state.fixture = wasFixture;
+  state.phase = "action";
+  for (const player of state.players) {
+    if (player.downed) continue;
+    player.finished = false;
+    player.combatLocked = false;
+  }
+  beginFight(state, room.id);
+  for (const enemy of livingEnemies(state, room.id)) planEnemy(state, enemy, "ai");
+  say(state, "spawn", `Floor ${floor} sends ${tactic}: ${livingEnemies(state, room.id).map((enemy) => enemy.name).join(", ")}.`, { sourceId: room.id, amount: floor });
+}
+
+function endlessClimbers(state: GameState): PlayerState[] {
+  return state.players.filter((player) => player.controllerId !== "open" && !player.downed && player.hp > 0);
+}
+
+function climbEndless(state: GameState): void {
+  const endless = state.endless;
+  if (!endless) return;
+  endless.floor += 1;
+  endless.pending = false;
+  endless.ready = [];
+  endless.recovered = false;
+  endless.studied = false;
+  state.round += 1;
+  if (endless.floor % 5 === 0) {
+    changeFading(state, 1, "endless");
+    if (state.outcome) return;
+  }
+  spawnEndless(state);
+}
+
+function studyEndless(state: GameState, player: PlayerState): void {
+  const names = ["Foundations", "Arcane Archives", "Artificer's Collection", "Forbidden Wing", "Legendary Collection"].slice(0, state.settings.complexity);
+  const pool = CARDS.filter((card) => card.kind === "action" && card.minComplexity <= state.settings.complexity && card.collection !== null && names.includes(card.collection) && (card.owner === null || card.owner === player.heroId));
+  if (pool.length === 0) throw new RuleError("library", "No card in the open Library fits this floor.");
+  const rolled = nextInt(state.rng.market, pool.length);
+  state.rng.market = rolled.state;
+  const def = pool[rolled.n];
+  if (!def) throw new RuleError("library", "No card in the open Library fits this floor.");
+  player.essence -= 2;
+  player.discard.push(makeCard(state, player.id, def.id, "discard"));
+  state.endless!.studied = true;
+  say(state, "reward", `${player.name} studies ${def.name}. It enters the discard.`, { sourceId: def.id, targetId: player.id });
+}
+
+function resolveEndless(state: GameState, player: PlayerState, optionId: "continue" | "recover" | "study" | "finish"): void {
+  const endless = state.endless;
+  if (!endless?.pending) throw new RuleError("endless", "This floor is not waiting for a choice.");
+  if (state.outcome) throw new RuleError("ended", "This run is already over.");
+  ready(player, state);
+  if (optionId === "recover") {
+    if (endless.recovered) throw new RuleError("endless", "Recovery was already taken on this floor.");
+    if (player.essence < 2) throw new RuleError("cost", "Recovery costs 2 Essence.");
+    player.essence -= 2;
+    healPlayer(state, player, 4, player.id);
+    if (state.fading > 0) changeFading(state, -1, player.id);
+    endless.recovered = true;
+    say(state, "heal", `${player.name} spends 2 Essence to recover.`, { targetId: player.id });
+    return;
+  }
+  if (optionId === "study") {
+    if (endless.studied) throw new RuleError("endless", "Study was already taken on this floor.");
+    if (player.essence < 2) throw new RuleError("cost", "Study costs 2 Essence.");
+    studyEndless(state, player);
+    return;
+  }
+  if (optionId === "finish") {
+    endless.pending = false;
+    state.outcome = { kind: "victory", reason: `The party finished on floor ${endless.floor}.` };
+    state.phase = "result";
+    say(state, "victory", `The party finishes on floor ${endless.floor}. The Book of Memories does not record this run.`, { amount: endless.floor });
+    return;
+  }
+  if (endless.ready.includes(player.id)) throw new RuleError("endless", "You have already agreed to climb.");
+  endless.ready.push(player.id);
+  const needed = endlessClimbers(state);
+  const waiting = needed.filter((entry) => !endless.ready.includes(entry.id));
+  if (waiting.length > 0) {
+    say(state, "endless", `${player.name} agrees to climb. Waiting for ${waiting.map((entry) => entry.name).join(", ")}.`, { targetId: player.id });
+    return;
+  }
+  say(state, "endless", "The party agrees. The next floor begins.", { targetId: player.id });
+  climbEndless(state);
+}
+
+function applyEndlessStart(state: GameState): void {
+  state.rooms.push({
+    id: "room-0", name: "Floor 1", kind: "combat", links: [], discovered: true, spawned: false, cleared: false, restored: false, lost: false,
+    eligible: false, progress: 0, progressNeed: 0, rewardClaimed: true, family: "nature", threat: "minor", rewardHint: "", decision: null, recoveryDone: false,
+  });
+  state.restoreGoal = 0;
+  for (const player of state.players) dealOpening(state, player);
+  spawnEndless(state);
+  say(state, "begin", ENDLESS_RULE);
+}
+
 export function createGame(options: CreateOptions): GameState {
   const seed = options.seed || "flowers";
   const state: GameState = {
@@ -454,6 +612,7 @@ export function createGame(options: CreateOptions): GameState {
     storyId: storyIdForSeed(seed), storySeen: [], storyRooms: [],
   };
   if (options.adventure) state.adventure = { ...options.adventure, seed: options.adventure.seed || seed };
+  if (options.endless) state.endless = { floor: 1, pending: false, ready: [], recovered: false, studied: false };
   if (options.bossInfluence) state.bossInfluence = true;
   if (options.training) state.training = options.training;
   state.players = options.seats.map((seat) => blankPlayer(seat, "room-0"));
@@ -472,6 +631,10 @@ export function createGame(options: CreateOptions): GameState {
     for (const enemy of fixtureEnemies) pushEnemy(state, enemy.defId, "room-0", Boolean(enemy.boss), enemy.hp);
     for (const player of state.players) dealOpening(state, player);
     if (options.chamber) applyChamber(state, options.chamber);
+    return state;
+  }
+  if (state.endless) {
+    applyEndlessStart(state);
     return state;
   }
   buildRooms(state);
@@ -1645,6 +1808,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     return;
   }
   if (command.type === "decide") return decide(state, player, command.optionId);
+  if (command.type === "endless") return resolveEndless(state, player, command.optionId);
   if (command.type === "discard") {
     ready(player, state);
     if (player.discardedThisRound) throw new RuleError("discard", "You already discarded a card this round.");

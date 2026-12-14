@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { HERO_ORDER } from "@/digital/content/cards";
 import { diagnoseAdventure } from "@/digital/content/adventures";
+import { diagnoseEndless } from "@/digital/content/endless";
 import { diagnoseChamber } from "@/digital/content/training-chamber";
 import { createDigital, listDigital } from "@/digital/server/sessions";
 import { ensureDigitalController } from "@/digital/server/http";
@@ -37,7 +38,13 @@ export async function POST(request: Request) {
     const browserId = await ensureDigitalController();
     const controllers = await playingControllers(request);
     const controllerId = controllers.find((id) => id !== browserId) ?? browserId;
-    const body = (await request.json().catch(() => null)) as { settings?: DigitalSettings; heroes?: HeroId[]; open?: number; seed?: string; tutorial?: boolean; practice?: boolean; training?: HeroId; chamber?: unknown; adventure?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { settings?: DigitalSettings; heroes?: HeroId[]; open?: number; seed?: string; tutorial?: boolean; practice?: boolean; training?: HeroId; chamber?: unknown; adventure?: unknown; endless?: unknown } | null;
+    if (body?.endless) {
+      const diagnosed = diagnoseEndless(body.endless);
+      if (!diagnosed.setup) return NextResponse.json({ error: { message: "The endless run needs a few fixes.", issues: diagnosed.issues } }, { status: 400 });
+      const created = await createDigital({ controllerId, hostProfileId: controllerId, browserId, settings: diagnosed.setup.settings, endless: diagnosed.setup });
+      return NextResponse.json({ id: created.id, view: created.view });
+    }
     if (body?.adventure) {
       const diagnosed = diagnoseAdventure(body.adventure);
       if (!diagnosed.adventure) return NextResponse.json({ error: { message: "The adventure needs a few fixes.", issues: diagnosed.issues } }, { status: 400 });

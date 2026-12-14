@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
+import { TRAINING_SETTINGS, trainingPreset } from "@/digital/content/training";
 import { applyCommand, createGame, fingerprint } from "@/digital/engine/game";
 import { CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, type Command, type CreateOptions, type DigitalSettings, type GameState, type HeroId } from "@/digital/engine/types";
 import { project, type DigitalView } from "@/digital/server/view";
@@ -164,8 +165,16 @@ export async function createDigital(input: {
   practice?: boolean;
   hostProfileId?: string;
   browserId?: string;
+  /** One hero's lesson. The server picks the seed and the short castle. The client cannot supply them. */
+  training?: HeroId;
 }): Promise<{ id: string; view: DigitalView }> {
+  const preset = input.training ? trainingPreset(input.training) : undefined;
+  if (input.training && !preset) throw new Error("That training lesson is not available.");
   const assigned = input.assigned ?? [];
+  const requested = assigned.length ? assigned.map((seat) => seat.heroId) : input.heroes ?? [];
+  if (preset && (requested.length !== 1 || requested[0] !== preset.heroId || (input.open ?? 0) > 0)) {
+    throw new Error("Training is one hero, the one named by the lesson, with no open seat.");
+  }
   const heroes = (assigned.length ? assigned.map((seat) => seat.heroId) : input.heroes ?? []).slice(0, 6);
   if (heroes.length < 1) throw new Error("Choose at least one hero.");
   if (new Set(heroes).size !== heroes.length) throw new Error("Each hero can be chosen once.");
@@ -179,11 +188,12 @@ export async function createDigital(input: {
       ...extras.map((heroId, index) => ({ id: `p${heroes.length + index + 1}`, heroId, controllerId: "open", name: HERO_NAME[heroId] })),
     ];
   const options: CreateOptions = {
-    seed: input.seed || randomUUID(),
-    settings: input.settings,
+    seed: preset?.seed ?? (input.seed || randomUUID()),
+    settings: preset ? { ...TRAINING_SETTINGS } : input.settings,
     seats,
-    tutorial: Boolean(input.tutorial),
-    practice: Boolean(input.practice),
+    tutorial: Boolean(input.tutorial) && !preset,
+    practice: Boolean(input.practice) || Boolean(preset),
+    training: preset?.heroId,
     hostProfileId: input.hostProfileId ?? input.controllerId,
   };
   if (input.browserId && input.browserId !== input.controllerId && options.seats.some((seat) => seat.controllerId === input.controllerId)) {

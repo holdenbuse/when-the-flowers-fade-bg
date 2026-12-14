@@ -305,10 +305,11 @@ export function createGame(options: CreateOptions): GameState {
     harmonyRuleUsed: false, corruptionReserve: [], bossId: options.bossId ?? "hollow-king", libraryDiscovered: false, encountersCleared: 0,
     finalUnlocked: false, restoreGoal: RESTORE_GOALS[options.settings.durationRooms] ?? 1, outcome: null, pending: null, enemyQueue: [], log: [],
     nextEvent: 1, nextIid: 1, seq: 1, applied: {}, commandCount: 0, fixture: Boolean(options.fixture), tutorial: Boolean(options.tutorial),
-    practice: Boolean(options.practice), paused: false, activeMs: 0,
+    practice: Boolean(options.practice || options.training), paused: false, activeMs: 0,
     storyId: storyIdForSeed(seed), storySeen: [], storyRooms: [],
   };
   if (options.bossInfluence) state.bossInfluence = true;
+  if (options.training) state.training = options.training;
   state.players = options.seats.map((seat) => blankPlayer(seat, "room-0"));
   if (!options.bossId) {
     const pool = BOSSES.filter((boss) => boss.randomPool && options.settings.difficulty >= boss.minDifficulty && options.settings.complexity >= boss.minComplexity && options.settings.durationRooms >= boss.minDurationRooms);

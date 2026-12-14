@@ -111,7 +111,7 @@ export function ResultsScreen({ view, story, busy, onReplay }: { view: DigitalVi
           ))}
         </ul>
         <p className="results-settings">{difficultyName(view.settings.difficulty)} · {complexityName(view.settings.complexity)} · {durationMeta(view.settings.durationRooms).name}</p>
-        {view.practice ? <p className="small">Practice stays on this table. It is not written into the Book of Memories.</p> : <ProgressionSummary sessionId={view.id} active={Boolean(view.outcome)} />}
+        {view.training ? <p className="small">{view.training.lesson}</p> : view.practice ? <p className="small">Practice stays on this table. It is not written into the Book of Memories.</p> : <ProgressionSummary sessionId={view.id} active={Boolean(view.outcome)} />}
         <div className="results-actions">
           <button type="button" className="btn-gold" disabled={busy} onClick={onReplay}><Glyph name="play" size={16} />Play again</button>
           <Link className="btn-ghost" href="/digital">New adventure</Link>

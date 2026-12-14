@@ -6,6 +6,7 @@ import { forecastQueuedBonus, presentIntention } from "@/digital/engine/enemy";
 import { PURCHASE_CAP } from "@/digital/engine/economy";
 import { drawableCount, fingerprint, roomChoices } from "@/digital/engine/game";
 import { activeStoryId, isPersonalEffect, storyOffer } from "@/digital/engine/story";
+import { trainingPreset } from "@/digital/content/training";
 import { storyById } from "@/lib/presentation/stories";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
 import { ECONOMIES, EXTRACT_ESSENCE, RECOVER_HEAL } from "@/digital/engine/economy";
@@ -50,6 +51,8 @@ export interface DigitalView {
   hash: string;
   tutorial: boolean;
   practice: boolean;
+  /** Set only for a training lesson. Public adventures leave this null. */
+  training: { heroId: HeroId; title: string; lesson: string } | null;
   settings: DigitalSettings;
   storyId: string;
   storyTitle: string;
@@ -315,6 +318,10 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     storyId: activeStoryId(state),
     storyTitle: storyById(activeStoryId(state))?.title ?? "The castle",
     practice: state.practice,
+    training: (() => {
+      const preset = state.training ? trainingPreset(state.training) : undefined;
+      return preset ? { heroId: preset.heroId, title: preset.title, lesson: preset.lesson } : null;
+    })(),
     settings: state.settings,
     events: state.log.slice(-40).map((event) => presentEvent(state, event, yours)),
     rooms: state.rooms.map((room, index) => {

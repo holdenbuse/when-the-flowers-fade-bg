@@ -926,6 +926,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
             <button type="button" className="btn-ghost" onClick={() => setPanel("codex")}><Glyph name="book" size={16} />Codex</button>
             <a className="btn-ghost" href="/digital/codex" target="_blank" rel="noreferrer"><Glyph name="scroll" size={16} />Full Codex</a>
             {!view2.paused && seat ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void (async () => { await commit({ type: "pause", paused: true }); setPanel(null); })()}><Glyph name="pause" size={16} />Pause for everyone</button> : null}
+            {view2.training ? <p className="small">{view2.training.title}. {view2.training.lesson}</p> : null}
             <p className="small muted">Join code <b>{view2.id}</b> · {phaseLabel(view2.phase)} · Round {view2.round}</p>
             <Link className="btn-ghost" href={`/digital/${sessionId}?classic=1`}><Glyph name="scroll" size={16} />Classic board</Link>
             {seat && !view2.outcome ? <button type="button" className="btn-ghost danger" onClick={() => setPanel("surrender")}><Glyph name="flag" size={16} />Surrender</button> : null}
@@ -935,7 +936,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       ) : null}
       {panel === "surrender" ? (
         <Modal title="Surrender?" kicker="This ends the adventure for everyone" onClose={() => setPanel(null)}>
-          <p>The castle will record a defeat.</p>
+          <p>{view2.practice ? "This ends the lesson. It is not written into the Book of Memories." : "The castle will record a defeat."}</p>
           <div className="choice-options">
             <button type="button" className="btn-ghost" onClick={() => setPanel(null)}>Keep playing</button>
             <button type="button" className="btn-gold danger" disabled={busy} onClick={() => void (async () => { await commit({ type: "surrender" }); setPanel(null); })()}>Surrender</button>

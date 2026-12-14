@@ -6,6 +6,7 @@ import { CollectionEmblem, Glyph } from "@/components/game/emblems";
 import { sfx } from "@/components/game/runtime";
 import { Plate, ScreenShell } from "@/components/game/screen-shell";
 import { HERO_ORDER } from "@/digital/content/cards";
+import { trainingPreset } from "@/digital/content/training";
 import type { DigitalSettings, HeroId } from "@/digital/engine/types";
 import { readJson } from "@/lib/client/read-json";
 import { DIFFICULTIES, DURATIONS } from "@/lib/domain/presets";
@@ -81,13 +82,13 @@ export function SetupScreen() {
     });
   }
 
-  async function begin(extra: { tutorial?: boolean; practice?: boolean } = {}) {
+  async function begin(extra: { tutorial?: boolean; practice?: boolean; training?: HeroId } = {}) {
     if (pending || heroes.length === 0) return;
     setPending(true);
     setError(null);
     sfx("confirm");
     try {
-      if (seats > 0 && !extra.tutorial && !extra.practice) {
+      if (seats > 0 && !extra.tutorial && !extra.practice && !extra.training) {
         const lobbyResponse = await fetch("/api/memories/lobbies", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -244,12 +245,16 @@ export function SetupScreen() {
                   <div><dt><Glyph name="fading" size={16} />The Fading</dt><dd>Starts at 0. If it reaches {fadingLimitFor(settings.durationRooms)}, the flowers fade and the adventure ends.</dd></div>
                 </dl>
                 {error ? <p className="error" role="alert">{error}</p> : null}
+                {heroes.length === 1 && seats === 0 ? <p className="small">{trainingPreset(heroes[0])?.lesson}</p> : null}
                 <div className="overview-actions">
                   <button type="button" className="btn-gold big" disabled={pending || heroes.length === 0} onClick={() => void begin()}>
                     <Glyph name="door" size={20} />{pending ? "Opening the castle…" : seats ? "Open the lobby" : "Enter the castle"}
                   </button>
                   <button type="button" className="btn-ghost" disabled={pending || heroes.length === 0} onClick={() => void begin({ tutorial: true })}>Tutorial</button>
                   <button type="button" className="btn-ghost" disabled={pending || heroes.length === 0} onClick={() => void begin({ practice: true })}>Practice</button>
+                  {heroes.length === 1 && seats === 0 ? (
+                    <button type="button" className="btn-ghost" disabled={pending} onClick={() => void begin({ training: heroes[0] })}>Train {HEROES[heroes[0]!].name}</button>
+                  ) : null}
                 </div>
               </Plate>
             </div>

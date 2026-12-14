@@ -77,3 +77,7 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 
 - An experimental create option, off unless a caller sets `bossInfluence`. Public setup has no control for it, and a normal game never logs it.
 - When it is on, Thorn Matriarch, Green Eclipse, Memory Crown, Execution Bell, Color Eater, and Unwritten Queen each add one disclosed effect at the final chamber, using the identity they already have. Other bosses are unchanged. No room moves, and no new boss is added.
+
+### Training lessons
+
+- Each hero has one training lesson: a short castle, a fixed seed, and that hero alone. The server chooses the seed and the settings. The Book of Memories does not record it. A party or an open seat cannot start a lesson.

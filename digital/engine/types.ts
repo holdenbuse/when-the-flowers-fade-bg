@@ -367,6 +367,8 @@ export interface GameState {
   bossInfluence?: boolean;
   /** The influence already resolved once for this adventure. */
   bossInfluenceApplied?: boolean;
+  /** Training lesson hero. Present only for a training sandbox, which is also practice. */
+  training?: HeroId;
 }
 
 export interface CreateOptions {
@@ -391,6 +393,8 @@ export interface CreateOptions {
    * When true, six existing bosses apply one extra disclosed effect at the final chamber. No new boss is added.
    */
   bossInfluence?: boolean;
+  /** Training sandbox for one hero. Forces practice so the Book of Memories stays unchanged. */
+  training?: HeroId;
 }
 
 export type Command =

@@ -119,7 +119,7 @@ export function MainMenu() {
               <img key={player.id} src={portraitFor(player.heroId)} alt="" />
             ))}
           </span>
-          <span><small>Resume</small><b>{storyFor(latest.id).title}</b><em>Round {latest.round} · {PHASE[latest.phase] ?? latest.phase}</em></span>
+          <span><small>Resume</small><b>{latest.view?.storyTitle ?? storyFor(latest.id).title}</b><em>Round {latest.round} · {PHASE[latest.phase] ?? latest.phase}</em></span>
           <Glyph name="arrow" size={18} />
         </Link>
       ) : null}
@@ -135,7 +135,7 @@ export function MainMenu() {
           {!listError && sessions && sessions.length === 0 ? <p className="muted">No adventure is saved in this browser yet. Begin one, or join friends with a code.</p> : null}
           <ul className="save-list">
             {(sessions ?? []).map((entry) => {
-              const story = storyFor(entry.id);
+              const story = { title: entry.view?.storyTitle ?? storyFor(entry.id).title };
               const settings = entry.view?.settings;
               const over = entry.phase === "over" || Boolean(entry.view?.outcome);
               return (

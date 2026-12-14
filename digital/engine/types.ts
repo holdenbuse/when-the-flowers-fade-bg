@@ -297,7 +297,8 @@ export type PendingContext =
   | { type: "redirect"; enemyId: string; allyId: string; cardIid: string; refund: { ap: number; mana: number; essence: number } }
   | { type: "choice"; cardIid: string; ownerId: string }
   | { type: "record" }
-  | { type: "room"; roomId: string; optionId: string; actorId: string };
+  | { type: "room"; roomId: string; optionId: string; actorId: string }
+  | { type: "story"; encounterId: string; optionId: string; actorId: string; roomId: string | null };
 
 export interface Streams {
   map: RngState;
@@ -353,6 +354,12 @@ export interface GameState {
   economy: "A" | "B" | "C";
   /** The Library phase was already offered for the current visit. */
   libraryVisitUsed: boolean;
+  /** Narrative frame for this seed. Omitted by saves from before story encounters. */
+  storyId?: string;
+  /** Encounter ids already resolved. A replay or a second command cannot pay them again. */
+  storySeen?: string[];
+  /** Rooms that already offered a story moment. */
+  storyRooms?: string[];
 }
 
 export interface CreateOptions {
@@ -401,6 +408,7 @@ export type Command =
   | { id: string; type: "unequip"; cardIid: string }
   | { id: string; type: "harmony"; amount: 2 | 3 | 5 | 6; enemyId?: string }
   | { id: string; type: "claim"; optionId: string }
+  | { id: string; type: "story"; optionId: string }
   | { id: string; type: "browse"; open: boolean }
   | { id: string; type: "surrender" }
   | { id: string; type: "continue" }

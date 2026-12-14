@@ -25,7 +25,7 @@ import { audio, type ThemeKey } from "@/lib/presentation/audio";
 import { collectionOf, defOf, targetingFor, cardName } from "@/lib/presentation/cards";
 import type { Cue } from "@/lib/presentation/cues";
 import { enemyIllustration } from "@/lib/presentation/enemies";
-import { hashString, lineFor, speakerFor, storyFor, type Moment, rememberBoss } from "@/lib/presentation/stories";
+import { hashString, lineFor, speakerFor, storyById, storyFor, type Moment, rememberBoss } from "@/lib/presentation/stories";
 import { useGameSettings } from "@/lib/presentation/settings";
 import { environmentFor, fadingStage } from "@/lib/presentation/world";
 
@@ -61,7 +61,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const { view, connection, busy, error, setError, send, reset } = useSession(sessionId);
   const settings = useGameSettings();
   const { batch, key: batchKey } = useNewEvents(view);
-  const story = useMemo(() => storyFor(sessionId), [sessionId]);
+  const story = useMemo(() => (view?.storyId ? storyById(view.storyId) : undefined) ?? storyFor(sessionId), [view, sessionId]);
   const storyLog = useStoryLog(sessionId);
   const addStory = storyLog.add;
   const stageRef = useRef<HTMLElement>(null);
@@ -74,7 +74,8 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const [hint, setHint] = useState<string | null>(null);
   const [spendPetal, setSpendPetal] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [panel, setPanel] = useState<null | "map" | "log" | "menu" | "settings" | "history" | "surrender" | "risk" | "passive" | "codex" | "belongings" | "treasure">(null);
+  const [panel, setPanel] = useState<null | "map" | "log" | "menu" | "settings" | "history" | "surrender" | "risk" | "story" | "passive" | "codex" | "belongings" | "treasure">(null);
+  const [storyPick, setStoryPick] = useState<string | null>(null);
   const [codexQuery, setCodexQuery] = useState("");
   const [browsing, setBrowsing] = useState(false);
   const stuckLibrary = useRef(false);
@@ -763,6 +764,11 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
               <Glyph name="flag" size={20} /><span>Face the risk</span>
             </button>
           ) : null}
+          {seat?.storyOffer ? (
+            <button type="button" className="act-btn act-risk" disabled={busy || !canAct} onClick={() => { setStoryPick(null); setPanel("story"); }}>
+              <Glyph name="book" size={20} /><span>{seat.storyOffer.bossGate ? "Before the chamber" : "A story moment"}</span>
+            </button>
+          ) : null}
           {downedHere.map((ally) => (
             <button key={ally.id} type="button" className="act-btn act-rescue" disabled={busy || !canAct || (seat?.ap ?? 0) < 2} onClick={() => void commit({ type: "rescue", allyId: ally.id })}>
               <Glyph name="heal" size={20} /><span>Rescue {ally.name}</span><small>2 AP</small>
@@ -886,6 +892,20 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
               <article key={card.id} className="gloss"><b>{card.name}</b><small>{card.collection} · {card.ap} AP{card.mana ? ` · ${card.mana} Mana` : ""}</small><p>{card.text}</p></article>
             ))}
           </div>
+        </Modal>
+      ) : null}
+      {panel === "story" && seat?.storyOffer ? (
+        <Modal title={seat.storyOffer.title} kicker={seat.storyOffer.bossGate ? "Before the final chamber" : story.title} onClose={() => { setPanel(null); setStoryPick(null); }}>
+          <p className="choice-prompt">{seat.storyOffer.prompt}</p>
+          <div className="risk-options">
+            {seat.storyOffer.choices.map((choice) => (
+              <button key={choice.id} type="button" className={`risk-btn${storyPick === choice.id ? " on" : ""}`} onClick={() => setStoryPick(choice.id)}>
+                <b>{choice.label}</b>
+                <span>{choice.consequence}{choice.personal ? " Only you receive it." : ""}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn-gold" disabled={busy || !canAct || !storyPick} onClick={() => void (async () => { if (storyPick && await commit({ type: "story", optionId: storyPick })) { setPanel(null); setStoryPick(null); } })()}>Confirm</button>
         </Modal>
       ) : null}
       {panel === "risk" ? (

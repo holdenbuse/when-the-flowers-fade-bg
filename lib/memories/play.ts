@@ -4,10 +4,10 @@ import { crystalArchitectFlag, emptyLedger, isProfileId, observe, sessionKeyOf }
 import { commitAwards, commitJournal } from "@/lib/memories/repository";
 import { memoriesRepository } from "@/lib/memories/runtime";
 import type { AdventureOutcome, ProfileRecord, SessionLedger } from "@/lib/memories/types";
-import { storyFor } from "@/lib/presentation/stories";
+import { storyIdForSeed } from "@/digital/content/story-encounters";
 
 export function beginLedger(sessionId: string, options: CreateOptions, now = new Date().toISOString(), run = 1): SessionLedger {
-  return emptyLedger(sessionId, run, storyFor(sessionId).id, now, options.seats.map((seat) => ({
+  return emptyLedger(sessionId, run, storyIdForSeed(options.seed), now, options.seats.map((seat) => ({
     id: seat.id,
     heroId: seat.heroId,
     controllerId: seat.controllerId,

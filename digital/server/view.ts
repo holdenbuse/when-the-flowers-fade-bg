@@ -5,6 +5,8 @@ import { PASSIVES } from "@/digital/content/passives";
 import { forecastQueuedBonus, presentIntention } from "@/digital/engine/enemy";
 import { PURCHASE_CAP } from "@/digital/engine/economy";
 import { drawableCount, fingerprint, roomChoices } from "@/digital/engine/game";
+import { activeStoryId, isPersonalEffect, storyOffer } from "@/digital/engine/story";
+import { storyById } from "@/lib/presentation/stories";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
 import { ECONOMIES, EXTRACT_ESSENCE, RECOVER_HEAL } from "@/digital/engine/economy";
 import { treasureById } from "@/digital/content/treasures";
@@ -49,6 +51,8 @@ export interface DigitalView {
   tutorial: boolean;
   practice: boolean;
   settings: DigitalSettings;
+  storyId: string;
+  storyTitle: string;
   /** Recent engine events for presentation. Private draws carry no card id for other seats. */
   events: PresentedEvent[];
   rooms: {
@@ -126,6 +130,7 @@ export interface DigitalView {
     hand?: CardFace[];
     equipped: { iid: string; name: string; text: string; used: boolean; charges: number | null; auto: boolean }[];
     reserve?: { iid: string; defId: string; name: string; text: string; kind: string }[];
+    storyOffer?: { id: string; title: string; prompt: string; bossGate: boolean; choices: { id: string; label: string; consequence: string; personal: boolean }[] } | null;
     /** Equipped cosmetics for this seat. Filled by the session, never by the rules. */
     look?: { sprite: string | null; portrait: string | null; familiar: string | null; cardBack: string | null; title: string | null; cursor: string | null };
   }[];
@@ -307,6 +312,8 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     commandCount: state.commandCount,
     hash: fingerprint(state),
     tutorial: state.tutorial,
+    storyId: activeStoryId(state),
+    storyTitle: storyById(activeStoryId(state))?.title ?? "The castle",
     practice: state.practice,
     settings: state.settings,
     events: state.log.slice(-40).map((event) => presentEvent(state, event, yours)),
@@ -366,6 +373,17 @@ export function project(sessionId: string, state: GameState, controllerId: strin
           if (!inst || !def || (def.kind !== "equipment" && def.kind !== "enchant")) return [];
           return [{ iid, defId: def.id, name: def.name, text: def.text, kind: def.kind }];
         }) } : {}),
+        ...(owned ? { storyOffer: (() => {
+          const offer = storyOffer(state, player);
+          if (!offer) return null;
+          return {
+            id: offer.id,
+            title: offer.title,
+            prompt: offer.prompt,
+            bossGate: offer.bossGate,
+            choices: offer.choices.map((choice) => ({ id: choice.id, label: choice.label, consequence: choice.consequence, personal: isPersonalEffect(choice.effect) })),
+          };
+        })() } : {}),
         equipped: player.equipped.flatMap((iid) => {
           const inst = state.cards[iid];
           const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;

@@ -6,6 +6,7 @@ import { makeRng, nextInt, shuffle } from "@/lib/domain/rng";
 import { CARD_BY_ID, CARDS, HERO_NAME, openingIds } from "@/digital/content/cards";
 import { offerRarities, treasureById, treasuresOf } from "@/digital/content/treasures";
 import { planEnemy, resolveIntention } from "@/digital/engine/enemy";
+import { bossEncounter, isPersonalEffect, storyChoice, storyEncounterById, storyIdForSeed, storyOffer, storySeen } from "@/digital/engine/story";
 import { castleRooms, economyOf, EXTRACT_ESSENCE, HAND_LIMIT, harmonyEssenceReward, PURCHASE_CAP, RECOVER_HEAL, RESTORE_GOALS, STARTING_AP, STARTING_ESSENCE, STARTING_MANA, type EconomyId } from "@/digital/engine/economy";
 import {
   AP_CAP,
@@ -304,6 +305,7 @@ export function createGame(options: CreateOptions): GameState {
     finalUnlocked: false, restoreGoal: RESTORE_GOALS[options.settings.durationRooms] ?? 1, outcome: null, pending: null, enemyQueue: [], log: [],
     nextEvent: 1, nextIid: 1, seq: 1, applied: {}, commandCount: 0, fixture: Boolean(options.fixture), tutorial: Boolean(options.tutorial),
     practice: Boolean(options.practice), paused: false, activeMs: 0,
+    storyId: storyIdForSeed(seed), storySeen: [], storyRooms: [],
   };
   state.players = options.seats.map((seat) => blankPlayer(seat, "room-0"));
   if (!options.bossId) {
@@ -1172,6 +1174,10 @@ function answer(state: GameState, player: PlayerState, optionId: string): void {
       const actor = playerById(state, context.actorId);
       if (agreed && room && actor && room.decision === "pending") applyRoomDecision(state, actor, room, context.optionId);
       else say(state, "fizzle", "The party does not agree. The room is unchanged.", { sourceId: context.roomId });
+    } else if (context.type === "story") {
+      const actor = playerById(state, context.actorId);
+      if (agreed && actor) grantStory(state, actor, context.encounterId, context.optionId, context.roomId);
+      else say(state, "fizzle", "The party does not agree. The story is unchanged.", { sourceId: context.encounterId });
     } else if (context.type === "gift") {
       if (agreed) {
         changeFading(state, 1, context.enemyId);
@@ -1202,6 +1208,68 @@ function answer(state: GameState, player: PlayerState, optionId: string): void {
 
 function hurtPlayerFromConsent(state: GameState, player: PlayerState, amount: number, sourceId: string): void {
   hurtPlayer(state, player, amount, sourceId);
+}
+
+function rememberStory(state: GameState, encounterId: string, roomId: string | null): void {
+  state.storySeen = [...(state.storySeen ?? [])];
+  state.storyRooms = [...(state.storyRooms ?? [])];
+  if (!state.storySeen.includes(encounterId)) state.storySeen.push(encounterId);
+  if (roomId && !state.storyRooms.includes(roomId)) state.storyRooms.push(roomId);
+}
+
+function grantStory(state: GameState, actor: PlayerState, encounterId: string, optionId: string, roomId: string | null): void {
+  const encounter = storyEncounterById(encounterId);
+  const picked = encounter ? storyChoice(encounter, optionId) : null;
+  if (!encounter || !picked) throw new RuleError("story", "That story choice is not available.");
+  if (storySeen(state).includes(encounter.id)) throw new RuleError("story", "That moment has already been answered.");
+  const effect = picked.effect;
+  if (effect.kind === "essence") {
+    const gained = gainEssence(actor, effect.n);
+    say(state, "reward", `${actor.name} chooses ${picked.label}. ${picked.consequence} ${actor.name} is credited ${gained} of ${effect.n} Essence. Only ${actor.name} receives it.`, { targetId: actor.id, amount: gained, sourceId: encounter.id });
+  } else if (effect.kind === "heal") {
+    const gained = healPlayer(state, actor, effect.n, encounter.id);
+    say(state, "reward", `${actor.name} chooses ${picked.label}. ${picked.consequence} Only ${actor.name} is healed (${gained}).`, { targetId: actor.id, amount: gained, sourceId: encounter.id });
+  } else if (effect.kind === "ward") {
+    const gained = addWardPlayer(state, actor, effect.n);
+    say(state, "reward", `${actor.name} chooses ${picked.label}. ${picked.consequence} Only ${actor.name} gains ${gained} Ward.`, { targetId: actor.id, amount: gained, sourceId: encounter.id });
+  } else if (effect.kind === "draw") {
+    const before = actor.hand.length;
+    drawTo(state, actor, effect.n, "stop");
+    const gained = actor.hand.length - before;
+    say(state, "reward", `${actor.name} chooses ${picked.label}. ${picked.consequence} Only ${actor.name} draws ${gained}.`, { targetId: actor.id, amount: gained, sourceId: encounter.id });
+  } else if (effect.kind === "fading") {
+    changeFading(state, effect.n, actor.id);
+    say(state, "reward", `${actor.name} chooses ${picked.label}. ${picked.consequence}`, { targetId: actor.id, sourceId: encounter.id, amount: effect.n });
+  } else if (effect.kind === "harmony") {
+    const before = state.harmony;
+    state.harmony = Math.min(HARMONY_CAP, state.harmony + effect.n);
+    const gained = state.harmony - before;
+    say(state, "reward", `${actor.name} chooses ${picked.label}. Harmony rises by ${gained}. No Essence is credited for gathering it. Only the castle's Harmony changes.`, { targetId: actor.id, amount: gained, sourceId: encounter.id });
+  } else {
+    say(state, "reward", `${actor.name} chooses ${picked.label}. ${picked.consequence}`, { targetId: actor.id, sourceId: encounter.id });
+  }
+  rememberStory(state, encounter.id, encounter.bossGate ? null : roomId);
+}
+
+function chooseStory(state: GameState, player: PlayerState, optionId: string): void {
+  ready(player, state);
+  const offer = storyOffer(state, player);
+  if (!offer) throw new RuleError("story", "No story is waiting in this quiet moment.");
+  const picked = storyChoice(offer, optionId);
+  if (!picked) throw new RuleError("story", "That is not one of this moment's choices.");
+  const voters = livingPlayers(state);
+  if (voters.length > 1) {
+    const personal = isPersonalEffect(picked.effect) ? ` Only ${player.name} receives it.` : " It does not copy a reward across the party.";
+    state.pending = {
+      kind: "consent",
+      prompt: `${player.name} wants to choose ${picked.label}. ${picked.consequence}${personal} Does the party agree?`,
+      seatIds: voters.map((entry) => entry.id),
+      answers: {},
+      context: { type: "story", encounterId: offer.id, optionId, actorId: player.id, roomId: offer.bossGate ? null : player.roomId },
+    };
+    return;
+  }
+  grantStory(state, player, offer.id, optionId, offer.bossGate ? null : player.roomId);
 }
 
 function finish(state: GameState, player: PlayerState): void {
@@ -1236,6 +1304,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     return;
   }
   if (command.type === "answer") return answer(state, player, command.optionId);
+  if (command.type === "story") return chooseStory(state, player, command.optionId);
   if (command.type === "pass" && state.pending?.kind === "reaction") {
     const pending = state.pending;
     if (!pending.seatIds.includes(player.id)) throw new RuleError("seat", "You have no reaction window.");
@@ -1296,6 +1365,10 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     if (!current.links.includes(command.roomId)) throw new RuleError("move", "That room is not connected.");
     const next = roomOf(state, command.roomId);
     if (next.kind === "final" && !state.finalUnlocked) throw new RuleError("move", "The final chamber is still locked.");
+    if (next.kind === "final") {
+      const gate = bossEncounter(state);
+      if (gate && !storySeen(state).includes(gate.id)) throw new RuleError("story", `A choice waits before the final chamber: ${gate.title}. Answer it before you enter.`);
+    }
     if (player.ap < 1) throw new RuleError("cost", "Moving costs 1 AP.");
     player.ap -= 1;
     enterRoom(state, player, next.id);

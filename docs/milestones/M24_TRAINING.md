@@ -4,7 +4,7 @@ Each of the seven heroes has one lesson. The server starts it as practice, on a 
 
 The overview shows the lesson, and a Train button, only when exactly one hero is chosen and no friend seat is open. The pause menu repeats the lesson. Results do not show account progression.
 
-Chromium at `/digital`, desktop 1280×800: with Orin alone, the overview showed the Growth lesson and Train Orin. The game that opened dealt Orin's starter cards, including Wild Growth. The pause menu repeated Orin's lesson and said it is not written into the Book of Memories. With Mira added, Train was gone and Practice remained. At 390×844 the Train Orin button was in the page and the page was not wider than the screen.
+Chromium at `/digital`, desktop 1280×800: with Orin alone, the overview showed the Growth lesson and Train Orin. The game that opened dealt Orin's starter cards, including Wild Growth. The pause menu repeated Orin's lesson and said it is not written into the Book of Memories. With Mira added, Train was gone and Practice remained. At 390×844 the page was not wider than the screen. The overview is taller than the phone, and scrolling it brings Train Orin into view.
 
 ## Not in this commit
 

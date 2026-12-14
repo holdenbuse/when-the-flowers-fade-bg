@@ -211,7 +211,8 @@ export function changeFading(state: GameState, amount: number, sourceId: string)
     }
   }
   const baseLimit = fadingLimitFor(state.settings.durationRooms);
-  const limit = state.adventure?.modifiers.includes("glass-castle") ? Math.max(6, baseLimit - 2) : baseLimit;
+  const endlessLimit = state.endless ? 8 + state.endless.floor : 0;
+  const limit = state.adventure?.modifiers.includes("glass-castle") ? Math.max(6, baseLimit - 2) : Math.max(baseLimit, endlessLimit);
   if (state.fading >= limit && !state.outcome) {
     state.outcome = { kind: "defeat", reason: `Fading reached ${limit}.` };
     state.phase = "result";
@@ -301,12 +302,14 @@ export function closeRoomIfClear(state: GameState, roomId: string): void {
       room.cleared = true;
       state.encountersCleared += 1;
       state.harmony = 0;
-      state.endless.pending = true;
-      state.endless.ready = [];
-      state.endless.recovered = false;
-      state.endless.studied = false;
       say(state, "harmony", "Harmony fades as the encounter ends.", { sourceId: room.id });
-      say(state, "endless", `Floor ${state.endless.floor} is clear. Continue climbs. Recovery and study each cost 2 Essence, once. Finish keeps this floor. Every seated hero agrees before the climb.`);
+      if (room.id === "floor-boss") {
+        state.endless.pending = true;
+        state.endless.ready = [];
+        state.endless.recovered = false;
+        state.endless.studied = false;
+        say(state, "endless", `Floor ${state.endless.floor} is clear. The checkpoint is safe. Continue climbs. Recovery and study each cost 2 Essence, once. Finish keeps this floor in the Book of Memories when it is a new best. Every seated hero agrees before the climb.`);
+      }
     }
     return;
   }

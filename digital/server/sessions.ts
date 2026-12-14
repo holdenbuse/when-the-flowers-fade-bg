@@ -174,7 +174,7 @@ export async function createDigital(input: {
   chamber?: unknown;
   /** Custom adventure. Diagnosed again here. A validated preset may be recorded. */
   adventure?: unknown;
-  /** Endless floors. Diagnosed again here. The Book of Memories does not record the run. */
+  /** Endless floors. Diagnosed again here. A higher finished floor is kept in the Book of Memories. */
   endless?: unknown;
 }): Promise<{ id: string; view: DigitalView }> {
   if (input.endless) {

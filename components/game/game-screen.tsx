@@ -967,7 +967,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       ) : null}
       {panel === "surrender" ? (
         <Modal title="Surrender?" kicker="This ends the adventure for everyone" onClose={() => setPanel(null)}>
-          <p>{view2.practice ? "This ends the lesson. It is not written into the Book of Memories." : view2.endless ? "This ends the climb. The Book of Memories does not record it. The floor you reached is kept as a personal best." : view2.adventure && !view2.adventure.qualifying ? "This ends the adventure. The Book of Memories does not record it. A separate note is kept." : "The castle will record a defeat."}</p>
+          <p>{view2.practice ? "This ends the lesson. It is not written into the Book of Memories." : view2.endless ? "This ends the climb. A higher floor is kept in the Book of Memories." : view2.adventure && !view2.adventure.qualifying ? "This ends the adventure. The Book of Memories does not record it. A separate note is kept." : "The castle will record a defeat."}</p>
           <div className="choice-options">
             <button type="button" className="btn-ghost" onClick={() => setPanel(null)}>Keep playing</button>
             <button type="button" className="btn-gold danger" disabled={busy} onClick={() => void (async () => { await commit({ type: "surrender" }); setPanel(null); })()}>Surrender</button>

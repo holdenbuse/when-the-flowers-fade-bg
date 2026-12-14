@@ -81,19 +81,32 @@ async function noteEndlessRecord(input: {
   const endless = input.after.endless;
   const outcome = input.outcome ?? input.after.outcome?.kind ?? null;
   if (!endless || !outcome || input.ledger.endlessRecord) return input.ledger;
+  const at = new Date().toISOString();
   const next: SessionLedger = {
     ...input.ledger,
     endlessRecord: {
-      at: new Date().toISOString(),
+      at,
       outcome,
       floor: endless.floor,
       seed: input.after.seed,
       settings: input.after.settings,
     },
   };
+  const qualifying = outcome === "victory" || outcome === "defeat";
   try {
     const repo = memoriesRepository();
     await repo.transaction(async (tx) => {
+      if (qualifying) {
+        for (const profileId of journalProfiles(next)) {
+          const profile = await tx.getProfile(profileId);
+          if (!profile) continue;
+          const best = profile.endlessBest?.floor ?? 0;
+          if (endless.floor > best) {
+            profile.endlessBest = { floor: endless.floor, at, outcome, seed: input.after.seed };
+            await tx.saveProfile(profile);
+          }
+        }
+      }
       await tx.saveLedger(next);
     });
     return next;

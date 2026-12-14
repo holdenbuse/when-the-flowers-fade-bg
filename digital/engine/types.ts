@@ -379,7 +379,7 @@ export interface GameState {
   chamber?: boolean;
   /** Present for a custom adventure. Older saves omit it. */
   adventure?: AdventureSetup;
-  /** Present for an endless run. Older saves omit it. The Book of Memories does not record it. */
+  /** Present for an endless run. Older saves omit it. A higher finished floor is kept in the Book of Memories. */
   endless?: EndlessState;
   /** A chosen blessing and curse already resolved. Older saves omit it. */
   magicResolved?: boolean;
@@ -421,7 +421,7 @@ export interface CreateOptions {
   chamber?: TrainingChamber;
   /** Custom adventure. Reset rebuilds this same setup. A validated preset may be recorded in the Book of Memories. */
   adventure?: AdventureSetup;
-  /** Endless floors. The same heroes, cards, and resources carry. The Book of Memories does not record the run. */
+  /** Endless floors. The same heroes, cards, and resources carry. A higher finished floor is kept in the Book of Memories. */
   endless?: boolean;
 }
 
@@ -467,7 +467,7 @@ export type AdventureModifierId =
   | "perfect-harmony"
   | "unstable-magic";
 
-/** One endless climb. Pending is the choice after a clear floor. */
+/** One endless climb. Pending is the safe checkpoint after that floor's boss. */
 export interface EndlessState {
   floor: number;
   pending: boolean;

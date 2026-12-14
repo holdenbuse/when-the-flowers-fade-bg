@@ -58,7 +58,7 @@ export function EndlessRun({ onBack }: { onBack: () => void }) {
       <p className="modal-kicker">Endless</p>
       <h2>Climb the floors</h2>
       <p className="small">{ENDLESS_RULE}</p>
-      <p className="small">{best > 0 ? `Personal best in this browser: floor ${best}.` : "No personal best is saved in this browser yet."}</p>
+      <p className="small">{best > 0 ? `Personal best in this browser: floor ${best}. A higher floor is also kept in the Book of Memories.` : "A higher floor is kept in the Book of Memories."}</p>
       <fieldset>
         <legend>Party</legend>
         <div className="chamber-picks">

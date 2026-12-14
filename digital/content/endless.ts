@@ -1,7 +1,7 @@
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
 import type { DigitalSettings, HeroId } from "@/digital/engine/types";
 
-export const ENDLESS_RULE = "Your deck, equipment, and resources carry from floor to floor. Each floor changes who arrives, not only their life. Every fifth floor is a boss and raises Fading by 1. Recovery costs 2 Essence, heals 4, and lowers Fading by 1, once on that floor. Study costs 2 Essence and adds one Library card to your discard, once on that floor. Continue climbs. Every seated hero must agree. Finish keeps the floor as a personal best. The Book of Memories does not record an endless run. A saved game can be continued from this browser.";
+export const ENDLESS_RULE = "Your deck, equipment, and resources carry from floor to floor. Each floor starts at a safe checkpoint, then branches through a fight and a Library, treasury, or sanctuary before the floor's boss. Clearing that boss opens the checkpoint again. Recovery costs 2 Essence, heals 4, and lowers Fading by 1, once on that floor. Study costs 2 Essence and adds one Library card to your discard, once on that floor. Fading still ends a run when it reaches the floor's ceiling, and that ceiling rises as you climb, so a long run is not stopped at the short-castle number. Continue climbs. Every seated hero must agree. Finish, or a defeat, keeps a higher floor in the Book of Memories. A saved game can be continued from this browser.";
 
 export interface EndlessIssue {
   field: string;

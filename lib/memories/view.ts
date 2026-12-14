@@ -46,6 +46,7 @@ export function toBook(profile: ProfileRecord, adventures: AdventureJournal[], d
       winRate: winRate(profile.lifetime.victories, profile.lifetime.defeats),
       mostPlayed: mostPlayed(profile),
       upcoming: upcoming ? { level: upcoming.level, titleId: upcoming.titleId } : null,
+      endlessBest: profile.endlessBest?.floor ?? null,
     },
     preferences: profile.preferences,
     equipped: profile.equipped,

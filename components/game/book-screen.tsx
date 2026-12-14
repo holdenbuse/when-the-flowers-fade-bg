@@ -380,6 +380,7 @@ export function BookScreen() {
                         ["Abilities discovered", abilities ? `${abilities.discovered} of ${abilities.total}` : "0"],
                         ["Achievements", String(earned.length)],
                         ["Highest difficulty won", profile.lifetime.highestCompletedDifficulty ? (DIFFICULTY_NAMES[profile.lifetime.highestCompletedDifficulty] ?? String(profile.lifetime.highestCompletedDifficulty)) : "None"],
+                        ["Endless best", profile.endlessBest ? `Floor ${profile.endlessBest}` : "None"],
                       ]} />
                     </Plate>
                   </div>

@@ -496,19 +496,23 @@ function tuneEndless(enemy: EnemyState, floor: number, party: number): void {
   enemy.hp = enemy.maxHp;
 }
 
-function spawnEndless(state: GameState): void {
+function endlessRoom(id: string, name: string, kind: RoomState["kind"], family: string): RoomState {
+  const peaceful = kind === "entrance" || kind === "library" || kind === "sanctuary" || kind === "treasury";
+  return {
+    id, name, kind, links: [], discovered: true, spawned: peaceful, cleared: peaceful, restored: false, lost: false,
+    eligible: kind !== "entrance", progress: 0, progressNeed: 0, rewardClaimed: peaceful && kind !== "entrance",
+    family, threat: kind === "entrance" ? "none" : peaceful ? "minor" : "standard", rewardHint: hintFor(kind),
+    decision: peaceful && kind !== "entrance" ? "pending" : null, recoveryDone: peaceful,
+  };
+}
+
+function placeEndlessFoes(state: GameState, room: RoomState, bossRoom: boolean): void {
   const endless = state.endless;
-  const room = state.rooms[0];
-  if (!endless || !room) return;
+  if (!endless || room.spawned) return;
   const floor = endless.floor;
   const family = ENDLESS_FAMILIES[(floor - 1) % ENDLESS_FAMILIES.length] ?? "nature";
-  room.name = `Floor ${floor}`;
   room.family = family;
-  room.cleared = false;
-  room.spawned = true;
-  room.recoveryDone = false;
-  room.threat = floor % 5 === 0 ? "boss" : floor % 5 === 4 ? "elite" : floor % 5 === 1 ? "minor" : "standard";
-  state.enemies = state.enemies.filter((enemy) => enemy.roomId !== room.id);
+  room.threat = bossRoom ? "boss" : floor % 4 === 0 ? "elite" : "standard";
   const wasFixture = state.fixture;
   state.fixture = true;
   const party = Math.max(1, state.players.length);
@@ -520,24 +524,24 @@ function spawnEndless(state: GameState): void {
     tuneEndless(enemy, floor, party);
   };
   let tactic = "one smaller foe";
-  if (floor % 5 === 0) {
+  if (bossRoom) {
     const bosses = BOSSES.filter((entry) => entry.randomPool);
-    const boss = bosses[Math.floor(floor / 5 - 1) % Math.max(1, bosses.length)];
+    const boss = bosses[(floor - 1) % Math.max(1, bosses.length)];
     if (boss) place(boss.id, true);
     const support = supports[0] ?? pool[0];
     if (support) place(support.id, false);
-    tactic = "a boss and a supporter";
-  } else if (floor % 5 === 4) {
+    tactic = "the floor boss and a supporter";
+  } else if (floor % 4 === 0) {
     const leader = [...pool].sort((left, right) => right.budget - left.budget)[0];
     if (leader) place(leader.id, false);
     tactic = "an elite";
-  } else if (floor % 5 === 3) {
+  } else if (floor % 4 === 3) {
     const support = supports[0] ?? pool[0];
     const striker = pool.find((entry) => entry.id !== support?.id && !entry.minor) ?? pool[0];
     if (support) place(support.id, false);
     if (striker && striker.id !== support?.id) place(striker.id, false);
     tactic = "a protector and a striker";
-  } else if (floor % 5 === 2) {
+  } else if (floor % 4 === 2) {
     const first = pool.find((entry) => !entry.minor) ?? pool[0];
     const second = pool.find((entry) => entry.id !== first?.id && !entry.minor) ?? pool.find((entry) => entry.id !== first?.id);
     if (first) place(first.id, false);
@@ -548,15 +552,48 @@ function spawnEndless(state: GameState): void {
     if (minor) place(minor.id, false);
   }
   state.fixture = wasFixture;
+  room.spawned = true;
+  for (const enemy of livingEnemies(state, room.id)) planEnemy(state, enemy, "ai");
+  say(state, "spawn", `${room.name} sends ${tactic}: ${livingEnemies(state, room.id).map((enemy) => enemy.name).join(", ")}.`, { sourceId: room.id, amount: floor });
+}
+
+function buildEndlessFloor(state: GameState): void {
+  const endless = state.endless;
+  if (!endless) return;
+  const floor = endless.floor;
+  const family = ENDLESS_FAMILIES[(floor - 1) % ENDLESS_FAMILIES.length] ?? "nature";
+  const quietKind = (["library", "treasury", "sanctuary"] as const)[(floor - 1) % 3] ?? "library";
+  const quietName = quietKind === "library" ? "Floor Library" : quietKind === "treasury" ? "Floor Treasury" : "Floor Sanctuary";
+  const gate = endlessRoom("floor-gate", `Floor ${floor}`, "entrance", family);
+  const way = endlessRoom("floor-way", "Floor Fight", "combat", family);
+  const quiet = endlessRoom("floor-quiet", quietName, quietKind, family);
+  const boss = endlessRoom("floor-boss", "Floor Boss", "combat", family);
+  way.cleared = false;
+  way.spawned = false;
+  way.recoveryDone = false;
+  way.eligible = false;
+  boss.cleared = false;
+  boss.spawned = false;
+  boss.recoveryDone = false;
+  boss.eligible = false;
+  if (quietKind === "treasury") quiet.treasure = { offers: rollTreasure(state, "treasury"), claimed: false };
+  if (quietKind === "library") state.libraryDiscovered = true;
+  connect(gate, way);
+  connect(gate, quiet);
+  connect(way, boss);
+  connect(quiet, boss);
+  state.rooms = [gate, way, quiet, boss];
+  state.enemies = [];
   state.phase = "action";
   for (const player of state.players) {
     if (player.downed) continue;
+    player.roomId = gate.id;
     player.finished = false;
     player.combatLocked = false;
+    player.ap = Math.max(player.ap, economyProfile(state).refreshAp);
   }
-  beginFight(state, room.id);
-  for (const enemy of livingEnemies(state, room.id)) planEnemy(state, enemy, "ai");
-  say(state, "spawn", `Floor ${floor} sends ${tactic}: ${livingEnemies(state, room.id).map((enemy) => enemy.name).join(", ")}.`, { sourceId: room.id, amount: floor });
+  placeEndlessFoes(state, way, false);
+  placeEndlessFoes(state, boss, true);
 }
 
 function endlessClimbers(state: GameState): PlayerState[] {
@@ -572,11 +609,7 @@ function climbEndless(state: GameState): void {
   endless.recovered = false;
   endless.studied = false;
   state.round += 1;
-  if (endless.floor % 5 === 0) {
-    changeFading(state, 1, "endless");
-    if (state.outcome) return;
-  }
-  spawnEndless(state);
+  buildEndlessFloor(state);
 }
 
 function studyEndless(state: GameState, player: PlayerState): void {
@@ -618,7 +651,7 @@ function resolveEndless(state: GameState, player: PlayerState, optionId: "contin
     endless.pending = false;
     state.outcome = { kind: "victory", reason: `The party finished on floor ${endless.floor}.` };
     state.phase = "result";
-    say(state, "victory", `The party finishes on floor ${endless.floor}. The Book of Memories does not record this run.`, { amount: endless.floor });
+    say(state, "victory", `The party finishes on floor ${endless.floor}. A higher floor is kept in the Book of Memories.`, { amount: endless.floor });
     return;
   }
   if (endless.ready.includes(player.id)) throw new RuleError("endless", "You have already agreed to climb.");
@@ -634,13 +667,10 @@ function resolveEndless(state: GameState, player: PlayerState, optionId: "contin
 }
 
 function applyEndlessStart(state: GameState): void {
-  state.rooms.push({
-    id: "room-0", name: "Floor 1", kind: "combat", links: [], discovered: true, spawned: false, cleared: false, restored: false, lost: false,
-    eligible: false, progress: 0, progressNeed: 0, rewardClaimed: true, family: "nature", threat: "minor", rewardHint: "", decision: null, recoveryDone: false,
-  });
   state.restoreGoal = 0;
   for (const player of state.players) dealOpening(state, player);
-  spawnEndless(state);
+  stockMarket(state);
+  buildEndlessFloor(state);
   say(state, "begin", ENDLESS_RULE);
 }
 
@@ -1327,6 +1357,10 @@ function beginFight(state: GameState, roomId: string): void {
 
 function spawnRoom(state: GameState, roomId: string): void {
   const room = roomOf(state, roomId);
+  if (state.endless && (room.id === "floor-way" || room.id === "floor-boss")) {
+    placeEndlessFoes(state, room, room.id === "floor-boss");
+    return;
+  }
   if (room.spawned) return;
   room.spawned = true;
   if (room.kind === "library") {
@@ -1919,6 +1953,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     if (next.kind === "library") state.libraryDiscovered = true;
     say(state, "move", `${player.name} enters ${next.name}.`, { targetId: player.id, sourceId: next.id });
     spawnRoom(state, next.id);
+    if (state.endless && (next.id === "floor-way" || next.id === "floor-boss")) beginFight(state, next.id);
     const occupied = state.players.some((entry) => state.rooms.find((room) => room.id === entry.roomId)?.kind === "library");
     if (!occupied) state.libraryVisitUsed = false;
     refreshLocks(state);

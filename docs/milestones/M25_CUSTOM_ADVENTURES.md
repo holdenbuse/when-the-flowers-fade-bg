@@ -4,7 +4,7 @@ A custom adventure chooses difficulty, Library complexity, length, party, open s
 
 Five setups are validated: Quiet Garden, Treasure Day, Glass Night, Harmony Table, and Measured Storm. A run that matches one, whatever the party and seed, is written into the Book of Memories. Any other setup is not. When that run ends, the ledger keeps a `customRecord` and grants no awards.
 
-The rules are Abundant Magic, Scarce Knowledge, Treasure Hunters, Glass Castle, Master Artificers, Boss Rush, Endless Night, Legendary Beginnings, and Perfect Harmony. Advanced Magic is off unless the setup turns it on. Unstable Magic is hidden and rejected while Advanced Magic is off. Turning Advanced Magic on unlocks that one rule. Named setups stay in this browser. The form shows a readable copy of the setup, and the server checks the body again at the start.
+The rules are Abundant Magic, Scarce Knowledge, Treasure Hunters, Glass Castle, Master Artificers, Boss Rush, Endless Night, Legendary Beginnings, and Perfect Harmony. Each one can be turned on by itself, including after a preset has filled the form. A setup that still matches a preset is written into the Book of Memories. Any changed rule is not. Advanced Magic is off unless the setup turns it on. Unstable Magic is hidden and rejected while Advanced Magic is off. Named setups stay in this browser. The form shows a readable copy plus the setup block. Pasting that block loads it again, and the server checks it at the start.
 
 A normal Begin Adventure path does not send this object. Training and Practice are unchanged.
 

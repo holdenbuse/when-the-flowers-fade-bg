@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADVENTURE_PRESETS, diagnoseAdventure } from "@/digital/content/adventures";
+import { ADVENTURE_PRESETS, diagnoseAdventure, matchingPreset, readSharedSetup } from "@/digital/content/adventures";
 import { CARD_BY_ID } from "@/digital/content/cards";
 import { applyCommand, createGame, roomChoices } from "@/digital/engine/game";
 import { RESTORE_GOALS } from "@/digital/engine/economy";
@@ -182,5 +182,36 @@ describe("custom adventures", () => {
     expect(restarted?.players[0]?.hp).toBe(8);
     expect(restarted?.adventure?.title).toBe("Glass Night");
     expect(restarted?.fading).toBe(2);
+  });
+
+  it("imports a shared setup and keeps each rule selectable", () => {
+    const prose = `Quiet Garden\nThe Book of Memories records this preset.\n\n${JSON.stringify({ presetId: "quiet-garden", heroes: ["orin"], open: 0, seed: "shared" })}`;
+    const locked = readSharedSetup(prose);
+    expect(locked.message).toBeNull();
+    const booked = diagnoseAdventure(locked.setup);
+    expect(booked.adventure?.qualifying).toBe(true);
+    expect(booked.adventure?.modifiers).toEqual([]);
+
+    const mixed = readSharedSetup(JSON.stringify({
+      presetId: "quiet-garden",
+      heroes: ["orin", "rowan"],
+      settings: { difficulty: 1, complexity: 1, durationRooms: 4 },
+      enemyScale: 1,
+      advancedMagic: false,
+      modifiers: ["treasure-hunters", "scarce-knowledge"],
+    }));
+    expect(mixed.message).toBeNull();
+    const diagnosed = diagnoseAdventure(mixed.setup);
+    expect(diagnosed.issues).toEqual([]);
+    expect(diagnosed.adventure?.qualifying).toBe(false);
+    expect(diagnosed.adventure?.modifiers).toEqual(["treasure-hunters", "scarce-knowledge"]);
+    expect(matchingPreset({
+      settings: { difficulty: 2, complexity: 2, durationRooms: 6 },
+      enemyScale: 1,
+      advancedMagic: false,
+      modifiers: ["treasure-hunters"],
+    })?.id).toBe("treasure-day");
+    expect(readSharedSetup("just a sentence").message).toMatch(/no setup block/i);
+    expect(readSharedSetup("before { not json } after").message).toMatch(/could not be read/i);
   });
 });

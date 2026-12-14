@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { BLESSINGS, CURSES } from "@/digital/content/advanced-magic";
-import { ADVENTURE_MODIFIERS, ADVENTURE_PRESETS, type AdventureIssue } from "@/digital/content/adventures";
+import { ADVENTURE_MODIFIERS, ADVENTURE_PRESETS, matchingPreset, readSharedSetup, type AdventureIssue } from "@/digital/content/adventures";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
 import type { AdventureModifierId, AdventureSetup, DigitalSettings, HeroId } from "@/digital/engine/types";
 import { castleRooms } from "@/digital/engine/economy";
@@ -29,7 +29,6 @@ function loadSaved(): SavedPreset[] {
 
 export function CustomAdventure({ onBack }: { onBack: () => void }) {
   const router = useRouter();
-  const [presetId, setPresetId] = useState("quiet-garden");
   const [heroes, setHeroes] = useState<HeroId[]>(["orin"]);
   const [open, setOpen] = useState(0);
   const [seed, setSeed] = useState("");
@@ -41,49 +40,86 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
   const [modifiers, setModifiers] = useState<AdventureModifierId[]>([]);
   const [saved, setSaved] = useState<SavedPreset[]>(() => loadSaved());
   const [saveName, setSaveName] = useState("");
+  const [importText, setImportText] = useState("");
   const [issues, setIssues] = useState<AdventureIssue[]>([]);
   const [pending, setPending] = useState(false);
-  const custom = presetId === "custom";
-  const preset = ADVENTURE_PRESETS.find((entry) => entry.id === presetId);
   const visibleModifiers = ADVENTURE_MODIFIERS.filter((entry) => !entry.gated || advancedMagic);
+  const matched = matchingPreset({ settings, enemyScale, advancedMagic, modifiers, blessingId, curseId });
 
   function toggleHero(hero: HeroId) {
     setHeroes((current) => current.includes(hero) ? current.filter((entry) => entry !== hero) : [...current, hero]);
   }
 
+  function shownModifiers(nextAdvanced: boolean, nextModifiers: AdventureModifierId[]) {
+    return nextAdvanced ? nextModifiers : nextModifiers.filter((id) => id !== "unstable-magic");
+  }
+
+  function choosePreset(id: string) {
+    setIssues([]);
+    const preset = ADVENTURE_PRESETS.find((entry) => entry.id === id);
+    if (!preset) return;
+    setSettings({ ...preset.settings });
+    setEnemyScale(preset.enemyScale);
+    setAdvancedMagic(preset.advancedMagic);
+    setModifiers([...preset.modifiers]);
+    setBlessingId("");
+    setCurseId("");
+  }
+
   function toggleModifier(id: AdventureModifierId) {
-    setModifiers((current) => current.includes(id) ? current.filter((entry) => entry !== id) : [...current, id]);
+    const next = modifiers.includes(id) ? modifiers.filter((entry) => entry !== id) : [...modifiers, id];
+    const usable = shownModifiers(advancedMagic, next);
+    setModifiers(usable);
   }
 
   function body(): Record<string, unknown> {
-    if (!custom && preset) return { presetId: preset.id, heroes, open, seed };
     return {
-      presetId: "custom",
+      presetId: matched?.id ?? "custom",
       heroes,
       open,
       seed,
       settings,
       enemyScale,
       advancedMagic,
-      modifiers: advancedMagic ? modifiers : modifiers.filter((id) => id !== "unstable-magic"),
+      modifiers: shownModifiers(advancedMagic, modifiers),
       blessingId: advancedMagic ? blessingId : "",
       curseId: advancedMagic ? curseId : "",
     };
   }
 
-  function applySaved(entry: SavedPreset) {
-    const adventure = entry.adventure;
-    setPresetId(typeof adventure.presetId === "string" ? adventure.presetId : "custom");
+  function applySetup(adventure: Record<string, unknown>) {
+    const named = ADVENTURE_PRESETS.find((entry) => entry.id === adventure.presetId);
+    const locked = Boolean(named) && adventure.settings === undefined && adventure.modifiers === undefined && adventure.enemyScale === undefined;
+    const nextSettings = locked && named ? { ...named.settings } : adventure.settings && typeof adventure.settings === "object" ? { ...settings, ...(adventure.settings as DigitalSettings) } : settings;
+    const nextScale = adventure.enemyScale === 1 || adventure.enemyScale === 2 || adventure.enemyScale === 3 ? adventure.enemyScale : locked && named ? named.enemyScale : enemyScale;
+    const nextAdvanced = adventure.advancedMagic === true || (locked && named ? named.advancedMagic : false);
+    const nextBlessing = typeof adventure.blessingId === "string" ? adventure.blessingId : "";
+    const nextCurse = typeof adventure.curseId === "string" ? adventure.curseId : "";
+    const listed = Array.isArray(adventure.modifiers)
+      ? adventure.modifiers.filter((id): id is AdventureModifierId => ADVENTURE_MODIFIERS.some((entry) => entry.id === id))
+      : locked && named ? [...named.modifiers] : modifiers;
+    const nextModifiers = shownModifiers(nextAdvanced, listed);
     if (Array.isArray(adventure.heroes)) setHeroes(adventure.heroes.filter((hero): hero is HeroId => HERO_ORDER.includes(hero as HeroId)));
     if (typeof adventure.open === "number") setOpen(adventure.open);
     if (typeof adventure.seed === "string") setSeed(adventure.seed);
-    if (adventure.settings && typeof adventure.settings === "object") setSettings({ ...settings, ...(adventure.settings as DigitalSettings) });
-    if (adventure.enemyScale === 1 || adventure.enemyScale === 2 || adventure.enemyScale === 3) setEnemyScale(adventure.enemyScale);
-    setAdvancedMagic(adventure.advancedMagic === true);
-    setBlessingId(typeof adventure.blessingId === "string" ? adventure.blessingId : "");
-    setCurseId(typeof adventure.curseId === "string" ? adventure.curseId : "");
-    if (Array.isArray(adventure.modifiers)) setModifiers(adventure.modifiers.filter((id): id is AdventureModifierId => ADVENTURE_MODIFIERS.some((entry) => entry.id === id)));
+    setSettings(nextSettings);
+    setEnemyScale(nextScale);
+    setAdvancedMagic(nextAdvanced);
+    setBlessingId(nextAdvanced ? nextBlessing : "");
+    setCurseId(nextAdvanced ? nextCurse : "");
+    setModifiers(nextModifiers);
     setIssues([]);
+  }
+
+  function importSetup() {
+    const shared = readSharedSetup(importText);
+    if (!shared.setup) {
+      setIssues([{ field: "import", message: shared.message ?? "That shared setup could not be read." }]);
+      return;
+    }
+    applySetup(shared.setup);
+    setImportText("");
+    sfx("select");
   }
 
   function remember() {
@@ -128,9 +164,10 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
     }
   }
 
-  const share = custom
-    ? `Custom adventure\nDifficulty ${settings.difficulty}, Library ${settings.complexity}, ${castleRooms(settings.durationRooms)} rooms.\nEnemy scale ${enemyScale}. Advanced Magic ${advancedMagic ? "on" : "off"}.\n${modifiers.length ? `Rules: ${modifiers.join(", ")}.` : "No extra rules."}\nA changed setup is checked again at the start. Only a validated preset is written into the Book of Memories.`
-    : preset ? `${preset.title}\n${preset.summary}\nThe Book of Memories records this preset.` : "";
+  const ruleNames = shownModifiers(advancedMagic, modifiers).map((id) => ADVENTURE_MODIFIERS.find((entry) => entry.id === id)?.name ?? id);
+  const share = matched
+    ? `${matched.title}\n${matched.summary}\nThe Book of Memories records this preset.`
+    : `Custom adventure\nDifficulty ${settings.difficulty}, Library ${settings.complexity}, ${castleRooms(settings.durationRooms)} rooms.\nEnemy scale ${enemyScale}. Advanced Magic ${advancedMagic ? "on" : "off"}.\n${ruleNames.length ? `Rules: ${ruleNames.join(", ")}.` : "No extra rules."}\nThis setup is not one of the validated presets. A finished run keeps a separate note.`;
 
   return (
     <div className="chamber-form">
@@ -139,12 +176,12 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
       <p className="small">Difficulty, the Library, the length, the party, the seed, and the enemy scale are chosen here. A validated preset is written into the Book of Memories. Any other setup keeps a separate note when it ends.</p>
       <label>
         Adventure
-        <select value={presetId} onChange={(event) => { setPresetId(event.target.value); setIssues([]); }}>
+        <select value={matched?.id ?? "custom"} onChange={(event) => choosePreset(event.target.value)}>
           {ADVENTURE_PRESETS.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}</option>)}
           <option value="custom">Custom</option>
         </select>
       </label>
-      {preset && !custom ? <p>{preset.summary}</p> : null}
+      <p>{matched ? matched.summary : "Each rule can be turned on by itself. This setup is not one of the validated presets, so the Book of Memories keeps a separate note."}</p>
       <fieldset>
         <legend>Party</legend>
         <div className="chamber-picks">
@@ -157,27 +194,36 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
         </label>
       </fieldset>
       <label>Seed <input value={seed} aria-label="Seed" placeholder="Blank picks one at the start" onChange={(event) => setSeed(event.target.value)} /></label>
-      {custom ? (
-        <>
           <fieldset>
             <legend>Castle</legend>
             <label>Difficulty
-              <select value={settings.difficulty} onChange={(event) => setSettings({ ...settings, difficulty: Number(event.target.value) as DigitalSettings["difficulty"] })}>
+              <select value={settings.difficulty} onChange={(event) => {
+                const next = { ...settings, difficulty: Number(event.target.value) as DigitalSettings["difficulty"] };
+                setSettings(next);
+              }}>
                 {DIFFICULTIES.map((entry) => <option key={entry.level} value={entry.level}>{entry.level} · {entry.name}</option>)}
               </select>
             </label>
             <label>Library
-              <select value={settings.complexity} onChange={(event) => setSettings({ ...settings, complexity: Number(event.target.value) as DigitalSettings["complexity"] })}>
+              <select value={settings.complexity} onChange={(event) => {
+                const next = { ...settings, complexity: Number(event.target.value) as DigitalSettings["complexity"] };
+                setSettings(next);
+              }}>
                 {COMPLEXITIES.map((entry) => <option key={entry.level} value={entry.level}>{entry.level} · {entry.name}</option>)}
               </select>
             </label>
             <label>Length
-              <select value={settings.durationRooms} onChange={(event) => setSettings({ ...settings, durationRooms: Number(event.target.value) as DigitalSettings["durationRooms"] })}>
+              <select value={settings.durationRooms} onChange={(event) => {
+                const next = { ...settings, durationRooms: Number(event.target.value) as DigitalSettings["durationRooms"] };
+                setSettings(next);
+              }}>
                 {DURATIONS.map((entry) => <option key={entry.rooms} value={entry.rooms}>{entry.name} · {castleRooms(entry.rooms)} rooms</option>)}
               </select>
             </label>
             <label>Enemy scale
-              <select value={enemyScale} onChange={(event) => setEnemyScale(Number(event.target.value) as 1 | 2 | 3)}>
+              <select value={enemyScale} onChange={(event) => {
+                setEnemyScale(Number(event.target.value) as 1 | 2 | 3);
+              }}>
                 <option value={1}>1 · normal</option>
                 <option value={2}>2 · one quarter more life</option>
                 <option value={3}>3 · half again as much life</option>
@@ -186,7 +232,13 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
           </fieldset>
           <fieldset>
             <legend>Rules</legend>
-            <label><input type="checkbox" checked={advancedMagic} onChange={(event) => { setAdvancedMagic(event.target.checked); if (!event.target.checked) { setModifiers((current) => current.filter((id) => id !== "unstable-magic")); setBlessingId(""); setCurseId(""); } }} />Advanced Magic</label>
+            <label><input type="checkbox" checked={advancedMagic} onChange={(event) => {
+              const nextAdvanced = event.target.checked;
+              const nextModifiers = shownModifiers(nextAdvanced, modifiers);
+              setAdvancedMagic(nextAdvanced);
+              setModifiers(nextModifiers);
+              if (!nextAdvanced) { setBlessingId(""); setCurseId(""); }
+            }} />Advanced Magic</label>
             <p className="small">{advancedMagic ? "Advanced Magic is on. You may add Unstable Magic, one blessing, and one curse. Signatures and fusions are earned in the adventure. They are not chosen here." : "Advanced Magic is off. Unstable Magic, blessings, curses, signatures, and fusions stay hidden."}</p>
             {advancedMagic ? (
               <>
@@ -209,8 +261,6 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
               <label key={entry.id}><input type="checkbox" checked={modifiers.includes(entry.id)} onChange={() => toggleModifier(entry.id)} />{entry.name}<span className="small"> {entry.text}</span></label>
             ))}
           </fieldset>
-        </>
-      ) : null}
       <fieldset>
         <legend>Saved setups</legend>
         <div className="chamber-row">
@@ -219,13 +269,17 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
         </div>
         <ul>
           {saved.map((entry) => (
-            <li key={entry.name}>{entry.name} <button type="button" className="btn-ghost small" onClick={() => applySaved(entry)}>Load</button> <button type="button" className="btn-ghost small" onClick={() => forget(entry.name)}>Delete</button></li>
+            <li key={entry.name}>{entry.name} <button type="button" className="btn-ghost small" onClick={() => applySetup(entry.adventure)}>Load</button> <button type="button" className="btn-ghost small" onClick={() => forget(entry.name)}>Delete</button></li>
           ))}
         </ul>
       </fieldset>
       <label>Share this setup
         <textarea readOnly rows={6} value={`${share}\n\n${JSON.stringify(body())}`} />
       </label>
+      <label>Import a shared setup
+        <textarea rows={4} value={importText} aria-label="Import a shared setup" placeholder="Paste a shared setup" onChange={(event) => setImportText(event.target.value)} />
+      </label>
+      <button type="button" className="btn-ghost" onClick={importSetup}>Load the shared setup</button>
       {issues.length > 0 ? (
         <ul className="error" role="alert">
           {issues.map((issue) => <li key={`${issue.field}-${issue.message}`}>{issue.message}</li>)}

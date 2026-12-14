@@ -113,6 +113,28 @@ function readLevel(value: unknown, label: string, allowed: number[]): number | n
   return value;
 }
 
+/** The preset this setup still matches. A blessing, a curse, or any changed rule returns null. */
+export function matchingPreset(input: { settings: DigitalSettings; enemyScale: 1 | 2 | 3; advancedMagic: boolean; modifiers: AdventureModifierId[]; blessingId?: string | null; curseId?: string | null }): AdventurePreset | undefined {
+  if (input.blessingId || input.curseId) return undefined;
+  return ADVENTURE_PRESETS.find((entry) => matchesPreset(entry, input.settings, input.enemyScale, input.advancedMagic, input.modifiers));
+}
+
+/** Pulls the setup object out of a shared block. The readable paragraph may sit above the braces. */
+export function readSharedSetup(text: string): { setup: Record<string, unknown> | null; message: string | null } {
+  const raw = text.trim();
+  if (!raw) return { setup: null, message: "Paste a shared setup first." };
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start < 0 || end < start) return { setup: null, message: "That shared setup has no setup block. Paste the whole share, including the part in braces." };
+  try {
+    const parsed = JSON.parse(raw.slice(start, end + 1)) as unknown;
+    if (!isRecord(parsed)) return { setup: null, message: "That shared setup is not a castle setup." };
+    return { setup: parsed, message: null };
+  } catch {
+    return { setup: null, message: "That shared setup could not be read. Paste the whole share, including the part in braces." };
+  }
+}
+
 export function adventureShare(adventure: AdventureSetup): string {
   const names = adventure.modifiers.map((id) => ADVENTURE_MODIFIERS.find((entry) => entry.id === id)?.name ?? id);
   return [

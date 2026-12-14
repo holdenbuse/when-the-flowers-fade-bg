@@ -6,6 +6,7 @@ import { forecastQueuedBonus, presentIntention } from "@/digital/engine/enemy";
 import { PURCHASE_CAP } from "@/digital/engine/economy";
 import { drawableCount, fingerprint, roomChoices } from "@/digital/engine/game";
 import { activeStoryId, isPersonalEffect, storyOffer } from "@/digital/engine/story";
+import { ADVENTURE_MODIFIERS } from "@/digital/content/adventures";
 import { trainingPreset } from "@/digital/content/training";
 import { storyById } from "@/lib/presentation/stories";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
@@ -53,6 +54,8 @@ export interface DigitalView {
   practice: boolean;
   /** Set only for a training lesson or chamber. Public adventures leave this null. */
   training: { heroId: HeroId; title: string; lesson: string; chamber?: boolean } | null;
+  /** Set only for a custom adventure. A normal castle leaves this null. */
+  adventure: { title: string; summary: string; qualifying: boolean; modifiers: string[]; enemyScale: number; advancedMagic: boolean } | null;
   settings: DigitalSettings;
   storyId: string;
   storyTitle: string;
@@ -328,6 +331,14 @@ export function project(sessionId: string, state: GameState, controllerId: strin
         ...(state.chamber ? { chamber: true } : {}),
       };
     })(),
+    adventure: state.adventure ? {
+      title: state.adventure.title,
+      summary: state.adventure.summary,
+      qualifying: state.adventure.qualifying,
+      modifiers: state.adventure.modifiers.map((id) => ADVENTURE_MODIFIERS.find((entry) => entry.id === id)?.name ?? id),
+      enemyScale: state.adventure.enemyScale,
+      advancedMagic: state.adventure.advancedMagic,
+    } : null,
     settings: state.settings,
     events: state.log.slice(-40).map((event) => presentEvent(state, event, yours)),
     rooms: state.rooms.map((room, index) => {

@@ -24,6 +24,7 @@ export async function noteProgress(input: {
   outcome?: AdventureOutcome | null;
 }): Promise<SessionLedger> {
   if (input.after.practice) return input.ledger;
+  if (input.after.adventure && !input.after.adventure.qualifying) return noteCustomRecord(input);
   const now = new Date().toISOString();
   let ledger = observe({ ...input, now });
   ledger = crystalArchitectFlag(ledger, input.after, now);
@@ -62,6 +63,41 @@ export async function noteProgress(input: {
       await tx.saveLedger(ledger);
     });
     return ledger;
+  } catch {
+    return input.ledger;
+  }
+}
+
+async function noteCustomRecord(input: {
+  ledger: SessionLedger;
+  before: GameState | null;
+  after: GameState;
+  events: GameEvent[];
+  command: Command | null;
+  seatId: string | null;
+  outcome?: AdventureOutcome | null;
+}): Promise<SessionLedger> {
+  const adventure = input.after.adventure;
+  const outcome = input.outcome ?? input.after.outcome?.kind ?? null;
+  if (!adventure || adventure.qualifying || !outcome || input.ledger.customRecord) return input.ledger;
+  const next: SessionLedger = {
+    ...input.ledger,
+    customRecord: {
+      at: new Date().toISOString(),
+      outcome,
+      title: adventure.title,
+      seed: input.after.seed,
+      settings: adventure.settings,
+      modifiers: [...adventure.modifiers],
+      enemyScale: adventure.enemyScale,
+    },
+  };
+  try {
+    const repo = memoriesRepository();
+    await repo.transaction(async (tx) => {
+      await tx.saveLedger(next);
+    });
+    return next;
   } catch {
     return input.ledger;
   }

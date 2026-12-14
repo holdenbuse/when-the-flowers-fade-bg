@@ -210,7 +210,8 @@ export function changeFading(state: GameState, amount: number, sourceId: string)
       }
     }
   }
-  const limit = fadingLimitFor(state.settings.durationRooms);
+  const baseLimit = fadingLimitFor(state.settings.durationRooms);
+  const limit = state.adventure?.modifiers.includes("glass-castle") ? Math.max(6, baseLimit - 2) : baseLimit;
   if (state.fading >= limit && !state.outcome) {
     state.outcome = { kind: "defeat", reason: `Fading reached ${limit}.` };
     state.phase = "result";

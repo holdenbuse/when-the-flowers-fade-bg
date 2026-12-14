@@ -927,6 +927,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
             <a className="btn-ghost" href="/digital/codex" target="_blank" rel="noreferrer"><Glyph name="scroll" size={16} />Full Codex</a>
             {!view2.paused && seat ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void (async () => { await commit({ type: "pause", paused: true }); setPanel(null); })()}><Glyph name="pause" size={16} />Pause for everyone</button> : null}
             {view2.training ? <p className="small">{view2.training.title}. {view2.training.lesson}</p> : null}
+            {view2.adventure ? <p className="small">{view2.adventure.title}. {view2.adventure.summary} {view2.adventure.qualifying ? "The Book of Memories records this setup." : "The Book of Memories does not record this setup."}</p> : null}
             {view2.training?.chamber ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void reset()}>Restart the chamber</button> : null}
             {view2.practice && !view2.training?.chamber ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void reset()}>Restart practice</button> : null}
             <p className="small muted">Join code <b>{view2.id}</b> · {phaseLabel(view2.phase)} · Round {view2.round}</p>
@@ -938,7 +939,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       ) : null}
       {panel === "surrender" ? (
         <Modal title="Surrender?" kicker="This ends the adventure for everyone" onClose={() => setPanel(null)}>
-          <p>{view2.practice ? "This ends the lesson. It is not written into the Book of Memories." : "The castle will record a defeat."}</p>
+          <p>{view2.practice ? "This ends the lesson. It is not written into the Book of Memories." : view2.adventure && !view2.adventure.qualifying ? "This ends the adventure. The Book of Memories does not record it. A separate note is kept." : "The castle will record a defeat."}</p>
           <div className="choice-options">
             <button type="button" className="btn-ghost" onClick={() => setPanel(null)}>Keep playing</button>
             <button type="button" className="btn-gold danger" disabled={busy} onClick={() => void (async () => { await commit({ type: "surrender" }); setPanel(null); })()}>Surrender</button>

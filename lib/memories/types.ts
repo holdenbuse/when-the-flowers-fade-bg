@@ -293,6 +293,19 @@ export interface SessionLedger {
   echoes: Record<string, number>;
   converted: Record<string, number>;
   visitedRooms: Record<string, string[]>;
+  /**
+   * A finished custom adventure that is not a validated preset.
+   * It is not a Book of Memories journal and it grants no awards.
+   */
+  customRecord?: {
+    at: string;
+    outcome: AdventureOutcome;
+    title: string;
+    seed: string;
+    settings: DigitalSettings;
+    modifiers: string[];
+    enemyScale: number;
+  };
 }
 
 export interface RateBucket {

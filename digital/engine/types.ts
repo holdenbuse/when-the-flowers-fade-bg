@@ -375,6 +375,8 @@ export interface GameState {
   trainingLesson?: string;
   /** A configurable training chamber, which is also practice. */
   chamber?: boolean;
+  /** Present for a custom adventure. Older saves omit it. */
+  adventure?: AdventureSetup;
 }
 
 export interface CreateOptions {
@@ -403,6 +405,8 @@ export interface CreateOptions {
   training?: HeroId;
   /** Configurable training chamber. Forces practice. Reset rebuilds this same setup. */
   chamber?: TrainingChamber;
+  /** Custom adventure. Reset rebuilds this same setup. A validated preset may be recorded in the Book of Memories. */
+  adventure?: AdventureSetup;
 }
 
 export interface TrainingFoe {
@@ -433,6 +437,33 @@ export interface TrainingResources {
   petal: number;
   momentum: number;
   fate: number;
+}
+
+export type AdventureModifierId =
+  | "abundant-magic"
+  | "scarce-knowledge"
+  | "treasure-hunters"
+  | "glass-castle"
+  | "master-artificers"
+  | "boss-rush"
+  | "endless-night"
+  | "legendary-beginnings"
+  | "perfect-harmony"
+  | "unstable-magic";
+
+/** A custom adventure. Qualifying presets may be written into the Book of Memories. */
+export interface AdventureSetup {
+  presetId: string;
+  title: string;
+  summary: string;
+  settings: DigitalSettings;
+  seed: string;
+  enemyScale: 1 | 2 | 3;
+  advancedMagic: boolean;
+  modifiers: AdventureModifierId[];
+  heroes: HeroId[];
+  open: number;
+  qualifying: boolean;
 }
 
 /** A validated training chamber. Public adventures never store one. */

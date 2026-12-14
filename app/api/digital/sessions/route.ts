@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { HERO_ORDER } from "@/digital/content/cards";
+import { diagnoseAdventure } from "@/digital/content/adventures";
 import { diagnoseChamber } from "@/digital/content/training-chamber";
 import { createDigital, listDigital } from "@/digital/server/sessions";
 import { ensureDigitalController } from "@/digital/server/http";
@@ -36,7 +37,13 @@ export async function POST(request: Request) {
     const browserId = await ensureDigitalController();
     const controllers = await playingControllers(request);
     const controllerId = controllers.find((id) => id !== browserId) ?? browserId;
-    const body = (await request.json().catch(() => null)) as { settings?: DigitalSettings; heroes?: HeroId[]; open?: number; seed?: string; tutorial?: boolean; practice?: boolean; training?: HeroId; chamber?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { settings?: DigitalSettings; heroes?: HeroId[]; open?: number; seed?: string; tutorial?: boolean; practice?: boolean; training?: HeroId; chamber?: unknown; adventure?: unknown } | null;
+    if (body?.adventure) {
+      const diagnosed = diagnoseAdventure(body.adventure);
+      if (!diagnosed.adventure) return NextResponse.json({ error: { message: "The adventure needs a few fixes.", issues: diagnosed.issues } }, { status: 400 });
+      const created = await createDigital({ controllerId, hostProfileId: controllerId, browserId, settings: diagnosed.adventure.settings, adventure: diagnosed.adventure });
+      return NextResponse.json({ id: created.id, view: created.view });
+    }
     if (body?.chamber) {
       const diagnosed = diagnoseChamber(body.chamber);
       if (!diagnosed.chamber) return NextResponse.json({ error: { message: "The chamber needs a few fixes.", issues: diagnosed.issues } }, { status: 400 });

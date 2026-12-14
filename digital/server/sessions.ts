@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
+import { diagnoseAdventure } from "@/digital/content/adventures";
 import { diagnoseChamber } from "@/digital/content/training-chamber";
 import { TRAINING_SETTINGS, trainingPreset } from "@/digital/content/training";
 import { applyCommand, createGame, fingerprint } from "@/digital/engine/game";
@@ -170,7 +171,34 @@ export async function createDigital(input: {
   training?: HeroId;
   /** Configurable chamber. Diagnosed again here so a caller cannot skip the catalog checks. */
   chamber?: unknown;
+  /** Custom adventure. Diagnosed again here. A validated preset may be recorded. */
+  adventure?: unknown;
 }): Promise<{ id: string; view: DigitalView }> {
+  if (input.adventure) {
+    const diagnosed = diagnoseAdventure(input.adventure);
+    if (!diagnosed.adventure) throw new Error(diagnosed.issues.map((issue) => issue.message).join(" "));
+    const adventure = diagnosed.adventure;
+    const heroes = adventure.heroes;
+    const extras = HERO_ORDER.filter((hero) => !heroes.includes(hero)).slice(0, adventure.open);
+    const seats = [
+      ...heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: input.controllerId, name: HERO_NAME[heroId] })),
+      ...extras.map((heroId, index) => ({ id: `p${heroes.length + index + 1}`, heroId, controllerId: "open", name: HERO_NAME[heroId] })),
+    ];
+    const seed = adventure.seed || randomUUID();
+    const options: CreateOptions = {
+      seed,
+      settings: adventure.settings,
+      seats,
+      adventure: { ...adventure, seed },
+      hostProfileId: input.hostProfileId ?? input.controllerId,
+    };
+    if (input.browserId && input.browserId !== input.controllerId) options.browserKeys = { [input.browserId]: input.controllerId };
+    const id = randomUUID();
+    const held = remember({ id, options, state: createGame(options), activeMs: 0, touchedAt: Date.now(), ledger: beginLedger(id, options) });
+    if (!held) throw new Error("This engine cannot start a game on the current rules version.");
+    await persist(held);
+    return { id: held.id, view: await viewOf(held, input.controllerId) };
+  }
   if (input.chamber) {
     const diagnosed = diagnoseChamber(input.chamber);
     if (!diagnosed.chamber) throw new Error(diagnosed.issues.map((issue) => issue.message).join(" "));

@@ -35,6 +35,7 @@ import {
   RULES_VERSION,
   SCHEMA_VERSION,
   RuleError,
+  type AdventureModifierId,
   type ApplyResult,
   type CardDef,
   type CardInstance,
@@ -133,6 +134,17 @@ function scale(base: number, difficulty: number, players: number, boss: boolean)
   return Math.max(1, Math.round(base * diff * party));
 }
 
+function hasMod(state: GameState, id: AdventureModifierId): boolean {
+  return state.adventure?.modifiers.includes(id) ?? false;
+}
+
+function offerPrice(state: GameState, defId: string, fallback: number): number {
+  let price = CARD_BY_ID.get(defId)?.price ?? fallback;
+  if (hasMod(state, "scarce-knowledge")) price += 1;
+  if (hasMod(state, "master-artificers") && CARD_BY_ID.get(defId)?.kind === "equipment") price = Math.max(1, price - 1);
+  return price;
+}
+
 function pushEnemy(state: GameState, defId: string, roomId: string, boss = false, hp?: number): EnemyState {
   const def = ENEMIES.find((entry) => entry.id === defId);
   const bossDef = BOSSES.find((entry) => entry.id === defId);
@@ -143,8 +155,13 @@ function pushEnemy(state: GameState, defId: string, roomId: string, boss = false
     id: `e${state.seq}`, defId, name, family: bossDef?.family ?? def?.family ?? "royal", hp: maxHp, maxHp, ward: bossDef?.baseWard ?? 0,
     roomId, boss, minor: Boolean(def?.minor), marks: { growth: 0, radiance: 0, resonance: 0 }, genericMarks: 0, defeated: false,
     intention: null, forecast: null, damagedBy: [], nextDamageBonus: 0, preventNext: false, reflection: 0, regen: 0, regenDelay: false,
-    barrierRound: 0, summonCredit: false, phaseId: "high", phasesEntered: boss ? ["high"] : [], acted: false, support: false, answered: false,
+    barrierRound: 0, summonCredit: false, phaseId: "high", phasesEntered: boss ? ["high"] : [],     acted: false, support: false, answered: false,
   };
+  if (!state.fixture && state.adventure && state.adventure.enemyScale > 1) {
+    const factor = state.adventure.enemyScale === 3 ? 1.5 : 1.25;
+    enemy.maxHp = Math.max(1, Math.round(enemy.maxHp * factor));
+    enemy.hp = enemy.maxHp;
+  }
   state.seq += 1;
   state.enemies.push(enemy);
   return enemy;
@@ -253,6 +270,69 @@ function rollTreasure(state: GameState, kind: "treasury" | "discovery" | "elite"
   return ids;
 }
 
+function rollOneTreasure(state: GameState, kind: "treasury" | "discovery" | "elite", taken: string[]): string | null {
+  const rarities = offerRarities(kind);
+  const rarityRoll = nextInt(state.rng.map, rarities.length);
+  state.rng.map = rarityRoll.state;
+  const pool = treasuresOf(rarities[rarityRoll.n]!).map((entry) => entry.id).filter((id) => !taken.includes(id));
+  if (pool.length === 0) return null;
+  const choice = nextInt(state.rng.map, pool.length);
+  state.rng.map = choice.state;
+  return pool[choice.n] ?? null;
+}
+
+function applyAdventure(state: GameState): void {
+  const adventure = state.adventure;
+  if (!adventure) return;
+  if (hasMod(state, "scarce-knowledge")) {
+    for (const row of state.market) {
+      if (row.offers.length > 1) {
+        const removed = row.offers.pop();
+        if (removed) row.stock.unshift(removed.defId);
+      }
+    }
+  }
+  if (hasMod(state, "abundant-magic")) {
+    for (const row of state.market) {
+      const defId = row.stock.shift();
+      if (!defId) continue;
+      row.offers.push({ id: `o${state.nextIid}`, defId, row: row.id, price: offerPrice(state, defId, 2) });
+      state.nextIid += 1;
+    }
+  }
+  if (hasMod(state, "treasure-hunters")) {
+    for (const room of state.rooms) {
+      if (room.kind !== "treasury" && room.kind !== "discovery") continue;
+      const offers = room.treasure?.offers ?? [];
+      const extra = rollOneTreasure(state, room.kind, offers);
+      if (!extra) continue;
+      if (room.treasure) room.treasure.offers.push(extra);
+      else room.treasure = { offers: [extra], claimed: false };
+    }
+  }
+  if (hasMod(state, "glass-castle")) {
+    const eligible = state.rooms.filter((room) => room.eligible).length;
+    state.restoreGoal = Math.min(eligible, state.restoreGoal + 1);
+    for (const player of state.players) {
+      player.maxHp = 8;
+      player.hp = 8;
+    }
+  }
+  for (const player of state.players) {
+    if (hasMod(state, "abundant-magic")) player.mana = Math.min(MANA_CAP, player.mana + 1);
+    if (hasMod(state, "legendary-beginnings")) player.essence = Math.min(ESSENCE_CAP, player.essence + 2);
+    if (hasMod(state, "unstable-magic")) {
+      player.mana = Math.min(MANA_CAP, player.mana + 2);
+      player.hp = Math.max(1, player.hp - 1);
+      player.maxHp = Math.max(1, player.maxHp - 1);
+    }
+  }
+  if (hasMod(state, "perfect-harmony")) state.harmony = Math.min(HARMONY_CAP, state.harmony + 2);
+  if (hasMod(state, "endless-night")) state.fading += 2;
+  if (hasMod(state, "unstable-magic")) state.fading += 1;
+  say(state, "begin", `${adventure.title}. ${adventure.summary} ${adventure.qualifying ? "The Book of Memories records this setup." : "The Book of Memories does not record this setup."}`);
+}
+
 function stockMarket(state: GameState): void {
   const collections = ["Foundations", "Arcane Archives", "Artificer's Collection", "Forbidden Wing", "Legendary Collection"].slice(0, state.settings.complexity);
   for (const name of collections) {
@@ -264,7 +344,7 @@ function stockMarket(state: GameState): void {
     for (let slot = 0; slot < 3; slot += 1) {
       const defId = row.stock.shift();
       if (!defId) break;
-      row.offers.push({ id: `o${state.nextIid}`, defId, row: name, price: CARD_BY_ID.get(defId)?.price ?? 2 });
+      row.offers.push({ id: `o${state.nextIid}`, defId, row: name, price: offerPrice(state, defId, 2) });
       state.nextIid += 1;
     }
     state.market.push(row);
@@ -279,7 +359,7 @@ function stockMarket(state: GameState): void {
     for (let slot = 0; slot < 2; slot += 1) {
       const defId = row.stock.shift();
       if (!defId) break;
-      row.offers.push({ id: `o${state.nextIid}`, defId, row: player.heroId, price: CARD_BY_ID.get(defId)?.price ?? 3 });
+      row.offers.push({ id: `o${state.nextIid}`, defId, row: player.heroId, price: offerPrice(state, defId, 3) });
       state.nextIid += 1;
     }
     state.market.push(row);
@@ -373,6 +453,7 @@ export function createGame(options: CreateOptions): GameState {
     practice: Boolean(options.practice || options.training), paused: false, activeMs: 0,
     storyId: storyIdForSeed(seed), storySeen: [], storyRooms: [],
   };
+  if (options.adventure) state.adventure = { ...options.adventure, seed: options.adventure.seed || seed };
   if (options.bossInfluence) state.bossInfluence = true;
   if (options.training) state.training = options.training;
   state.players = options.seats.map((seat) => blankPlayer(seat, "room-0"));
@@ -397,6 +478,7 @@ export function createGame(options: CreateOptions): GameState {
   stockMarket(state);
   for (const player of state.players) dealOpening(state, player);
   say(state, "begin", "Round 1 begins in the Grand Hall.");
+  applyAdventure(state);
   return state;
 }
 
@@ -885,6 +967,11 @@ function spawnRoom(state: GameState, roomId: string): void {
     }
   } else if (state.tutorial && state.encountersCleared === 0 && state.enemies.length === 0) {
     pushEnemy(state, "N01", room.id, false, 6);
+  } else if (hasMod(state, "boss-rush") && state.encountersCleared === 0) {
+    const echo = pushEnemy(state, state.bossId, room.id, false);
+    echo.name = `${echo.name} echo`;
+    echo.hp = Math.max(8, Math.round(echo.hp / 2));
+    echo.maxHp = echo.hp;
   } else {
     const family = room.family;
     const party = Math.max(1, state.players.length);
@@ -1130,7 +1217,8 @@ export function roomChoices(state: GameState, roomId: string): { id: "restore" |
       { id: "recover", label: "Recover", detail: `Each standing hero here heals ${RECOVER_HEAL}. This room can never be restored.`, legal: !blocked, reason: blocked ? "Too few rooms would remain." : undefined },
     );
     if (room.kind === "treasury" || room.kind === "garden" || room.kind === "discovery" || room.kind === "sanctuary") {
-      const detail = room.kind === "treasury" ? "Gain 3 Essence." : room.kind === "discovery" ? "Draw 1." : `Heal ${RECOVER_HEAL} and gain 2 Ward.`;
+      const sanctuaryHeal = room.kind === "sanctuary" && hasMod(state, "endless-night") ? Math.max(1, RECOVER_HEAL - 2) : RECOVER_HEAL;
+      const detail = room.kind === "treasury" ? "Gain 3 Essence." : room.kind === "discovery" ? "Draw 1." : `Heal ${sanctuaryHeal} and gain 2 Ward.`;
       choices.push({ id: "relic", label: "Claim the room", detail: `${detail} This room can never be restored.`, legal: !blocked, reason: blocked ? "Too few rooms would remain." : undefined });
     }
   }
@@ -1158,8 +1246,9 @@ function applyRoomDecision(state: GameState, player: PlayerState, room: RoomStat
     if (room.kind === "treasury") gainEssence(player, 3);
     else if (room.kind === "discovery") drawTo(state, player, 1, "discard");
     else {
+      const sanctuaryHeal = room.kind === "sanctuary" && hasMod(state, "endless-night") ? Math.max(1, RECOVER_HEAL - 2) : RECOVER_HEAL;
       for (const ally of state.players.filter((entry) => entry.roomId === room.id && !entry.downed)) {
-        healPlayer(state, ally, RECOVER_HEAL, player.id);
+        healPlayer(state, ally, sanctuaryHeal, player.id);
         addWardPlayer(state, ally, 2);
       }
     }
@@ -1773,7 +1862,7 @@ function buy(state: GameState, player: PlayerState, offerId: string): void {
   player.discard.push(iid);
   const replacement = row.stock.shift();
   row.offers = row.offers.filter((entry) => entry.id !== offer.id);
-  if (replacement) row.offers.push({ id: `o${state.nextIid++}`, defId: replacement, row: row.id, price: CARD_BY_ID.get(replacement)?.price ?? offer.price });
+  if (replacement) row.offers.push({ id: `o${state.nextIid++}`, defId: replacement, row: row.id, price: offerPrice(state, replacement, offer.price) });
   say(state, "buy", `${player.name} buys ${def.name} for ${offer.price} Essence. It enters the discard. Nothing is drawn or equipped.`, { sourceId: def.id, targetId: player.id, amount: offer.price });
 }
 
@@ -1801,7 +1890,7 @@ function evolve(state: GameState, player: PlayerState, offerId: string): void {
   player.discard.push(iid);
   row.offers = row.offers.filter((entry) => entry.id !== offer.id);
   const replacement = row.stock.shift();
-  if (replacement) row.offers.push({ id: `o${state.nextIid++}`, defId: replacement, row: row.id, price: CARD_BY_ID.get(replacement)?.price ?? offer.price });
+  if (replacement) row.offers.push({ id: `o${state.nextIid++}`, defId: replacement, row: row.id, price: offerPrice(state, replacement, offer.price) });
   say(state, "evolve", `${player.name} spends ${offer.price} Essence. ${def.name} replaces ${CARD_BY_ID.get(def.replaces)?.name ?? def.replaces} and enters the discard.`, { sourceId: def.id, targetId: player.id, amount: offer.price });
 }
 

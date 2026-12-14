@@ -164,6 +164,8 @@ export interface PlayerState {
   exhausted: string[];
   retired: string[];
   forecastSeen: boolean;
+  /** Signature progress. Present only after Advanced Magic has recorded a meaningful use. */
+  signature?: { progress: number; ready: boolean; used: boolean; consent: string[] };
 }
 
 export interface EnemyState {
@@ -381,6 +383,8 @@ export interface GameState {
   endless?: EndlessState;
   /** A chosen blessing and curse already resolved. Older saves omit it. */
   magicResolved?: boolean;
+  /** True while a signature is resolving, so the cast cannot count as another use. */
+  resolvingSignature?: boolean;
 }
 
 export interface CreateOptions {
@@ -506,6 +510,7 @@ export type Command =
   | { id: string; type: "restore" }
   | { id: string; type: "decide"; optionId: "restore" | "essence" | "recover" | "relic" }
   | { id: string; type: "endless"; optionId: "continue" | "recover" | "study" | "finish" }
+  | { id: string; type: "signature" }
   | { id: string; type: "discard"; cardIid: string }
   | { id: string; type: "delay"; enemyId: string }
   | { id: string; type: "progress" }

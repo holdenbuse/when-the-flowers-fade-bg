@@ -129,6 +129,7 @@ export interface DigitalView {
     deckCount: number;
     discardCount: number;
     recorded: string | null;
+    signature: { progress: number; ready: boolean; used: boolean; consent: string[] } | null;
     purchases: number;
     purchaseCap: number;
     evolved: boolean;
@@ -397,6 +398,9 @@ export function project(sessionId: string, state: GameState, controllerId: strin
         id: player.id, name: player.name, heroId: player.heroId, roomId: player.roomId, hp: player.hp, maxHp: player.maxHp,
         ward: player.ward, ap: player.ap, mana: player.mana, essence: player.essence, petal: player.petal, momentum: player.momentum,
         fate: player.fate, downed: player.downed, finished: player.finished, yours: owned, handCount: player.hand.length,
+        signature: state.adventure?.advancedMagic && player.signature
+          ? { progress: player.signature.progress, ready: player.signature.ready, used: player.signature.used, consent: [...player.signature.consent] }
+          : null,
         deckCount: player.deck.length, discardCount: player.discard.length, recorded: player.recorded,
         purchases: player.purchases, purchaseCap: PURCHASE_CAP, evolved: player.evolved, retiredOnce: player.retiredOnce, drawable: drawableCount(state, player),
         ...(owned ? { collectionIds: [...new Set([...player.hand, ...player.deck, ...player.discard, ...player.equipped].flatMap((iid) => {

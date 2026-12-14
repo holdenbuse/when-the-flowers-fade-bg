@@ -846,7 +846,8 @@ function runSteps(state: GameState, player: PlayerState, steps: Step[], bag: Bag
       }
     } else if (step.op === "heal") {
       const target = step.to === "ally" ? bag.ally ?? player : player;
-      healPlayer(state, target, step.n, player.id);
+      const healed = healPlayer(state, target, step.n, player.id);
+      if (healed > 0 && player.heroId === "mira") noteSignature(state, player);
       bag.categories.add("Heal");
     } else if (step.op === "ward") {
       const target = step.to === "ally" ? bag.ally ?? player : player;
@@ -855,6 +856,7 @@ function runSteps(state: GameState, player: PlayerState, steps: Step[], bag: Bag
       if (gained > 0) {
         bag.wardTo = target.id;
         bag.categories.add("Ward");
+        if (step.n === 0 && player.heroId === "white-prince" && player.momentum > 0) noteSignature(state, player);
         say(state, "ward", `${target.name} gains ${gained} Ward.`, { targetId: target.id, sourceId: player.id, amount: gained });
         if (step.to === "ally" && target.id !== player.id && !state.harmonySupportUsed) {
           state.harmonySupportUsed = true;
@@ -955,6 +957,98 @@ function runSteps(state: GameState, player: PlayerState, steps: Step[], bag: Bag
   }
 }
 
+const SIGNATURE_NEED = 3;
+
+function noteSignature(state: GameState, player: PlayerState): void {
+  if (state.resolvingSignature) return;
+  if (!state.adventure?.advancedMagic) return;
+  if (player.signature?.used || player.signature?.ready) return;
+  const signature = player.signature ?? { progress: 0, ready: false, used: false, consent: [] };
+  signature.progress += 1;
+  if (signature.progress >= SIGNATURE_NEED) {
+    signature.ready = true;
+    say(state, "signature", `${player.name}'s signature is ready.`, { targetId: player.id });
+  }
+  player.signature = signature;
+}
+
+function resolveSignature(state: GameState, player: PlayerState): void {
+  if (!state.adventure?.advancedMagic) throw new RuleError("signature", "Signatures stay hidden until Advanced Magic is on.");
+  const own = player.signature?.ready && !player.signature.used ? player : undefined;
+  const caster = own ?? state.players.find((entry) => entry.signature?.ready && !entry.signature.used);
+  if (!caster?.signature) throw new RuleError("signature", "No signature is ready.");
+  if (!caster.signature.consent.includes(player.id)) caster.signature.consent.push(player.id);
+  const needed = state.players.filter((entry) => entry.controllerId !== "open" && !entry.downed);
+  const waiting = needed.filter((entry) => !caster.signature!.consent.includes(entry.id));
+  if (waiting.length > 0) {
+    say(state, "signature", `${player.name} agrees. ${waiting.map((entry) => entry.name).join(" and ")} still must agree.`, { targetId: caster.id });
+    return;
+  }
+  caster.signature.used = true;
+  caster.signature.ready = false;
+  castSignature(state, caster);
+}
+
+function castSignature(state: GameState, player: PlayerState): void {
+  state.resolvingSignature = true;
+  try {
+    const foe = livingEnemies(state, player.roomId)[0];
+    if (player.heroId === "orin") {
+      let gained = 0;
+      if (foe) {
+        hurtEnemy(state, foe, 3, player.id);
+        const before = foe.marks.growth;
+        foe.marks.growth = Math.min(MARK_CAP, before + 2);
+        gained = foe.marks.growth - before;
+      }
+      say(state, "signature", `${player.name} blooms for 3 and applies ${gained} Growth.`, { targetId: foe?.id, amount: 3 });
+    } else if (player.heroId === "rowan") {
+      let moved = 0;
+      if (foe) {
+        for (const kind of Object.keys(foe.marks) as (keyof typeof foe.marks)[]) {
+          if (kind === "resonance" || moved >= 2) continue;
+          const take = Math.min(2 - moved, foe.marks[kind]);
+          foe.marks[kind] -= take;
+          moved += take;
+        }
+        foe.marks.resonance = Math.min(MARK_CAP, foe.marks.resonance + moved);
+      }
+      if (moved === 0 && foe) hurtEnemy(state, foe, 2, player.id);
+      say(state, "signature", moved > 0 ? `${player.name} refracts ${moved} marks into Resonance.` : `${player.name} refracts and deals 2.`, { targetId: foe?.id, amount: moved || 2 });
+    } else if (player.heroId === "mira") {
+      const here = livingPlayers(state).filter((entry) => entry.roomId === player.roomId);
+      const target = [...here].sort((a, b) => a.hp - b.hp)[0] ?? player;
+      const healed = healPlayer(state, target, 4, player.id);
+      addWardPlayer(state, target, 2);
+      say(state, "signature", `${player.name} keeps the light. ${target.name} heals ${healed} and gains 2 Ward.`, { targetId: target.id, amount: healed });
+    } else if (player.heroId === "tilly") {
+      const gained = addWardPlayer(state, player, 2);
+      state.harmony = Math.min(HARMONY_CAP, state.harmony + 1);
+      say(state, "signature", `${player.name}'s familiar grants ${gained} Ward and 1 Harmony.`, { targetId: player.id, amount: gained });
+    } else if (player.heroId === "white-prince") {
+      const spent = player.momentum;
+      player.momentum = 0;
+      if (foe) hurtEnemy(state, foe, 2 + spent, player.id);
+      say(state, "signature", `${player.name} spends ${spent} Momentum and deals ${2 + spent}.`, { targetId: foe?.id, amount: 2 + spent });
+    } else if (player.heroId === "arthur") {
+      const recorded = player.recorded;
+      player.recorded = null;
+      if (recorded === "Damage" && foe) hurtEnemy(state, foe, 3, player.id);
+      else if (recorded === "Ward") addWardPlayer(state, player, 3);
+      else if (recorded === "Heal") healPlayer(state, player, 3, player.id);
+      else if (recorded === "Mark" && foe) foe.marks.growth = Math.min(MARK_CAP, foe.marks.growth + 3);
+      else if (foe) hurtEnemy(state, foe, 2, player.id);
+      say(state, "signature", recorded ? `${player.name} copies ${recorded} for 3 and clears the record.` : `${player.name} has no record, so the copy deals 2.`, { targetId: player.id });
+    } else {
+      player.fate = Math.min(COUNTER_CAP, player.fate + 1);
+      if (foe) hurtEnemy(state, foe, 2, player.id);
+      say(state, "signature", `${player.name} reads ahead, deals 2, and gains 1 Fate.`, { targetId: foe?.id, amount: 2 });
+    }
+  } finally {
+    state.resolvingSignature = false;
+  }
+}
+
 function afterCard(state: GameState, player: PlayerState, bag: Bag, reaction: boolean): void {
   if (player.passiveSilenced) return;
   if (!reaction && player.heroId === "white-prince" && bag.damage > 0 && !player.passiveUsed.prince) {
@@ -978,6 +1072,9 @@ function afterCard(state: GameState, player: PlayerState, bag: Bag, reaction: bo
     player.passiveUsed.mira = true;
     say(state, "passive", `${player.name} heals the warded ally for 1.`, { targetId: bag.wardTo, amount: 1 });
   }
+  if (player.heroId === "orin" && bag.growth > 0) noteSignature(state, player);
+  if (player.heroId === "rowan" && bag.converted > 0) noteSignature(state, player);
+  if (player.heroId === "tilly" && bag.radiance) noteSignature(state, player);
   if (player.heroId === "tilly" && bag.radiance && !player.passiveUsed.tilly) {
     const target = bag.ally ?? player;
     const gained = addWardPlayer(state, target, 1);
@@ -996,7 +1093,10 @@ function afterCard(state: GameState, player: PlayerState, bag: Bag, reaction: bo
       } else if ((!arthur.recorded && found.length === 1) || same) {
         arthur.recorded = found[0] ?? arthur.recorded;
         arthur.recordUsed = true;
-        if (arthur.recorded) say(state, "passive", `Arthur records ${arthur.recorded}.`, { targetId: arthur.id });
+        if (arthur.recorded) {
+          say(state, "passive", `Arthur records ${arthur.recorded}.`, { targetId: arthur.id });
+          noteSignature(state, arthur);
+        }
       } else {
         const options = [
           ...(arthur.recorded ? [{ id: `keep:${arthur.recorded}`, label: `Keep ${arthur.recorded}` }] : []),
@@ -1117,6 +1217,7 @@ function playCard(state: GameState, player: PlayerState, command: Extract<Comman
   if (def.id === "FOR-13" || def.id === "FOR-14" || def.id === "FOR-15") resolveForbidden(state, player, def, bag);
   else if (def.id === "WPR-05") {
     const gained = addWardPlayer(state, player, Math.min(COUNTER_CAP, player.momentum));
+    if (gained > 0 && player.momentum > 0) noteSignature(state, player);
     say(state, "ward", `${player.name} gains ${gained} Ward from Momentum.`, { amount: gained, targetId: player.id });
   } else runSteps(state, player, def.steps, bag);
   afterCard(state, player, bag, false);
@@ -1508,6 +1609,7 @@ function answer(state: GameState, player: PlayerState, optionId: string): void {
         arthur.recorded = picked;
         arthur.recordUsed = true;
         say(state, "passive", `Arthur records ${picked}.`, { targetId: arthur.id });
+        noteSignature(state, arthur);
       }
       return;
     }
@@ -1797,6 +1899,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     player.forecastSeen = true;
     player.passiveUsed.stranger = true;
     say(state, "passive", `${player.name} reads the committed forecast and gains 1 Fate.`, { targetId: player.id, amount: 1 });
+    noteSignature(state, player);
     return;
   }
   if (command.type === "trigger") return triggerGear(state, player, command);
@@ -1854,6 +1957,7 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
   }
   if (command.type === "decide") return decide(state, player, command.optionId);
   if (command.type === "endless") return resolveEndless(state, player, command.optionId);
+  if (command.type === "signature") return resolveSignature(state, player);
   if (command.type === "discard") {
     ready(player, state);
     if (player.discardedThisRound) throw new RuleError("discard", "You already discarded a card this round.");

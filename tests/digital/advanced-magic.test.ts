@@ -11,7 +11,7 @@ describe("advanced magic", () => {
     expect(CURSES).toHaveLength(30);
     expect(new Set(BLESSINGS.map((entry) => entry.id)).size).toBe(30);
     expect(new Set(CURSES.map((entry) => entry.id)).size).toBe(30);
-    expect(MANUAL.filter((entry) => entry.category === "Advanced Magic").length).toBe(61);
+    expect(MANUAL.filter((entry) => entry.category === "Advanced Magic").length).toBe(68);
 
     const quiet = createGame({
       seed: "plain-magic",

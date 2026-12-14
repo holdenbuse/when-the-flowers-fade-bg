@@ -729,6 +729,9 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
               <button type="button" className="btn-ghost small" disabled={busy || !seat} onClick={() => void commit({ type: "endless", optionId: "finish" })}>Finish</button>
             </div>
           ) : null}
+          {view2.adventure?.advancedMagic && seat?.signature && !seat.signature.used ? (
+            <p className="small">{seat.signature.ready ? "Your signature is ready." : `Signature ${seat.signature.progress} of 3.`}</p>
+          ) : null}
           <Hand
             cards={hand}
             selected={mode?.kind === "card" ? mode.iid : null}
@@ -763,6 +766,16 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           <button type="button" className="act-btn act-defend" disabled={busy || !canAct || (seat?.ap ?? 0) < 1 || liveEnemies.length === 0} onClick={() => void commit({ type: "defend" })} title="1 AP · gain 1 Ward. Only during a fight.">
             <Glyph name="ward" size={20} /><span>Defend</span><small>1 AP</small>
           </button>
+          {view2.adventure?.advancedMagic && seat?.signature?.ready && !seat.signature.used ? (
+            <button type="button" className="act-btn act-risk" disabled={busy || !canAct} onClick={() => void commit({ type: "signature" })} title="Use this signature once. Seated heroes agree first.">
+              <Glyph name="lily" size={20} /><span>Signature</span><small>Once</small>
+            </button>
+          ) : null}
+          {view2.adventure?.advancedMagic && seat && view2.players.some((ally) => ally.id !== seat.id && ally.signature?.ready && !ally.signature.used && !ally.signature.consent.includes(seat.id)) ? (
+            <button type="button" className="act-btn act-risk" disabled={busy || !canAct} onClick={() => void commit({ type: "signature" })} title="Agree so the ready signature can resolve.">
+              <Glyph name="lily" size={20} /><span>Agree</span><small>Signature</small>
+            </button>
+          ) : null}
           {room?.kind === "research" && !room.cleared ? (
             <button type="button" className="act-btn act-research" disabled={busy || !canAct || (seat?.ap ?? 0) < 1} onClick={() => void commit({ type: "progress" })}>
               <Glyph name="eye" size={20} /><span>Research {room.progress}/{room.progressNeed}</span><small>1 AP</small>

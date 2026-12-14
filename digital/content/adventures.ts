@@ -1,4 +1,3 @@
-import { blessingById, curseById } from "@/digital/content/advanced-magic";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
 import { castleRooms } from "@/digital/engine/economy";
 import type { AdventureModifierId, AdventureSetup, DigitalSettings, HeroId } from "@/digital/engine/types";
@@ -190,23 +189,9 @@ function seedOf(input: Record<string, unknown>, issues: AdventureIssue[]): strin
   return seed.slice(0, 80);
 }
 
-function readMagicPick(value: unknown, kind: "blessing" | "curse", advanced: boolean, issues: AdventureIssue[]): string | null {
-  if (value === undefined || value === null || value === "") return null;
-  const label = kind === "blessing" ? "Blessings" : "Curses";
-  if (typeof value !== "string") {
-    issues.push({ field: kind, message: `${label} are chosen from the list, or left blank.` });
-    return null;
-  }
-  if (!advanced) {
-    issues.push({ field: kind, message: `${label} stay hidden until Advanced Magic is on.` });
-    return null;
-  }
-  const known = kind === "blessing" ? blessingById(value) : curseById(value);
-  if (!known) {
-    issues.push({ field: kind, message: kind === "blessing" ? `No blessing is named "${value}".` : `No curse is named "${value}".` });
-    return null;
-  }
-  return value;
+function rejectMagicPick(value: unknown, kind: "blessing" | "curse", issues: AdventureIssue[]): void {
+  if (value === undefined || value === null || value === "") return;
+  issues.push({ field: kind, message: "A blessing or a curse is found in a discovery, a treasure, or a bargain. It is not chosen at the start." });
 }
 
 export function diagnoseAdventure(input: unknown): { issues: AdventureIssue[]; adventure: AdventureSetup | null } {
@@ -238,9 +223,9 @@ export function diagnoseAdventure(input: unknown): { issues: AdventureIssue[]; a
       blessingId: null,
       curseId: null,
     };
-    if (typeof input.blessingId === "string" && input.blessingId || typeof input.curseId === "string" && input.curseId) {
-      return { issues: [...issues, { field: "advancedMagic", message: "A validated preset cannot take a blessing or a curse. Choose Custom and turn Advanced Magic on." }], adventure: null };
-    }
+    rejectMagicPick(input.blessingId, "blessing", issues);
+    rejectMagicPick(input.curseId, "curse", issues);
+    if (issues.length > 0) return { issues, adventure: null };
     return { issues: [], adventure };
   }
 
@@ -291,12 +276,11 @@ export function diagnoseAdventure(input: unknown): { issues: AdventureIssue[]; a
     }
   }
 
-  const blessingId = readMagicPick(input.blessingId, "blessing", advancedMagic, issues);
-  const curseId = readMagicPick(input.curseId, "curse", advancedMagic, issues);
+  rejectMagicPick(input.blessingId, "blessing", issues);
+  rejectMagicPick(input.curseId, "curse", issues);
   if (issues.length > 0 || difficulty === null || complexity === null || durationRooms === null) return { issues, adventure: null };
   const settings: DigitalSettings = { difficulty: difficulty as DigitalSettings["difficulty"], complexity: complexity as DigitalSettings["complexity"], durationRooms: durationRooms as DigitalSettings["durationRooms"] };
-  const picked = Boolean(blessingId || curseId);
-  const matched = picked ? undefined : ADVENTURE_PRESETS.find((entry) => matchesPreset(entry, settings, enemyScale, advancedMagic, modifiers));
+  const matched = ADVENTURE_PRESETS.find((entry) => matchesPreset(entry, settings, enemyScale, advancedMagic, modifiers));
   const adventure: AdventureSetup = matched
     ? {
       presetId: matched.id,
@@ -316,7 +300,7 @@ export function diagnoseAdventure(input: unknown): { issues: AdventureIssue[]; a
     : {
       presetId: "custom",
       title: "Custom adventure",
-      summary: picked ? "Advanced Magic is on, so this setup is not written into the Book of Memories." : "This setup is not one of the validated presets.",
+      summary: "This setup is not one of the validated presets.",
       settings,
       seed,
       enemyScale,
@@ -325,8 +309,8 @@ export function diagnoseAdventure(input: unknown): { issues: AdventureIssue[]; a
       heroes,
       open,
       qualifying: false,
-      blessingId,
-      curseId,
+      blessingId: null,
+      curseId: null,
     };
   return { issues: [], adventure };
 }

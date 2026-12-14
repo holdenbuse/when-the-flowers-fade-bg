@@ -8,11 +8,28 @@ export type MagicEffect =
   | { kind: "draw"; n: number }
   | { kind: "harmony"; n: number };
 
+export const MAGIC_WHENS = ["heal", "ward", "kill", "restore", "buy", "fading", "round", "move", "play", "claim"] as const;
+export type MagicWhen = (typeof MAGIC_WHENS)[number];
+
+const WHEN_LINE: Record<MagicWhen, string> = {
+  heal: "It resolves the next time a hero is healed.",
+  ward: "It resolves the next time a hero gains Ward.",
+  kill: "It resolves the next time an enemy is defeated.",
+  restore: "It resolves the next time a room is restored.",
+  buy: "It resolves the next time a Library card is bought.",
+  fading: "It resolves the next time Fading rises.",
+  round: "It resolves at the start of the next round.",
+  move: "It resolves the next time a hero enters a room.",
+  play: "It resolves the next time a hero plays a card.",
+  claim: "It resolves the next time a treasure is claimed.",
+};
+
 export interface BlessingDef {
   id: string;
   name: string;
   text: string;
   effect: MagicEffect;
+  when: MagicWhen;
 }
 
 export interface CurseDef {
@@ -21,18 +38,19 @@ export interface CurseDef {
   text: string;
   gain: MagicEffect;
   cost: MagicEffect;
+  when: MagicWhen;
 }
 
-function blessing(id: string, name: string, text: string, effect: MagicEffect): BlessingDef {
+function blessing(id: string, name: string, text: string, effect: MagicEffect): Omit<BlessingDef, "when"> {
   return { id, name, text, effect };
 }
 
-function curse(id: string, name: string, text: string, gain: MagicEffect, cost: MagicEffect): CurseDef {
+function curse(id: string, name: string, text: string, gain: MagicEffect, cost: MagicEffect): Omit<CurseDef, "when"> {
   return { id, name, text, gain, cost };
 }
 
 /** Opt-in. A normal adventure never lists these and never applies them. */
-export const BLESSINGS: BlessingDef[] = [
+const BLESSING_LIST: Omit<BlessingDef, "when">[] = [
   blessing("bless-01", "First Light", "Each hero heals 2 at the start.", { kind: "heal", n: 2 }),
   blessing("bless-02", "Soft Ward", "Each hero gains 1 Ward at the start.", { kind: "ward", n: 1 }),
   blessing("bless-03", "Petal Coin", "Each hero gains 1 Essence at the start.", { kind: "essence", n: 1 }),
@@ -65,8 +83,8 @@ export const BLESSINGS: BlessingDef[] = [
   blessing("bless-30", "Last Petal", "Each hero heals 2 at the start.", { kind: "heal", n: 2 }),
 ];
 
-/** A bargain: the gain and the cost resolve together, once, at the start. */
-export const CURSES: CurseDef[] = [
+/** A bargain: the gain resolves when the curse is accepted. The cost waits for its trigger. */
+const CURSE_LIST: Omit<CurseDef, "when">[] = [
   curse("curse-01", "Borrowed Light", "Gain 2 Essence. Fading rises by 1.", { kind: "essence", n: 2 }, { kind: "fading", n: 1 }),
   curse("curse-02", "Thin Glass", "Gain 2 Ward. Each hero's life starts 2 lower.", { kind: "ward", n: 2 }, { kind: "hp", n: -2 }),
   curse("curse-03", "Spent Page", "Draw 1. Lose 1 Essence.", { kind: "draw", n: 1 }, { kind: "essence", n: -1 }),
@@ -98,6 +116,16 @@ export const CURSES: CurseDef[] = [
   curse("curse-29", "Splintered Staff", "Gain 1 Mana. Lose 1 life.", { kind: "mana", n: 1 }, { kind: "hp", n: -1 }),
   curse("curse-30", "Final Bargain", "Draw 1. Fading rises by 1.", { kind: "draw", n: 1 }, { kind: "fading", n: 1 }),
 ];
+
+function stampWhen<T extends { text: string }>(entry: T, index: number, cost: boolean): T & { when: MagicWhen } {
+  const when = MAGIC_WHENS[index % MAGIC_WHENS.length] ?? "heal";
+  const line = cost ? WHEN_LINE[when].replace("It resolves", "The cost resolves") : WHEN_LINE[when];
+  const text = `${entry.text.replace(/ at the start/g, "")} ${line}`;
+  return { ...entry, when, text };
+}
+
+export const BLESSINGS: BlessingDef[] = BLESSING_LIST.map((entry, index) => stampWhen(entry, index, false));
+export const CURSES: CurseDef[] = CURSE_LIST.map((entry, index) => stampWhen(entry, index, true));
 
 export function blessingById(id: string): BlessingDef | undefined {
   return BLESSINGS.find((entry) => entry.id === id);

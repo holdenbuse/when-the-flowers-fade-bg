@@ -300,7 +300,8 @@ export type PendingContext =
   | { type: "choice"; cardIid: string; ownerId: string }
   | { type: "record" }
   | { type: "room"; roomId: string; optionId: string; actorId: string }
-  | { type: "story"; encounterId: string; optionId: string; actorId: string; roomId: string | null };
+  | { type: "story"; encounterId: string; optionId: string; actorId: string; roomId: string | null }
+  | { type: "bargain" };
 
 export interface Streams {
   map: RngState;
@@ -383,6 +384,10 @@ export interface GameState {
   endless?: EndlessState;
   /** A chosen blessing and curse already resolved. Older saves omit it. */
   magicResolved?: boolean;
+  /** A discovery or sanctuary bargain was already offered. Older saves omit it. */
+  bargainSeen?: boolean;
+  /** Blessing and curse triggers that have already resolved. Older saves omit it. */
+  magicSpent?: string[];
   /** True while a signature is resolving, so the cast cannot count as another use. */
   resolvingSignature?: boolean;
   /** True while a fusion is resolving, so the cast cannot count as a signature use. */

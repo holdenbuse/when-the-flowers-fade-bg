@@ -17,6 +17,19 @@ export const MARK_CAP = 3;
 export const COUNTER_CAP = 3;
 export const FADING_LIMIT = 10;
 
+export type MagicWhen = "heal" | "ward" | "kill" | "restore" | "buy" | "fading" | "round" | "move" | "play" | "claim";
+
+let magicTrigger: ((state: GameState, when: MagicWhen) => void) | null = null;
+
+/** The engine registers the Advanced Magic trigger. Combat code does not import it back. */
+export function bindMagicTrigger(fn: (state: GameState, when: MagicWhen) => void): void {
+  magicTrigger = fn;
+}
+
+function noteMagicWhen(state: GameState, when: MagicWhen): void {
+  magicTrigger?.(state, when);
+}
+
 export function say(state: GameState, type: string, text: string, extra: Omit<GameEvent, "n" | "type" | "text"> = {}): GameEvent {
   const event: GameEvent = { n: state.nextEvent, type, text, ...extra };
   state.nextEvent += 1;
@@ -131,6 +144,7 @@ export function hurtEnemy(state: GameState, enemy: EnemyState, raw: number, sour
       if (gained > 0) say(state, "reward", `The party gains ${ESSENCE_ON_KILL} Essence for defeating ${enemy.name}.`, { amount: ESSENCE_ON_KILL, sourceId: enemy.id });
     }
     closeRoomIfClear(state, enemy.roomId);
+    noteMagicWhen(state, "kill");
   }
   if (enemy.reflection > 0 && credit) {
     const reflected = enemy.reflection;
@@ -151,6 +165,7 @@ export function healPlayer(state: GameState, player: PlayerState, amount: number
   const gained = player.hp - before;
   const wasted = amount - gained;
   say(state, "heal", `${player.name} heals ${gained}${wasted ? ` (${wasted} wasted)` : ""}.`, { targetId: player.id, sourceId, amount: gained });
+  if (gained > 0) noteMagicWhen(state, "heal");
   return gained;
 }
 
@@ -171,7 +186,9 @@ export function healEnemy(state: GameState, enemy: EnemyState, amount: number, s
 export function addWardPlayer(state: GameState, player: PlayerState, amount: number): number {
   const before = player.ward;
   player.ward = Math.min(PLAYER_WARD_CAP, player.ward + Math.max(0, amount));
-  return player.ward - before;
+  const gained = player.ward - before;
+  if (gained > 0) noteMagicWhen(state, "ward");
+  return gained;
 }
 
 export function addWardEnemy(state: GameState, enemy: EnemyState, amount: number): number {
@@ -202,6 +219,7 @@ export function changeFading(state: GameState, amount: number, sourceId: string)
   state.fading = Math.max(0, state.fading + next);
   const delta = state.fading - before;
   say(state, "fading", delta >= 0 ? `Fading advances by ${delta} to ${state.fading}.` : `Fading falls by ${-delta} to ${state.fading}.`, { sourceId, amount: delta });
+  if (delta > 0) noteMagicWhen(state, "fading");
   if (next > 0 && state.settings.complexity >= 4) {
     for (const threshold of [2, 4]) {
       if (before < threshold && state.fading >= threshold && !state.fadingCrossed.includes(threshold)) {

@@ -3,7 +3,7 @@ import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMIES } from "@/content/enemies/catalog";
 import { ROOM_TEMPLATES } from "@/content/rooms/templates";
 import { makeRng, nextInt, shuffle } from "@/lib/domain/rng";
-import { blessingById, curseById, type MagicEffect } from "@/digital/content/advanced-magic";
+import { BLESSINGS, CURSES, blessingById, curseById, type MagicEffect, type MagicWhen } from "@/digital/content/advanced-magic";
 import { fusionById, FUSIONS } from "@/digital/content/fusions";
 import { CARD_BY_ID, CARDS, HERO_NAME, openingIds } from "@/digital/content/cards";
 import { ENDLESS_RULE } from "@/digital/content/endless";
@@ -21,6 +21,7 @@ import {
   MARK_CAP,
   addWardPlayer,
   applyCorruption,
+  bindMagicTrigger,
   changeFading,
   gainEssence,
   healPlayer,
@@ -361,22 +362,77 @@ function applyMagicEffect(state: GameState, effect: MagicEffect): void {
   }
 }
 
-function applyStartingMagic(state: GameState): void {
+function noteMagic(state: GameState, when: MagicWhen): void {
   const adventure = state.adventure;
-  if (!adventure?.advancedMagic || state.magicResolved) return;
+  if (!adventure?.advancedMagic || state.outcome) return;
+  if (!state.magicSpent) state.magicSpent = [];
   const blessing = adventure.blessingId ? blessingById(adventure.blessingId) : undefined;
-  const curse = adventure.curseId ? curseById(adventure.curseId) : undefined;
-  if (!blessing && !curse) return;
-  if (blessing) {
+  if (blessing && blessing.when === when && !state.magicSpent.includes(blessing.id)) {
+    state.magicSpent.push(blessing.id);
     applyMagicEffect(state, blessing.effect);
     say(state, "magic", `${blessing.name}. ${blessing.text}`, { sourceId: blessing.id });
   }
-  if (curse) {
-    applyMagicEffect(state, curse.gain);
+  const curse = adventure.curseId ? curseById(adventure.curseId) : undefined;
+  if (curse && curse.when === when && !state.magicSpent.includes(`${curse.id}:cost`)) {
+    state.magicSpent.push(`${curse.id}:cost`);
     applyMagicEffect(state, curse.cost);
     say(state, "magic", `${curse.name}. ${curse.text}`, { sourceId: curse.id });
   }
-  state.magicResolved = true;
+}
+
+bindMagicTrigger(noteMagic);
+
+function rollHeld(state: GameState, count: number): number {
+  const rolled = nextInt(state.rng.market, count);
+  state.rng.market = rolled.state;
+  return rolled.n;
+}
+
+function offerBargain(state: GameState, player: PlayerState): void {
+  if (!state.adventure?.advancedMagic || state.bargainSeen || state.pending || state.outcome) return;
+  const blessing = BLESSINGS[rollHeld(state, BLESSINGS.length)];
+  const curse = CURSES[rollHeld(state, CURSES.length)];
+  if (!blessing || !curse) return;
+  state.bargainSeen = true;
+  state.pending = {
+    kind: "option",
+    prompt: `${player.name} finds a bargain. ${blessing.name} waits for its moment. ${curse.name} pays its gain now and its cost later.`,
+    seatId: player.id,
+    options: [
+      { id: `bless:${blessing.id}`, label: blessing.name },
+      { id: `curse:${curse.id}`, label: curse.name },
+      { id: "leave", label: "Leave it" },
+    ],
+    context: { type: "bargain" },
+  };
+}
+
+function grantFoundBlessing(state: GameState, player: PlayerState): void {
+  const adventure = state.adventure;
+  if (!adventure?.advancedMagic || adventure.blessingId || state.outcome) return;
+  const blessing = BLESSINGS[rollHeld(state, BLESSINGS.length)];
+  if (!blessing) return;
+  adventure.blessingId = blessing.id;
+  say(state, "magic", `${player.name} finds ${blessing.name} in the treasure. ${blessing.text}`, { sourceId: blessing.id, targetId: player.id });
+}
+
+function acceptBargain(state: GameState, player: PlayerState, optionId: string): void {
+  const adventure = state.adventure;
+  if (!adventure?.advancedMagic) return;
+  if (optionId.startsWith("bless:")) {
+    const blessing = blessingById(optionId.slice(6));
+    if (!blessing || adventure.blessingId) return;
+    adventure.blessingId = blessing.id;
+    say(state, "magic", `${player.name} accepts ${blessing.name}. ${blessing.text}`, { sourceId: blessing.id, targetId: player.id });
+    return;
+  }
+  if (optionId.startsWith("curse:")) {
+    const curse = curseById(optionId.slice(6));
+    if (!curse || adventure.curseId) return;
+    adventure.curseId = curse.id;
+    applyMagicEffect(state, curse.gain);
+    say(state, "magic", `${player.name} accepts ${curse.name}. ${curse.text}`, { sourceId: curse.id, targetId: player.id });
+  }
 }
 
 function stockMarket(state: GameState): void {
@@ -717,7 +773,6 @@ export function createGame(options: CreateOptions): GameState {
   for (const player of state.players) dealOpening(state, player);
   say(state, "begin", "Round 1 begins in the Grand Hall.");
   applyAdventure(state);
-  applyStartingMagic(state);
   return state;
 }
 
@@ -1240,6 +1295,7 @@ function afterCard(state: GameState, player: PlayerState, bag: Bag, reaction: bo
       say(state, "passive", `${orin.name} spends 1 Petal to heal ${bag.consumer.name} 1.`, { targetId: bag.consumer.id, amount: 1 });
     }
   }
+  noteMagic(state, "play");
 }
 
 function storeLensCharge(state: GameState, player: PlayerState): void {
@@ -1459,6 +1515,7 @@ function exploreRefresh(state: GameState): void {
   for (const card of Object.values(state.cards)) card.usedThisRound = false;
   resolveAuto(state, "round");
   refreshLocks(state);
+  noteMagic(state, "round");
 }
 
 function resolveAuto(state: GameState, when: "round" | "enemy"): void {
@@ -1642,6 +1699,8 @@ function applyRoomDecision(state: GameState, player: PlayerState, room: RoomStat
     room.restored = true;
     room.decision = "restore";
     say(state, "restore", `${player.name} restores ${room.name}.`, { targetId: player.id, sourceId: room.id });
+    if (room.kind === "sanctuary") offerBargain(state, player);
+    noteMagic(state, "restore");
   } else if (optionId === "essence") {
     room.lost = true;
     room.decision = "essence";
@@ -1705,6 +1764,10 @@ function answer(state: GameState, player: PlayerState, optionId: string): void {
     if (pending.seatId !== player.id) throw new RuleError("seat", "Another seat answers this.");
     const context = pending.context;
     state.pending = null;
+    if (context.type === "bargain") {
+      acceptBargain(state, player, optionId);
+      return;
+    }
     if (context.type === "record") {
       const arthur = state.players.find((entry) => entry.heroId === "arthur");
       const picked = optionId.startsWith("record:") ? optionId.slice(7) : optionId.startsWith("keep:") ? optionId.slice(5) : "";
@@ -1954,6 +2017,8 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     say(state, "move", `${player.name} enters ${next.name}.`, { targetId: player.id, sourceId: next.id });
     spawnRoom(state, next.id);
     if (state.endless && (next.id === "floor-way" || next.id === "floor-boss")) beginFight(state, next.id);
+    if (next.kind === "discovery") offerBargain(state, player);
+    noteMagic(state, "move");
     const occupied = state.players.some((entry) => state.rooms.find((room) => room.id === entry.roomId)?.kind === "library");
     if (!occupied) state.libraryVisitUsed = false;
     refreshLocks(state);
@@ -2260,6 +2325,8 @@ function claimTreasure(state: GameState, player: PlayerState, optionId: string):
   if (!def) throw new RuleError("treasure", "That treasure is not in the catalog.");
   treasure.claimed = true;
   grantTreasureEffects(state, player, def.id);
+  noteMagic(state, "claim");
+  grantFoundBlessing(state, player);
 }
 
 function buy(state: GameState, player: PlayerState, offerId: string): void {
@@ -2282,6 +2349,7 @@ function buy(state: GameState, player: PlayerState, offerId: string): void {
   row.offers = row.offers.filter((entry) => entry.id !== offer.id);
   if (replacement) row.offers.push({ id: `o${state.nextIid++}`, defId: replacement, row: row.id, price: offerPrice(state, replacement, offer.price) });
   say(state, "buy", `${player.name} buys ${def.name} for ${offer.price} Essence. It enters the discard. Nothing is drawn or equipped.`, { sourceId: def.id, targetId: player.id, amount: offer.price });
+  noteMagic(state, "buy");
 }
 
 function evolve(state: GameState, player: PlayerState, offerId: string): void {

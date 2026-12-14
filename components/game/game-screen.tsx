@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CARDS } from "@/digital/content/cards";
+import { harmonySpendPreview } from "@/digital/engine/harmony";
+import { harmonyEssenceReward } from "@/digital/engine/economy";
 import { MANUAL } from "@/digital/content/manual";
 import type { CardFace, DigitalView } from "@/digital/server/view";
 import { Atelier, TreasureReveal } from "@/components/game/atelier";
@@ -43,6 +45,16 @@ function stored(key: string): boolean {
 
 function remember(key: string) {
   try { localStorage.setItem(key, "1"); } catch { /* storage unavailable */ }
+}
+
+function harmonyCreditLine(steps: { op: string }[] | undefined, name: string, essence: number, cap: number): string {
+  const preview = harmonySpendPreview((steps ?? []) as Parameters<typeof harmonySpendPreview>[0]);
+  if (preview.spent <= 0) return "";
+  const offered = harmonyEssenceReward(preview.spent);
+  if (preview.conditional) return ` If it resolves, up to ${offered} Essence is credited to ${name} only. The log shows the amount that fit.`;
+  const credited = Math.min(offered, Math.max(0, cap - essence));
+  if (credited === offered) return ` ${name} is credited ${credited} Essence for ${preview.spent} Harmony. No other hero receives it.`;
+  return ` ${name} is credited ${credited} of ${offered} Essence. ${offered - credited} does not fit. No other hero receives it.`;
 }
 
 export function GameScreen({ sessionId }: { sessionId: string }) {
@@ -196,7 +208,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     switch (cue.kind) {
       case "round": pushBanner(`Round ${cue.amount ?? ""}`, "round"); break;
       case "restore": pushBanner(story.discovery.restore, "restore"); addStory({ speaker: null, text: story.discovery.restore, kind: "discovery" }); break;
-      case "harmony": pushBanner("Harmony +1", "harmony"); break;
+      case "harmony": pushBanner(cue.text, "harmony"); break;
       case "fading": pushBanner((cue.amount ?? 0) > 0 ? `The castle fades · ${cue.text.match(/to (\d+)/)?.[1] ?? ""}` : "Color returns", (cue.amount ?? 0) > 0 ? "fading" : "bloom"); break;
       case "boss-phase": {
         const enemy = now?.enemies.find((entry) => entry.id === cue.targetId);
@@ -474,6 +486,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     if (targeting.ally && isAlly) next.allyId = actorId!;
     if (targeting.host) { setPicks(next); setHint("Choose a card to enchant."); return; }
     setPicks(next);
+    if (harmonySpendPreview(defOf(card.defId)?.steps ?? []).spent > 0) return;
     window.setTimeout(() => void (async () => {
       const command: Record<string, unknown> = { type: "play", cardIid: iid, ...(next.enemyId ? { enemyId: next.enemyId } : {}), ...(next.allyId ? { allyId: next.allyId } : localAllies.length === 1 && targeting.ally ? { allyId: localAllies[0]!.id } : {}) };
       if (spendPetal && targeting.consumes) command.spendPetal = true;
@@ -596,11 +609,12 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     if (selectedCard && plan) {
       const def = defOf(selectedCard.defId);
       const reason = blocked(selectedCard);
+      const credit = seat ? harmonyCreditLine(def?.steps, seat.name, seat.essence, view2.essenceCap) : "";
       if (reason) return { text: def ? cardName(def.name) : "Card", sub: reason, bad: true };
-      if (plan.step === "enemy") return { text: `${cardName(def?.name ?? "")}: choose an enemy`, sub: "Click a glowing enemy, or drag the card onto it." };
-      if (plan.step === "ally") return { text: `${cardName(def?.name ?? "")}: choose an ally`, sub: "Click a glowing ally." };
+      if (plan.step === "enemy") return { text: `${cardName(def?.name ?? "")}: choose an enemy`, sub: `Click a glowing enemy, or drag the card onto it.${credit}` };
+      if (plan.step === "ally") return { text: `${cardName(def?.name ?? "")}: choose an ally`, sub: `Click a glowing ally.${credit}` };
       if (plan.step === "host") return { text: `${cardName(def?.name ?? "")}: choose a card to enchant`, sub: "Click a glowing card in your hand." };
-      return { text: def ? cardName(def.name) : "", sub: "Choose the card again, or press Enter, to play it." };
+      return { text: def ? cardName(def.name) : "", sub: `Choose the card again, or press Enter, to play it.${credit}` };
     }
     return null;
   })();

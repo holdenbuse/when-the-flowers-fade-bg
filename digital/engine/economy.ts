@@ -25,6 +25,18 @@ export const STARTING_MANA = 2;
 export const STARTING_ESSENCE = 1;
 export const ESSENCE_ON_KILL = 1;
 export const EXTRACT_ESSENCE = 2;
+/**
+ * Essence credited to the hero who successfully spends Harmony.
+ * Generation, a failed action, and a replayed command pay nothing.
+ * One per Harmony spent. A full bank of 6 funds the two-purchase visit cap at Foundations prices (2–3) and does not buy a third card.
+ */
+export const ESSENCE_PER_HARMONY = 1;
+export const PURCHASE_CAP = 2;
+
+export function harmonyEssenceReward(spent: number): number {
+  if (!Number.isInteger(spent) || spent <= 0) return 0;
+  return spent * ESSENCE_PER_HARMONY;
+}
 export const RECOVER_HEAL = 4;
 export const AP_CAP = 6;
 

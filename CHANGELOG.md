@@ -62,3 +62,8 @@ The companion above stays on `main` and on `archive/physical-companion-2026-12-1
 - Outfits, card backs, familiars, treasure paintings, collection banners, and story plates are in `public/art`. The session joins equipped cosmetics onto the seat after the rules project. Combat numbers do not read cosmetics.
 - The castle map previews a room and asks before a full-turn journey. Belongings spends Harmony, uses equipment, and gives Essence. Treasure shows the real reward before the claim.
 - Checkpoint V15–V27 is in `docs/presentation/V15_CHECKPOINT.md`. No production deploy.
+
+### Harmony pays Essence
+
+- A resolved Harmony spend credits 1 Essence per Harmony spent to the hero who spent it. Generation, a failed action, and a replayed command pay nothing. The party does not each receive a copy. See `docs/milestones/M20_CHECKPOINT.md`.
+- Belongings asks before the spend and states the Essence credit. The Library reviews a purchase, evolution, or retirement before the deck changes.

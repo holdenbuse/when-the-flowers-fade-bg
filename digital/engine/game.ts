@@ -6,7 +6,7 @@ import { makeRng, nextInt, shuffle } from "@/lib/domain/rng";
 import { CARD_BY_ID, CARDS, HERO_NAME, openingIds } from "@/digital/content/cards";
 import { offerRarities, treasureById, treasuresOf } from "@/digital/content/treasures";
 import { planEnemy, resolveIntention } from "@/digital/engine/enemy";
-import { economyOf, EXTRACT_ESSENCE, HAND_LIMIT, RECOVER_HEAL, RESTORE_GOALS, STARTING_AP, STARTING_ESSENCE, STARTING_MANA, type EconomyId } from "@/digital/engine/economy";
+import { economyOf, EXTRACT_ESSENCE, HAND_LIMIT, harmonyEssenceReward, PURCHASE_CAP, RECOVER_HEAL, RESTORE_GOALS, STARTING_AP, STARTING_ESSENCE, STARTING_MANA, type EconomyId } from "@/digital/engine/economy";
 import {
   AP_CAP,
   COUNTER_CAP,
@@ -550,6 +550,7 @@ function runSteps(state: GameState, player: PlayerState, steps: Step[], bag: Bag
       state.harmony -= step.n;
       say(state, "harmony", `${player.name} spends ${step.n} party Harmony.`, { amount: step.n, targetId: player.id });
       runSteps(state, player, step.then, bag);
+      creditHarmonySpend(state, player, step.n);
     } else if (step.op === "echo") {
       const record = player.recorded;
       if (record === "Damage" && bag.foe) {
@@ -1552,6 +1553,18 @@ function spendHarmony(state: GameState, player: PlayerState, amount: 2 | 3 | 5 |
     for (const ally of state.players.filter((entry) => entry.roomId === player.roomId && !entry.downed)) addWardPlayer(state, ally, 2);
   }
   say(state, "harmony", `${player.name} spends ${amount} Harmony.`, { amount, targetId: player.id });
+  creditHarmonySpend(state, player, amount);
+}
+
+/** The acting hero is credited once, after the spend resolves. Party members are not copied. */
+function creditHarmonySpend(state: GameState, player: PlayerState, spent: number): void {
+  const offered = harmonyEssenceReward(spent);
+  if (offered <= 0) return;
+  const gained = gainEssence(player, offered);
+  const fit = gained === offered
+    ? `${player.name} is credited ${gained} Essence for spending ${spent} Harmony.`
+    : `${player.name} is credited ${gained} of ${offered} Essence for spending ${spent} Harmony. ${offered - gained} does not fit.`;
+  say(state, "reward", `${fit} Only ${player.name} receives it.`, { amount: gained, targetId: player.id, sourceId: player.id });
 }
 
 function donateEssence(state: GameState, player: PlayerState, allyId: string, amount?: number): void {
@@ -1601,7 +1614,7 @@ function claimTreasure(state: GameState, player: PlayerState, optionId: string):
 function buy(state: GameState, player: PlayerState, offerId: string): void {
   ready(player, state);
   if (!shelvesOpen(state, player)) throw new RuleError("library", "Only a hero standing in the Library, with no enemies present, can buy.");
-  if (player.purchases >= 2) throw new RuleError("purchase", "You have used both purchases.");
+  if (player.purchases >= PURCHASE_CAP) throw new RuleError("purchase", "You have used both purchases.");
   const row = state.market.find((entry) => entry.offers.some((offer) => offer.id === offerId));
   const offer = row?.offers.find((entry) => entry.id === offerId);
   if (!row || !offer) throw new RuleError("offer", "That offer is gone.");
@@ -1617,13 +1630,13 @@ function buy(state: GameState, player: PlayerState, offerId: string): void {
   const replacement = row.stock.shift();
   row.offers = row.offers.filter((entry) => entry.id !== offer.id);
   if (replacement) row.offers.push({ id: `o${state.nextIid++}`, defId: replacement, row: row.id, price: CARD_BY_ID.get(replacement)?.price ?? offer.price });
-  say(state, "buy", `${player.name} buys ${def.name} for ${offer.price} Essence.`, { sourceId: def.id, targetId: player.id, amount: offer.price });
+  say(state, "buy", `${player.name} buys ${def.name} for ${offer.price} Essence. It enters the discard. Nothing is drawn or equipped.`, { sourceId: def.id, targetId: player.id, amount: offer.price });
 }
 
 function evolve(state: GameState, player: PlayerState, offerId: string): void {
   ready(player, state);
   if (!shelvesOpen(state, player)) throw new RuleError("library", "Only a hero standing in the Library, with no enemies present, can evolve a card.");
-  if (player.purchases >= 2 || player.evolved) throw new RuleError("purchase", "Evolution uses a purchase, and only one evolution is allowed.");
+  if (player.purchases >= PURCHASE_CAP || player.evolved) throw new RuleError("purchase", "Evolution uses a purchase, and only one evolution is allowed.");
   const row = state.market.find((entry) => entry.offers.some((offer) => offer.id === offerId));
   const offer = row?.offers.find((entry) => entry.id === offerId);
   const def = offer ? CARD_BY_ID.get(offer.defId) : undefined;
@@ -1645,10 +1658,10 @@ function evolve(state: GameState, player: PlayerState, offerId: string): void {
   row.offers = row.offers.filter((entry) => entry.id !== offer.id);
   const replacement = row.stock.shift();
   if (replacement) row.offers.push({ id: `o${state.nextIid++}`, defId: replacement, row: row.id, price: CARD_BY_ID.get(replacement)?.price ?? offer.price });
-  say(state, "evolve", `${def.name} replaces ${CARD_BY_ID.get(def.replaces)?.name ?? def.replaces}.`, { sourceId: def.id, targetId: player.id });
+  say(state, "evolve", `${player.name} spends ${offer.price} Essence. ${def.name} replaces ${CARD_BY_ID.get(def.replaces)?.name ?? def.replaces} and enters the discard.`, { sourceId: def.id, targetId: player.id, amount: offer.price });
 }
 
-function drawableCount(state: GameState, player: PlayerState): number {
+export function drawableCount(state: GameState, player: PlayerState): number {
   return [...player.hand, ...player.deck, ...player.discard].filter((iid) => {
     const def = CARD_BY_ID.get(state.cards[iid]?.defId ?? "");
     return def && def.kind !== "corruption" && def.kind !== "enchant";

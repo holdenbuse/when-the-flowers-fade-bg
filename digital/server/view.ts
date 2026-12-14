@@ -3,7 +3,8 @@ import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
 import { PASSIVES } from "@/digital/content/passives";
 import { forecastQueuedBonus, presentIntention } from "@/digital/engine/enemy";
-import { fingerprint, roomChoices } from "@/digital/engine/game";
+import { PURCHASE_CAP } from "@/digital/engine/economy";
+import { drawableCount, fingerprint, roomChoices } from "@/digital/engine/game";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
 import { ECONOMIES, EXTRACT_ESSENCE, RECOVER_HEAL } from "@/digital/engine/economy";
 import { treasureById } from "@/digital/content/treasures";
@@ -114,6 +115,13 @@ export interface DigitalView {
     deckCount: number;
     discardCount: number;
     recorded: string | null;
+    purchases: number;
+    purchaseCap: number;
+    evolved: boolean;
+    retiredOnce: boolean;
+    drawable: number;
+    /** Card definitions this seat still owns. Present for the viewer's own seats. */
+    collectionIds?: string[];
     passive: { name: string; text: string; state: string; detail: string };
     hand?: CardFace[];
     equipped: { iid: string; name: string; text: string; used: boolean; charges: number | null; auto: boolean }[];
@@ -121,7 +129,7 @@ export interface DigitalView {
     /** Equipped cosmetics for this seat. Filled by the session, never by the rules. */
     look?: { sprite: string | null; portrait: string | null; familiar: string | null; cardBack: string | null; title: string | null; cursor: string | null };
   }[];
-  market: { id: string; title: string; offers: { id: string; defId: string; name: string; price: number; text: string; kind: string }[] }[];
+  market: { id: string; title: string; offers: { id: string; defId: string; name: string; price: number; text: string; kind: string; owner: string | null; replacesId?: string; replacesName?: string }[] }[];
   pending: { kind: string; prompt: string; yours: boolean; seatIds: string[]; options: { id: string; label: string }[] } | null;
   log: { n: number; text: string }[];
   openSeats: { id: string; name: string; heroId: string }[];
@@ -344,7 +352,13 @@ export function project(sessionId: string, state: GameState, controllerId: strin
         id: player.id, name: player.name, heroId: player.heroId, roomId: player.roomId, hp: player.hp, maxHp: player.maxHp,
         ward: player.ward, ap: player.ap, mana: player.mana, essence: player.essence, petal: player.petal, momentum: player.momentum,
         fate: player.fate, downed: player.downed, finished: player.finished, yours: owned, handCount: player.hand.length,
-        deckCount: player.deck.length, discardCount: player.discard.length, recorded: player.recorded, passive: passiveState(state, player),
+        deckCount: player.deck.length, discardCount: player.discard.length, recorded: player.recorded,
+        purchases: player.purchases, purchaseCap: PURCHASE_CAP, evolved: player.evolved, retiredOnce: player.retiredOnce, drawable: drawableCount(state, player),
+        ...(owned ? { collectionIds: [...new Set([...player.hand, ...player.deck, ...player.discard, ...player.equipped].flatMap((iid) => {
+          const id = state.cards[iid]?.defId;
+          return id ? [id] : [];
+        }))] } : {}),
+        passive: passiveState(state, player),
         ...(owned ? { hand: handOf(state, player) } : {}),
         ...(owned ? { reserve: player.discard.flatMap((iid) => {
           const inst = state.cards[iid];
@@ -365,7 +379,7 @@ export function project(sessionId: string, state: GameState, controllerId: strin
       title: row.title,
       offers: row.offers.flatMap((offer) => {
         const def = CARD_BY_ID.get(offer.defId);
-        return def ? [{ id: offer.id, defId: def.id, name: def.name, price: offer.price, text: def.text, kind: def.kind }] : [];
+        return def ? [{ id: offer.id, defId: def.id, name: def.name, price: offer.price, text: def.text, kind: def.kind, owner: def.owner, ...(def.replaces ? { replacesId: def.replaces, replacesName: CARD_BY_ID.get(def.replaces)?.name } : {}) }] : [];
       }),
     })),
     pending: pendingView(state, yours),

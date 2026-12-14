@@ -379,6 +379,8 @@ export interface GameState {
   adventure?: AdventureSetup;
   /** Present for an endless run. Older saves omit it. The Book of Memories does not record it. */
   endless?: EndlessState;
+  /** A chosen blessing and curse already resolved. Older saves omit it. */
+  magicResolved?: boolean;
 }
 
 export interface CreateOptions {
@@ -477,6 +479,10 @@ export interface AdventureSetup {
   heroes: HeroId[];
   open: number;
   qualifying: boolean;
+  /** Set only when Advanced Magic is on. Null means no blessing. */
+  blessingId: string | null;
+  /** Set only when Advanced Magic is on. Null means no curse. */
+  curseId: string | null;
 }
 
 /** A validated training chamber. Public adventures never store one. */

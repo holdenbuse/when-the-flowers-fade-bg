@@ -6,6 +6,7 @@ import { forecastQueuedBonus, presentIntention } from "@/digital/engine/enemy";
 import { PURCHASE_CAP } from "@/digital/engine/economy";
 import { drawableCount, fingerprint, roomChoices } from "@/digital/engine/game";
 import { activeStoryId, isPersonalEffect, storyOffer } from "@/digital/engine/story";
+import { blessingById, curseById } from "@/digital/content/advanced-magic";
 import { ADVENTURE_MODIFIERS } from "@/digital/content/adventures";
 import { ENDLESS_RULE } from "@/digital/content/endless";
 import { trainingPreset } from "@/digital/content/training";
@@ -56,7 +57,7 @@ export interface DigitalView {
   /** Set only for a training lesson or chamber. Public adventures leave this null. */
   training: { heroId: HeroId; title: string; lesson: string; chamber?: boolean } | null;
   /** Set only for a custom adventure. A normal castle leaves this null. */
-  adventure: { title: string; summary: string; qualifying: boolean; modifiers: string[]; enemyScale: number; advancedMagic: boolean } | null;
+  adventure: { title: string; summary: string; qualifying: boolean; modifiers: string[]; enemyScale: number; advancedMagic: boolean; blessing: string | null; curse: string | null } | null;
   /** Set only for an endless run. A normal castle leaves this null. */
   endless: { floor: number; pending: boolean; recovered: boolean; studied: boolean; readyIds: string[]; rule: string } | null;
   settings: DigitalSettings;
@@ -341,6 +342,8 @@ export function project(sessionId: string, state: GameState, controllerId: strin
       modifiers: state.adventure.modifiers.map((id) => ADVENTURE_MODIFIERS.find((entry) => entry.id === id)?.name ?? id),
       enemyScale: state.adventure.enemyScale,
       advancedMagic: state.adventure.advancedMagic,
+      blessing: state.adventure.advancedMagic && state.adventure.blessingId ? blessingById(state.adventure.blessingId)?.name ?? null : null,
+      curse: state.adventure.advancedMagic && state.adventure.curseId ? curseById(state.adventure.curseId)?.name ?? null : null,
     } : null,
     endless: state.endless ? {
       floor: state.endless.floor,

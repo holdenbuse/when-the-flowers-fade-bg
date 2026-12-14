@@ -936,7 +936,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
             <a className="btn-ghost" href="/digital/codex" target="_blank" rel="noreferrer"><Glyph name="scroll" size={16} />Full Codex</a>
             {!view2.paused && seat ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void (async () => { await commit({ type: "pause", paused: true }); setPanel(null); })()}><Glyph name="pause" size={16} />Pause for everyone</button> : null}
             {view2.training ? <p className="small">{view2.training.title}. {view2.training.lesson}</p> : null}
-            {view2.adventure ? <p className="small">{view2.adventure.title}. {view2.adventure.summary} {view2.adventure.qualifying ? "The Book of Memories records this setup." : "The Book of Memories does not record this setup."}</p> : null}
+            {view2.adventure ? <p className="small">{view2.adventure.title}. {view2.adventure.summary} {view2.adventure.qualifying ? "The Book of Memories records this setup." : "The Book of Memories does not record this setup."}{view2.adventure.blessing ? ` Blessing: ${view2.adventure.blessing}.` : ""}{view2.adventure.curse ? ` Curse: ${view2.adventure.curse}.` : ""}</p> : null}
             {view2.endless ? <p className="small">Floor {view2.endless.floor}. {view2.endless.rule}</p> : null}
             {view2.training?.chamber ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void reset()}>Restart the chamber</button> : null}
             {view2.practice && !view2.training?.chamber ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void reset()}>Restart practice</button> : null}

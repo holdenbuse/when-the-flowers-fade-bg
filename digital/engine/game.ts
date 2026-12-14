@@ -3,6 +3,7 @@ import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMIES } from "@/content/enemies/catalog";
 import { ROOM_TEMPLATES } from "@/content/rooms/templates";
 import { makeRng, nextInt, shuffle } from "@/lib/domain/rng";
+import { blessingById, curseById, type MagicEffect } from "@/digital/content/advanced-magic";
 import { CARD_BY_ID, CARDS, HERO_NAME, openingIds } from "@/digital/content/cards";
 import { ENDLESS_RULE } from "@/digital/content/endless";
 import { offerRarities, treasureById, treasuresOf } from "@/digital/content/treasures";
@@ -334,6 +335,49 @@ function applyAdventure(state: GameState): void {
   say(state, "begin", `${adventure.title}. ${adventure.summary} ${adventure.qualifying ? "The Book of Memories records this setup." : "The Book of Memories does not record this setup."}`);
 }
 
+function applyMagicEffect(state: GameState, effect: MagicEffect): void {
+  if (effect.kind === "fading") {
+    if (effect.n < 0) state.fading = Math.max(0, state.fading + effect.n);
+    else changeFading(state, effect.n, "magic");
+    return;
+  }
+  if (effect.kind === "harmony") {
+    state.harmony = Math.max(0, Math.min(HARMONY_CAP, state.harmony + effect.n));
+    return;
+  }
+  for (const player of state.players) {
+    if (player.downed) continue;
+    if (effect.kind === "heal" && effect.n > 0) healPlayer(state, player, effect.n, "magic");
+    if (effect.kind === "ward" && effect.n > 0) addWardPlayer(state, player, effect.n);
+    if (effect.kind === "ward" && effect.n < 0) player.ward = Math.max(0, player.ward + effect.n);
+    if (effect.kind === "essence") player.essence = Math.max(0, Math.min(ESSENCE_CAP, player.essence + effect.n));
+    if (effect.kind === "mana") player.mana = Math.max(0, Math.min(MANA_CAP, player.mana + effect.n));
+    if (effect.kind === "hp") {
+      player.maxHp = Math.max(1, player.maxHp + effect.n);
+      player.hp = Math.max(1, Math.min(player.maxHp, player.hp + effect.n));
+    }
+    if (effect.kind === "draw" && effect.n > 0) drawTo(state, player, effect.n);
+  }
+}
+
+function applyStartingMagic(state: GameState): void {
+  const adventure = state.adventure;
+  if (!adventure?.advancedMagic || state.magicResolved) return;
+  const blessing = adventure.blessingId ? blessingById(adventure.blessingId) : undefined;
+  const curse = adventure.curseId ? curseById(adventure.curseId) : undefined;
+  if (!blessing && !curse) return;
+  if (blessing) {
+    applyMagicEffect(state, blessing.effect);
+    say(state, "magic", `${blessing.name}. ${blessing.text}`, { sourceId: blessing.id });
+  }
+  if (curse) {
+    applyMagicEffect(state, curse.gain);
+    applyMagicEffect(state, curse.cost);
+    say(state, "magic", `${curse.name}. ${curse.text}`, { sourceId: curse.id });
+  }
+  state.magicResolved = true;
+}
+
 function stockMarket(state: GameState): void {
   const collections = ["Foundations", "Arcane Archives", "Artificer's Collection", "Forbidden Wing", "Legendary Collection"].slice(0, state.settings.complexity);
   for (const name of collections) {
@@ -642,6 +686,7 @@ export function createGame(options: CreateOptions): GameState {
   for (const player of state.players) dealOpening(state, player);
   say(state, "begin", "Round 1 begins in the Grand Hall.");
   applyAdventure(state);
+  applyStartingMagic(state);
   return state;
 }
 

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { BLESSINGS, CURSES } from "@/digital/content/advanced-magic";
 import { ADVENTURE_MODIFIERS, ADVENTURE_PRESETS, type AdventureIssue } from "@/digital/content/adventures";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
 import type { AdventureModifierId, AdventureSetup, DigitalSettings, HeroId } from "@/digital/engine/types";
@@ -35,6 +36,8 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
   const [settings, setSettings] = useState<DigitalSettings>({ difficulty: 1, complexity: 1, durationRooms: 4 });
   const [enemyScale, setEnemyScale] = useState<1 | 2 | 3>(1);
   const [advancedMagic, setAdvancedMagic] = useState(false);
+  const [blessingId, setBlessingId] = useState("");
+  const [curseId, setCurseId] = useState("");
   const [modifiers, setModifiers] = useState<AdventureModifierId[]>([]);
   const [saved, setSaved] = useState<SavedPreset[]>(() => loadSaved());
   const [saveName, setSaveName] = useState("");
@@ -54,7 +57,18 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
 
   function body(): Record<string, unknown> {
     if (!custom && preset) return { presetId: preset.id, heroes, open, seed };
-    return { presetId: "custom", heroes, open, seed, settings, enemyScale, advancedMagic, modifiers: advancedMagic ? modifiers : modifiers.filter((id) => id !== "unstable-magic") };
+    return {
+      presetId: "custom",
+      heroes,
+      open,
+      seed,
+      settings,
+      enemyScale,
+      advancedMagic,
+      modifiers: advancedMagic ? modifiers : modifiers.filter((id) => id !== "unstable-magic"),
+      blessingId: advancedMagic ? blessingId : "",
+      curseId: advancedMagic ? curseId : "",
+    };
   }
 
   function applySaved(entry: SavedPreset) {
@@ -66,6 +80,8 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
     if (adventure.settings && typeof adventure.settings === "object") setSettings({ ...settings, ...(adventure.settings as DigitalSettings) });
     if (adventure.enemyScale === 1 || adventure.enemyScale === 2 || adventure.enemyScale === 3) setEnemyScale(adventure.enemyScale);
     setAdvancedMagic(adventure.advancedMagic === true);
+    setBlessingId(typeof adventure.blessingId === "string" ? adventure.blessingId : "");
+    setCurseId(typeof adventure.curseId === "string" ? adventure.curseId : "");
     if (Array.isArray(adventure.modifiers)) setModifiers(adventure.modifiers.filter((id): id is AdventureModifierId => ADVENTURE_MODIFIERS.some((entry) => entry.id === id)));
     setIssues([]);
   }
@@ -170,8 +186,25 @@ export function CustomAdventure({ onBack }: { onBack: () => void }) {
           </fieldset>
           <fieldset>
             <legend>Rules</legend>
-            <label><input type="checkbox" checked={advancedMagic} onChange={(event) => { setAdvancedMagic(event.target.checked); if (!event.target.checked) setModifiers((current) => current.filter((id) => id !== "unstable-magic")); }} />Advanced Magic</label>
-            <p className="small">{advancedMagic ? "Advanced Magic is on, so Unstable Magic can be added." : "Advanced Magic is off. Unstable Magic stays hidden."}</p>
+            <label><input type="checkbox" checked={advancedMagic} onChange={(event) => { setAdvancedMagic(event.target.checked); if (!event.target.checked) { setModifiers((current) => current.filter((id) => id !== "unstable-magic")); setBlessingId(""); setCurseId(""); } }} />Advanced Magic</label>
+            <p className="small">{advancedMagic ? "Advanced Magic is on. You may add Unstable Magic, one blessing, and one curse." : "Advanced Magic is off. Unstable Magic, blessings, and curses stay hidden."}</p>
+            {advancedMagic ? (
+              <>
+                <label>Blessing
+                  <select value={blessingId} onChange={(event) => setBlessingId(event.target.value)}>
+                    <option value="">None</option>
+                    {BLESSINGS.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                  </select>
+                </label>
+                <label>Curse
+                  <select value={curseId} onChange={(event) => setCurseId(event.target.value)}>
+                    <option value="">None</option>
+                    {CURSES.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                  </select>
+                </label>
+                <p className="small">{BLESSINGS.find((entry) => entry.id === blessingId)?.text ?? "No blessing."} {CURSES.find((entry) => entry.id === curseId)?.text ?? "No curse."}</p>
+              </>
+            ) : null}
             {visibleModifiers.map((entry) => (
               <label key={entry.id}><input type="checkbox" checked={modifiers.includes(entry.id)} onChange={() => toggleModifier(entry.id)} />{entry.name}<span className="small"> {entry.text}</span></label>
             ))}

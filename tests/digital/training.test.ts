@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TRAINING_PRESETS, TRAINING_SETTINGS } from "@/digital/content/training";
 import { MANUAL } from "@/digital/content/manual";
-import { createGame } from "@/digital/engine/game";
+import { applyCommand, createGame } from "@/digital/engine/game";
 import { createDigital } from "@/digital/server/sessions";
 import { emptyLedger } from "@/lib/memories/observe";
 import { noteProgress } from "@/lib/memories/play";
@@ -62,6 +62,43 @@ describe("training lessons", () => {
     state.outcome = { kind: "victory", reason: "The lesson ends." };
     const ledger = emptyLedger("lesson", 1, "last-blossom", "2026-12-14T00:00:00.000Z", []);
     const back = await noteProgress({ ledger, before: null, after: state, events: [], command: null, seatId: null, outcome: "victory" });
+    expect(back).toBe(ledger);
+    expect(ledger.journaled).toBe(false);
+  });
+});
+
+describe("tutorial", () => {
+  it("starts a foundations practice castle and does not write the Book", async () => {
+    const normal = await createDigital({ controllerId: "host", settings: loud, heroes: ["orin"], seed: "ordinary-2" });
+    expect(normal.view.tutorial).toBe(false);
+    expect(normal.view.practice).toBe(false);
+    expect(normal.view.settings).toEqual(loud);
+
+    const created = await createDigital({ controllerId: "host", settings: loud, heroes: ["orin"], seed: "client-picked", tutorial: true });
+    expect(created.view.tutorial).toBe(true);
+    expect(created.view.practice).toBe(true);
+    expect(created.view.training).toBeNull();
+    expect(created.view.settings).toEqual({ difficulty: 1, complexity: 1, durationRooms: 4 });
+    expect(MANUAL.some((entry) => entry.id === "tutorial" && /Book of Memories/i.test(entry.text) && /Restore does not cost AP or Mana/i.test(entry.text))).toBe(true);
+
+    const options = {
+      seed: "tutorial-lesson",
+      settings: { difficulty: 1 as const, complexity: 1 as const, durationRooms: 4 as const },
+      seats: [{ id: "p1", heroId: "orin" as const, controllerId: "host" }],
+      tutorial: true,
+      practice: true,
+    };
+    const state = createGame(options);
+    const fight = state.rooms.find((room) => room.kind === "minor");
+    expect(fight).toBeTruthy();
+    const moved = applyCommand(state, { id: "move-1", type: "move", roomId: fight!.id }, "p1");
+    expect(moved.ok).toBe(true);
+    const foe = moved.state.enemies.find((enemy) => enemy.roomId === fight!.id && !enemy.defeated);
+    expect(foe?.defId).toBe("N01");
+    expect(foe?.hp).toBe(8);
+    moved.state.outcome = { kind: "victory", reason: "The lesson ends." };
+    const ledger = emptyLedger("tutorial", 1, "last-blossom", "2026-12-15T00:00:00.000Z", []);
+    const back = await noteProgress({ ledger, before: null, after: moved.state, events: [], command: null, seatId: null, outcome: "victory" });
     expect(back).toBe(ledger);
     expect(ledger.journaled).toBe(false);
   });

@@ -20,6 +20,7 @@ import { ResultsScreen } from "@/components/game/results";
 import { useScore } from "@/components/game/runtime";
 import { SettingsPanel } from "@/components/game/settings-panel";
 import { StoryHistory, StoryIntro, useStoryLog, type StoryEntry } from "@/components/game/story";
+import { TutorialCoach } from "@/components/game/tutorial-coach";
 import { useNewEvents, useSession } from "@/components/game/use-session";
 import { audio, type ThemeKey } from "@/lib/presentation/audio";
 import { collectionOf, defOf, targetingFor, cardName } from "@/lib/presentation/cards";
@@ -97,9 +98,13 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const lastStage = useRef<number | null>(null);
 
   useEffect(() => {
+    if (view?.tutorial) {
+      const timer = window.setTimeout(() => setIntroDone(true), 0);
+      return () => window.clearTimeout(timer);
+    }
     const timer = window.setTimeout(() => setIntroDone(stored(`wtff-intro-${sessionId}`)), 0);
     return () => window.clearTimeout(timer);
-  }, [sessionId]);
+  }, [sessionId, view?.tutorial]);
 
   const current = view;
   const mine = current?.players.filter((player) => player.yours) ?? [];
@@ -244,6 +249,10 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   // Room entry captions and discovery dialogue.
   useEffect(() => {
     if (!current || !room || introDone !== true) return;
+    if (current.tutorial) {
+      lastRoom.current = room.id;
+      return;
+    }
     if (lastRoom.current === room.id) return;
     const first = lastRoom.current === null;
     lastRoom.current = room.id;
@@ -621,7 +630,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   })();
 
   return (
-    <div className={`game-screen fade-stage-${fade.stage}${settings.reducedMotion ? " is-reduced" : ""}${seat?.look?.cursor === "cursor-petal" ? " cursor-petal" : ""}`} style={fadeStyle} data-phase={view2.phase}>
+    <div className={`game-screen fade-stage-${fade.stage}${settings.reducedMotion ? " is-reduced" : ""}${view2.tutorial ? " has-tutorial" : ""}${seat?.look?.cursor === "cursor-petal" ? " cursor-petal" : ""}`} style={fadeStyle} data-phase={view2.phase}>
       <TopBar view={view2} roomName={room?.name ?? "The castle"}>
         <button type="button" className="icon-btn" onClick={() => setPanel("map")} aria-label="Castle map (M)" title="Castle map (M)"><Glyph name="map" size={20} /></button>
         <button type="button" className="icon-btn" onClick={() => setPanel("history")} aria-label="Story so far" title="Story so far"><Glyph name="history" size={20} /></button>
@@ -629,6 +638,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
         <button type="button" className="icon-btn" onClick={() => setPanel("settings")} aria-label="Settings" title="Settings"><Glyph name="gear" size={20} /></button>
         <button type="button" className="icon-btn" onClick={() => setPanel("menu")} aria-label="Menu (Esc)" title="Menu (Esc)"><Glyph name="menu" size={20} /></button>
       </TopBar>
+      {view2.tutorial ? <TutorialCoach view={view2} /> : null}
 
       <main className="battlefield" ref={stageRef} aria-label={`${room?.name ?? "Room"} battlefield`}>
         <div className="env-layer" style={{ backgroundImage: `url(${env.src})` }} aria-hidden />
@@ -743,7 +753,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           />
         </div>
         <div className="action-dock" aria-label="Actions">
-          {room?.choices.map((choice) => (
+          {(view2.tutorial ? room?.choices.filter((choice) => choice.id === "restore") : room?.choices)?.map((choice) => (
             <button key={choice.id} type="button" className="act-btn act-restore act-room" disabled={busy || !canAct || !choice.legal} title={choice.reason ?? choice.detail} onClick={() => void commit({ type: "decide", optionId: choice.id as "restore" | "essence" | "recover" | "relic" })}>
               <Glyph name={choice.id === "restore" ? "lily" : choice.id === "recover" ? "heal" : "essence"} size={20} /><span>{choice.id === "restore" ? "Restore room" : choice.label}</span><span className="act-why">{choice.legal ? choice.detail : choice.reason ?? choice.detail}</span>
             </button>

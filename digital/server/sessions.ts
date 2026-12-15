@@ -266,12 +266,13 @@ export async function createDigital(input: {
       ...heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: input.controllerId, name: HERO_NAME[heroId] })),
       ...extras.map((heroId, index) => ({ id: `p${heroes.length + index + 1}`, heroId, controllerId: "open", name: HERO_NAME[heroId] })),
     ];
+  const tutorial = Boolean(input.tutorial) && !preset;
   const options: CreateOptions = {
-    seed: preset?.seed ?? (input.seed || randomUUID()),
-    settings: preset ? { ...TRAINING_SETTINGS } : input.settings,
+    seed: preset?.seed ?? (tutorial ? "tutorial-lesson" : (input.seed || randomUUID())),
+    settings: preset ? { ...TRAINING_SETTINGS } : tutorial ? { difficulty: 1, complexity: 1, durationRooms: 4 } : input.settings,
     seats,
-    tutorial: Boolean(input.tutorial) && !preset,
-    practice: Boolean(input.practice) || Boolean(preset),
+    tutorial,
+    practice: Boolean(input.practice) || Boolean(preset) || tutorial,
     training: preset?.heroId,
     hostProfileId: input.hostProfileId ?? input.controllerId,
   };

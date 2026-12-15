@@ -1429,7 +1429,7 @@ function spawnRoom(state: GameState, roomId: string): void {
       support.support = true;
     }
   } else if (state.tutorial && state.encountersCleared === 0 && state.enemies.length === 0) {
-    pushEnemy(state, "N01", room.id, false, 6);
+    pushEnemy(state, "N01", room.id, false, 8);
   } else if (hasMod(state, "boss-rush") && state.encountersCleared === 0) {
     const echo = pushEnemy(state, state.bossId, room.id, false);
     echo.name = `${echo.name} echo`;

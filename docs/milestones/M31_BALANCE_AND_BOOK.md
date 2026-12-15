@@ -4,7 +4,9 @@ A qualifying adventure is still written into the Book of Memories. Practice, tra
 
 An older save that omits endless, a bargain, a fusion, and signatures still opens, and a move from that save is accepted. A stranger cannot read the table. A guest still cannot act for the host. Those checks are in `tests/digital/systems.test.ts` and `tests/digital/endless.test.ts`.
 
-The 40-room scripted result was retested on the same matrix seeds as the earlier 1,000-adventure run. The duration-20 slice is `matrix-*` for every difficulty, Library complexity, and party size in that loop: 150 adventures. The current engine finished 10 victories, 140 defeats, and 0 cutoffs, in about 65 seconds. Every victory reason was "The final chamber is cleared." Every defeat reason was "Everyone is down." None of the 140 defeats was "Fading reached." The endless fading ceiling does not apply to these adventures. Fading was not retuned.
+The same `matrix-*` seeds were run again for every length, difficulty, Library complexity, and party size: 150 adventures per tier. Before the mend, wins were 129, 95, 34, 31, and 10. Every one of the 140 epic defeats was "Everyone is down." None was "Fading reached." Of those 140, 105 died after clearing only one to three fights. A win on that castle takes 11 to 14 fights, and standing heroes did not heal between fights.
+
+An epic fight now mends each standing hero in the room by 3, up to full health. Shorter castles do not. The same 750 seeds then finished 129, 95, 34, 31, and 30 wins, with 0 cutoffs. The 8-room, 12-room, 20-room, and 30-room tiers did not move. Fading was not retuned.
 
 Chromium, with reduced motion requested, opened a normal castle at `/digital` and the Book of Memories at `/profile`.
 

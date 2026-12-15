@@ -56,6 +56,17 @@ export function fadingLimitFor(durationRooms: number): number {
   return Math.max(10, Math.ceil(castleRooms(durationRooms) * 0.6));
 }
 
+/**
+ * Standing heroes in a cleared fight mend on an epic castle.
+ * A win there takes about a dozen fights, and nothing else heals between them.
+ * Shorter tiers, including the 30-room castle, are unchanged.
+ */
+export const LONG_ROAD_MEND = 3;
+
+export function longRoadMend(durationRooms: number): number {
+  return durationRooms >= 20 ? LONG_ROAD_MEND : 0;
+}
+
 export function economyOf(id: EconomyId | undefined): EconomyProfile {
   return ECONOMIES[id ?? LIVE_ECONOMY] ?? ECONOMIES[LIVE_ECONOMY];
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { castleRooms, fadingLimitFor, RESTORE_GOALS } from "@/digital/engine/economy";
-import { createGame } from "@/digital/engine/game";
+import { castleRooms, fadingLimitFor, longRoadMend, RESTORE_GOALS } from "@/digital/engine/economy";
+import { applyCommand, createGame } from "@/digital/engine/game";
 import type { GameState } from "@/digital/engine/types";
 
 const LENGTHS = [4, 6, 10, 15, 20] as const;
@@ -54,5 +54,26 @@ describe("greater castle", () => {
     expect(fadingLimitFor(20)).toBe(24);
     expect(castleRooms(4)).toBe(8);
     expect(castleRooms(20)).toBe(40);
+  });
+
+  it("mends a standing hero after a fight only on an epic castle", () => {
+    expect(longRoadMend(4)).toBe(0);
+    expect(longRoadMend(6)).toBe(0);
+    expect(longRoadMend(10)).toBe(0);
+    expect(longRoadMend(15)).toBe(0);
+    expect(longRoadMend(20)).toBe(3);
+    for (const durationRooms of [4, 20] as const) {
+      const state = createGame({
+        seed: "long-road",
+        settings: { difficulty: 1, complexity: 1, durationRooms },
+        seats: [{ id: "p1", heroId: "orin", controllerId: "host" }],
+        fixture: { enemies: [{ defId: "N01", hp: 1 }] },
+      });
+      state.players[0]!.hp = 8;
+      const result = applyCommand(state, { id: "kill", type: "strike", enemyId: state.enemies[0]!.id }, "p1");
+      expect(result.ok, result.message).toBe(true);
+      expect(result.state.players[0]!.hp).toBe(durationRooms === 20 ? 11 : 8);
+      expect(result.state.encountersCleared).toBe(1);
+    }
   });
 });

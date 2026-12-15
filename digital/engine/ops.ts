@@ -1,7 +1,7 @@
 import { bossPhase } from "@/content/bosses/hollow-king";
 import { BOSSES } from "@/content/bosses/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
-import { ESSENCE_ON_KILL, fadingLimitFor, HAND_LIMIT } from "@/digital/engine/economy";
+import { ESSENCE_ON_KILL, fadingLimitFor, HAND_LIMIT, longRoadMend } from "@/digital/engine/economy";
 import { nextInt } from "@/lib/domain/rng";
 import type { CardDef, EnemyState, GameEvent, GameState, PlayerState, RoomState } from "@/digital/engine/types";
 import { RuleError } from "@/digital/engine/types";
@@ -348,6 +348,12 @@ export function closeRoomIfClear(state: GameState, roomId: string): void {
     state.encountersCleared += 1;
     state.harmony = 0;
     say(state, "harmony", "Harmony fades as the encounter ends.", { sourceId: room.id });
+    const mend = longRoadMend(state.settings.durationRooms);
+    if (mend > 0) {
+      for (const ally of state.players.filter((entry) => entry.roomId === room.id && !entry.downed && entry.hp > 0 && entry.hp < entry.maxHp)) {
+        healPlayer(state, ally, mend, room.id);
+      }
+    }
     if (room.eligible && !room.decision) room.decision = "pending";
   }
 }

@@ -115,8 +115,9 @@ async function playLesson(page: Page, label: "desktop" | "phone") {
   await expect(coach).toContainText("costs 1 AP");
   const actionVisible = await page.evaluate(() => {
     const region = document.querySelector(".tutorial-coach");
+    if (!region) return false;
     const action = [...region.querySelectorAll("p")].find((entry) => entry.textContent?.includes("Press Travel"));
-    if (!region || !action) return false;
+    if (!action) return false;
     const box = region.getBoundingClientRect();
     const line = action.getBoundingClientRect();
     return line.top >= box.top - 1 && line.bottom <= box.bottom + 2;

@@ -355,6 +355,11 @@ export function closeRoomIfClear(state: GameState, roomId: string): void {
       }
     }
     if (room.eligible && !room.decision) room.decision = "pending";
+    if (state.chamber && !state.outcome) {
+      state.outcome = { kind: "victory", reason: "The training fight is cleared." };
+      state.phase = "result";
+      say(state, "victory", "The training fight is cleared. Practice is not written into the Book of Memories.");
+    }
   }
 }
 

@@ -449,3 +449,222 @@ test("a real boss fight ends in a qualifying victory that both heroes keep", asy
     await noOverflow(page);
   }
 });
+
+type ScriptStep = { command: Record<string, unknown>; seatId: string };
+
+async function replay(page: Page, id: string, steps: ScriptStep[]) {
+  for (const step of steps) {
+    const response = await page.request.post(`/api/digital/sessions/${id}/commands`, { data: step });
+    expect(response.ok(), `${String(step.command.type)}: ${await response.text()}`).toBeTruthy();
+  }
+}
+
+async function createSession(page: Page, data: Record<string, unknown>) {
+  const created = await page.request.post("/api/digital/sessions", { data });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  return (await created.json() as { id: string }).id;
+}
+
+test("a confirmed Library purchase and evolution change the deck and survive reload", async ({ page }) => {
+  test.setTimeout(180_000);
+  execFileSync("npx", ["vitest", "run", "tests/digital/browser-paths.test.ts"], { stdio: "pipe" });
+  const fixture = JSON.parse(readFileSync("/tmp/browser-paths.json", "utf8")) as {
+    library: {
+      adventure: Record<string, unknown>;
+      steps: ScriptStep[];
+      purchaseName: string;
+      evolutionName: string;
+      replacesName: string;
+      essenceBefore: number;
+      essenceAfterPurchase: number;
+      essenceAfterEvolution: number;
+      handAfter: number;
+      deckAfter: number;
+      discardAfter: number;
+    };
+  };
+  const library = fixture.library;
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const id = await createSession(page, { adventure: library.adventure });
+  await replay(page, id, library.steps);
+  await page.goto(`/digital/${id}`);
+  await skipIntro(page);
+  await expect(page.getByRole("main", { name: "Library battlefield" })).toBeVisible();
+  await page.getByRole("button", { name: "Open Library" }).click();
+  const shelves = page.getByRole("dialog", { name: "The Library" });
+  await expect(shelves.getByLabel(`${library.essenceBefore} Essence, 0 of 2 purchases used`)).toBeVisible();
+  await shelves.getByRole("button", { name: new RegExp(`${library.purchaseName}, ${2} Essence`) }).click();
+  const purchase = page.getByRole("dialog", { name: new RegExp(`Inspect ${library.purchaseName}`) });
+  await expect(purchase.getByText("Before confirm, your deck is unchanged.")).toBeVisible();
+  const confirmPurchase = purchase.getByRole("button", { name: /Confirm purchase/ });
+  await confirmPurchase.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Added to your deck")).toBeVisible();
+  await expect(page.getByText("Added to your deck")).toHaveCount(0);
+  await expect(shelves.getByLabel(`${library.essenceAfterPurchase} Essence, 1 of 2 purchases used`)).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await shelves.getByRole("button", { name: new RegExp(`${library.evolutionName}, 3 Essence`) }).click();
+  const evolution = page.getByRole("dialog", { name: new RegExp(`Inspect ${library.evolutionName}`) });
+  await expect(evolution.getByText(new RegExp(`After confirm:.*${library.evolutionName}`))).toBeVisible();
+  await expect(evolution.getByText(library.replacesName).first()).toBeVisible();
+  await evolution.getByRole("button", { name: /Confirm evolution/ }).click();
+  await expect(evolution).toHaveCount(0);
+  await expect(shelves.getByLabel(`${library.essenceAfterEvolution} Essence, 2 of 2 purchases used`)).toBeVisible();
+  await shelves.getByRole("tab", { name: "Your hand" }).click();
+  await expect(shelves.getByText(`Hand ${library.handAfter}, deck ${library.deckAfter}, discard ${library.discardAfter}`)).toBeVisible();
+  await shelves.getByRole("button", { name: "Leave the Library" }).click();
+  await page.getByRole("button", { name: "Adventure log (L)" }).click();
+  await expect(page.getByText(new RegExp(`buys ${library.purchaseName}`))).toBeVisible();
+  await expect(page.getByText(new RegExp(`${library.evolutionName} replaces ${library.replacesName}`))).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: "Open Library" }).click();
+  const again = page.getByRole("dialog", { name: "The Library" });
+  await expect(again.getByLabel(`${library.essenceAfterEvolution} Essence, 2 of 2 purchases used`)).toBeVisible();
+  await again.getByRole("tab", { name: "Your hand" }).click();
+  await expect(again.getByText(`Hand ${library.handAfter}, deck ${library.deckAfter}, discard ${library.discardAfter}`)).toBeVisible();
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await noOverflow(page);
+    const motion = await page.evaluate(() => getComputedStyle(document.body).animationName);
+    expect(motion).toBe("none");
+  }
+});
+
+test("an Endless defeat is kept on the castle record", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/profile");
+  const before = page.locator(".book-stat-block", { has: page.getByRole("heading", { name: "Castle record" }) });
+  await expect(before.getByText("Endless best", { exact: true })).toBeVisible();
+  const id = await createSession(page, {
+    endless: { heroes: ["orin"], settings: { difficulty: 1, complexity: 1, durationRooms: 4 }, seed: "endless-book-1" },
+  });
+  await page.goto(`/digital/${id}`);
+  await skipIntro(page);
+  await expect(page.getByRole("main", { name: "Floor 1 battlefield" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Finish" })).toHaveCount(0);
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await noOverflow(page);
+  }
+  await page.keyboard.press("Escape");
+  const menu = page.getByRole("dialog", { name: "Paused menu" });
+  await expect(menu.getByText(/Floor 1/)).toBeVisible();
+  await menu.getByRole("button", { name: "Surrender" }).click();
+  const surrender = page.getByRole("dialog", { name: "Surrender?" });
+  await expect(surrender.getByText("This ends the climb. A higher floor is kept in the Book of Memories.")).toBeVisible();
+  await surrender.getByRole("button", { name: "Surrender" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "The Flowers Fade" })).toBeVisible();
+  await expect(page.getByText("Endless floor 1. A higher floor is kept in the Book of Memories. It does not change the next fight.")).toBeVisible();
+  await expect(page.getByText(/Account XP/)).toHaveCount(0);
+  await page.getByRole("link", { name: "Book of Memories" }).click();
+  const record = page.locator(".book-stat-block", { has: page.getByRole("heading", { name: "Castle record" }) });
+  await expect(record.getByText("Floor 1", { exact: true })).toBeVisible();
+  await page.reload();
+  const kept = page.locator(".book-stat-block", { has: page.getByRole("heading", { name: "Castle record" }) });
+  await expect(kept.getByText("Floor 1", { exact: true })).toBeVisible();
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await noOverflow(page);
+  }
+});
+
+test("a ready signature and a two-seat fusion appear only while Advanced Magic is on", async ({ page }) => {
+  test.setTimeout(180_000);
+  execFileSync("npx", ["vitest", "run", "tests/digital/browser-paths.test.ts"], { stdio: "pipe" });
+  const fixture = JSON.parse(readFileSync("/tmp/browser-paths.json", "utf8")) as {
+    magicOn: { adventure: Record<string, unknown>; steps: ScriptStep[] };
+    magicOff: { adventure: Record<string, unknown>; steps: ScriptStep[] };
+  };
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const quietId = await createSession(page, { adventure: fixture.magicOff.adventure });
+  await replay(page, quietId, fixture.magicOff.steps);
+  await page.goto(`/digital/${quietId}`);
+  await skipIntro(page);
+  await expect(page.getByRole("button", { name: "Strike" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Signature" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Agree" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Fusion/ })).toHaveCount(0);
+  await expect(page.getByText(/Signature \d of 3|Your signature is ready/)).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await expect(page.getByRole("button", { name: "Signature" })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const id = await createSession(page, { adventure: fixture.magicOn.adventure });
+  await replay(page, id, fixture.magicOn.steps);
+  await page.goto(`/digital/${id}`);
+  await skipIntro(page);
+  await expect(page.getByText("Your signature is ready.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Signature" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Bloom Lens/ })).toBeVisible();
+  for (const viewport of [{ width: 768, height: 1024 }, { width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await noOverflow(page);
+    await expect(page.getByRole("button", { name: "Signature" })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Signature" }).click();
+  await page.getByRole("button", { name: "Act as Rowan" }).click();
+  await page.getByRole("button", { name: "Agree" }).click();
+  await page.getByRole("button", { name: "Adventure log (L)" }).click();
+  await expect(page.getByText(/blooms for 4/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Signature" })).toHaveCount(0);
+  await page.getByRole("button", { name: /Bloom Lens/ }).click();
+  await page.getByRole("button", { name: "Act as Orin" }).click();
+  await page.getByRole("button", { name: /Bloom Lens/ }).click();
+  await page.getByRole("button", { name: "Adventure log (L)" }).click();
+  await expect(page.getByText("Bloom Lens. Each pays 1 Essence. Deal 3 and apply 1 Growth, once.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /Bloom Lens/ })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Signature" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Fusion/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Adventure log (L)" }).click();
+  await expect(page.getByText(/blooms for 4/)).toBeVisible();
+});
+
+test("a finished Training Chamber stays out of the Book", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/profile");
+  const mastery = page.getByRole("list", { name: "Character mastery" });
+  const orinBefore = (await mastery.locator("li").filter({ hasText: "Orin" }).innerText()).replace(/\s+/g, " ");
+  await page.goto("/digital");
+  await page.getByRole("button", { name: "Training Chamber" }).click();
+  await expect(page.getByRole("heading", { name: "Build a practice fight" })).toBeVisible();
+  await page.getByLabel("Lesson").selectOption("custom");
+  await page.getByRole("spinbutton", { name: "HP", exact: true }).fill("1");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(page);
+  await page.getByRole("button", { name: "Start the chamber" }).click();
+  await page.waitForURL(/\/digital\/[0-9a-f-]+/);
+  await skipIntro(page);
+  await expect(page.getByRole("main", { name: "Training Chamber battlefield" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Signature" })).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Strike" }).click();
+  await expect(page.getByRole("heading", { name: "Victory" })).toBeVisible();
+  await expect(page.getByText("The training fight is cleared.")).toBeVisible();
+  await expect(page.getByText("Practice is not written into the Book of Memories.")).toBeVisible();
+  await expect(page.getByText(/Account XP/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Restart the chamber" })).toBeVisible();
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await noOverflow(page);
+  }
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Victory" })).toBeVisible();
+  await expect(page.getByText("The training fight is cleared.")).toBeVisible();
+  await page.goto("/profile");
+  const orinAfter = (await page.getByRole("list", { name: "Character mastery" }).locator("li").filter({ hasText: "Orin" }).innerText()).replace(/\s+/g, " ");
+  expect(orinAfter).toBe(orinBefore);
+});

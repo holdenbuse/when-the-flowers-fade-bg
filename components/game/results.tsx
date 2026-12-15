@@ -123,6 +123,7 @@ export function ResultsScreen({ view, story, busy, onReplay }: { view: DigitalVi
         {view.training ? <p className="small">{view.training.lesson}</p> : view.endless ? <p className="small">Endless floor {view.endless.floor}. A higher floor is kept in the Book of Memories. It does not change the next fight.</p> : view.practice ? <p className="small">Practice stays on this table. It is not written into the Book of Memories.</p> : view.adventure && !view.adventure.qualifying ? <p className="small">{view.adventure.title}. {view.adventure.summary} The Book of Memories does not record this setup. A separate note is kept with the adventure.</p> : <ProgressionSummary sessionId={view.id} active={Boolean(view.outcome)} />}
         <div className="results-actions">
           <button type="button" className="btn-gold" disabled={busy} onClick={onReplay}><Glyph name="play" size={16} />{view.training?.chamber ? "Restart the chamber" : "Play again"}</button>
+          {view.training || view.endless || view.practice || (view.adventure && !view.adventure.qualifying) ? <Link className="btn-ghost" href="/profile">Book of Memories</Link> : null}
           <Link className="btn-ghost" href="/digital">New adventure</Link>
           <Link className="btn-ghost" href="/">Main menu</Link>
         </div>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAMBER_PRESETS, diagnoseChamber } from "@/digital/content/training-chamber";
 import { TRAINING_SETTINGS } from "@/digital/content/training";
-import { createGame } from "@/digital/engine/game";
+import { applyCommand, createGame } from "@/digital/engine/game";
 import { commandDigital, createDigital, resetDigital } from "@/digital/server/sessions";
 import { emptyLedger } from "@/lib/memories/observe";
 import { noteProgress } from "@/lib/memories/play";
@@ -56,6 +56,10 @@ describe("training chamber", () => {
     expect(state.players[0]?.petal).toBe(1);
     expect(state.players[0]?.essence).toBe(3);
     expect(state.players[0]?.equipped.map((iid) => state.cards[iid]?.defId)).toEqual(["ARTI-04"]);
+    const struck = applyCommand(state, { id: "tap", type: "strike", enemyId: state.enemies[0]!.id }, "p1");
+    expect(struck.ok, struck.message).toBe(true);
+    expect(struck.state.enemies[0]?.hp).toBe(7);
+    expect(struck.state.outcome).toBeNull();
     state.outcome = { kind: "victory", reason: "The lesson ends." };
     const ledger = emptyLedger("chamber", 1, "last-blossom", "2026-12-14T00:00:00.000Z", []);
     const back = await noteProgress({ ledger, before: null, after: state, events: [], command: null, seatId: null, outcome: "victory" });
@@ -95,5 +99,23 @@ describe("training chamber", () => {
     expect(restarted?.players.find((player) => player.heroId === "orin")?.ap).toBe(1);
     expect(restarted?.players.find((player) => player.heroId === "mira")?.equipped.map((item) => item.name)).toContain("Bulwark Plate");
     expect(restarted?.enemies.some((enemy) => enemy.boss && enemy.hp === 20)).toBe(true);
+  });
+
+  it("ends a cleared chamber as practice and leaves the Book unchanged", async () => {
+    const chamber = diagnoseChamber({ heroes: ["orin"], enemies: [{ defId: "N01", hp: 1 }] }).chamber!;
+    const state = createGame({
+      seed: "training-chamber-clear",
+      settings: TRAINING_SETTINGS,
+      seats: [{ id: "p1", heroId: "orin", controllerId: "host" }],
+      chamber,
+    });
+    const cleared = applyCommand(state, { id: "end", type: "strike", enemyId: state.enemies[0]!.id }, "p1");
+    expect(cleared.ok, cleared.message).toBe(true);
+    expect(cleared.state.outcome).toEqual({ kind: "victory", reason: "The training fight is cleared." });
+    expect(cleared.state.practice).toBe(true);
+    expect(cleared.state.phase).toBe("result");
+    const ledger = emptyLedger("chamber-clear", 1, "last-blossom", "2026-12-14T00:00:00.000Z", []);
+    const back = await noteProgress({ ledger, before: null, after: cleared.state, events: [], command: null, seatId: null, outcome: "victory" });
+    expect(back).toBe(ledger);
   });
 });

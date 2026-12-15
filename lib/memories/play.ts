@@ -4,10 +4,10 @@ import { crystalArchitectFlag, emptyLedger, isProfileId, observe, sessionKeyOf }
 import { commitAwards, commitJournal } from "@/lib/memories/repository";
 import { memoriesRepository } from "@/lib/memories/runtime";
 import type { AdventureOutcome, ProfileRecord, SessionLedger } from "@/lib/memories/types";
-import { storyFor } from "@/lib/presentation/stories";
+import { storyIdForSeed } from "@/digital/content/story-encounters";
 
 export function beginLedger(sessionId: string, options: CreateOptions, now = new Date().toISOString(), run = 1): SessionLedger {
-  return emptyLedger(sessionId, run, storyFor(sessionId).id, now, options.seats.map((seat) => ({
+  return emptyLedger(sessionId, run, storyIdForSeed(options.seed), now, options.seats.map((seat) => ({
     id: seat.id,
     heroId: seat.heroId,
     controllerId: seat.controllerId,
@@ -24,6 +24,8 @@ export async function noteProgress(input: {
   outcome?: AdventureOutcome | null;
 }): Promise<SessionLedger> {
   if (input.after.practice) return input.ledger;
+  if (input.after.endless) return noteEndlessRecord(input);
+  if (input.after.adventure && !input.after.adventure.qualifying) return noteCustomRecord(input);
   const now = new Date().toISOString();
   let ledger = observe({ ...input, now });
   ledger = crystalArchitectFlag(ledger, input.after, now);
@@ -62,6 +64,87 @@ export async function noteProgress(input: {
       await tx.saveLedger(ledger);
     });
     return ledger;
+  } catch {
+    return input.ledger;
+  }
+}
+
+async function noteEndlessRecord(input: {
+  ledger: SessionLedger;
+  before: GameState | null;
+  after: GameState;
+  events: GameEvent[];
+  command: Command | null;
+  seatId: string | null;
+  outcome?: AdventureOutcome | null;
+}): Promise<SessionLedger> {
+  const endless = input.after.endless;
+  const outcome = input.outcome ?? input.after.outcome?.kind ?? null;
+  if (!endless || !outcome || input.ledger.endlessRecord) return input.ledger;
+  const at = new Date().toISOString();
+  const next: SessionLedger = {
+    ...input.ledger,
+    endlessRecord: {
+      at,
+      outcome,
+      floor: endless.floor,
+      seed: input.after.seed,
+      settings: input.after.settings,
+    },
+  };
+  const qualifying = outcome === "victory" || outcome === "defeat";
+  try {
+    const repo = memoriesRepository();
+    await repo.transaction(async (tx) => {
+      if (qualifying) {
+        for (const profileId of journalProfiles(next)) {
+          const profile = await tx.getProfile(profileId);
+          if (!profile) continue;
+          const best = profile.endlessBest?.floor ?? 0;
+          if (endless.floor > best) {
+            profile.endlessBest = { floor: endless.floor, at, outcome, seed: input.after.seed };
+            await tx.saveProfile(profile);
+          }
+        }
+      }
+      await tx.saveLedger(next);
+    });
+    return next;
+  } catch {
+    return input.ledger;
+  }
+}
+
+async function noteCustomRecord(input: {
+  ledger: SessionLedger;
+  before: GameState | null;
+  after: GameState;
+  events: GameEvent[];
+  command: Command | null;
+  seatId: string | null;
+  outcome?: AdventureOutcome | null;
+}): Promise<SessionLedger> {
+  const adventure = input.after.adventure;
+  const outcome = input.outcome ?? input.after.outcome?.kind ?? null;
+  if (!adventure || adventure.qualifying || !outcome || input.ledger.customRecord) return input.ledger;
+  const next: SessionLedger = {
+    ...input.ledger,
+    customRecord: {
+      at: new Date().toISOString(),
+      outcome,
+      title: adventure.title,
+      seed: input.after.seed,
+      settings: adventure.settings,
+      modifiers: [...adventure.modifiers],
+      enemyScale: adventure.enemyScale,
+    },
+  };
+  try {
+    const repo = memoriesRepository();
+    await repo.transaction(async (tx) => {
+      await tx.saveLedger(next);
+    });
+    return next;
   } catch {
     return input.ledger;
   }

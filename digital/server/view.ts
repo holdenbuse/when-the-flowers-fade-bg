@@ -3,7 +3,15 @@ import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
 import { PASSIVES } from "@/digital/content/passives";
 import { forecastQueuedBonus, presentIntention } from "@/digital/engine/enemy";
-import { fingerprint, roomChoices } from "@/digital/engine/game";
+import { PURCHASE_CAP } from "@/digital/engine/economy";
+import { drawableCount, fingerprint, roomChoices } from "@/digital/engine/game";
+import { activeStoryId, isPersonalEffect, storyOffer } from "@/digital/engine/story";
+import { blessingById, curseById } from "@/digital/content/advanced-magic";
+import { ADVENTURE_MODIFIERS } from "@/digital/content/adventures";
+import { ENDLESS_RULE } from "@/digital/content/endless";
+import { FUSIONS } from "@/digital/content/fusions";
+import { trainingPreset } from "@/digital/content/training";
+import { storyById } from "@/lib/presentation/stories";
 import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
 import { ECONOMIES, EXTRACT_ESSENCE, RECOVER_HEAL } from "@/digital/engine/economy";
 import { treasureById } from "@/digital/content/treasures";
@@ -47,7 +55,17 @@ export interface DigitalView {
   hash: string;
   tutorial: boolean;
   practice: boolean;
+  /** Set only for a training lesson or chamber. Public adventures leave this null. */
+  training: { heroId: HeroId; title: string; lesson: string; chamber?: boolean } | null;
+  /** Set only for a custom adventure. A normal castle leaves this null. */
+  adventure: { title: string; summary: string; qualifying: boolean; modifiers: string[]; enemyScale: number; advancedMagic: boolean; blessing: string | null; curse: string | null } | null;
+  /** Set only for an endless run. A normal castle leaves this null. */
+  endless: { floor: number; pending: boolean; recovered: boolean; studied: boolean; readyIds: string[]; rule: string } | null;
+  /** Null unless Advanced Magic is on. An empty list means no pair is seated. */
+  fusions: { id: string; name: string; ready: boolean; used: boolean; consent: string[] }[] | null;
   settings: DigitalSettings;
+  storyId: string;
+  storyTitle: string;
   /** Recent engine events for presentation. Private draws carry no card id for other seats. */
   events: PresentedEvent[];
   rooms: {
@@ -114,14 +132,23 @@ export interface DigitalView {
     deckCount: number;
     discardCount: number;
     recorded: string | null;
+    signature: { progress: number; ready: boolean; used: boolean; consent: string[] } | null;
+    purchases: number;
+    purchaseCap: number;
+    evolved: boolean;
+    retiredOnce: boolean;
+    drawable: number;
+    /** Card definitions this seat still owns. Present for the viewer's own seats. */
+    collectionIds?: string[];
     passive: { name: string; text: string; state: string; detail: string };
     hand?: CardFace[];
     equipped: { iid: string; name: string; text: string; used: boolean; charges: number | null; auto: boolean }[];
     reserve?: { iid: string; defId: string; name: string; text: string; kind: string }[];
+    storyOffer?: { id: string; title: string; prompt: string; bossGate: boolean; choices: { id: string; label: string; consequence: string; personal: boolean }[] } | null;
     /** Equipped cosmetics for this seat. Filled by the session, never by the rules. */
     look?: { sprite: string | null; portrait: string | null; familiar: string | null; cardBack: string | null; title: string | null; cursor: string | null };
   }[];
-  market: { id: string; title: string; offers: { id: string; defId: string; name: string; price: number; text: string; kind: string }[] }[];
+  market: { id: string; title: string; offers: { id: string; defId: string; name: string; price: number; text: string; kind: string; owner: string | null; replacesId?: string; replacesName?: string }[] }[];
   pending: { kind: string; prompt: string; yours: boolean; seatIds: string[]; options: { id: string; label: string }[] } | null;
   log: { n: number; text: string }[];
   openSeats: { id: string; name: string; heroId: string }[];
@@ -299,7 +326,44 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     commandCount: state.commandCount,
     hash: fingerprint(state),
     tutorial: state.tutorial,
+    storyId: activeStoryId(state),
+    storyTitle: storyById(activeStoryId(state))?.title ?? "The castle",
     practice: state.practice,
+    training: (() => {
+      if (!state.training) return null;
+      const preset = trainingPreset(state.training);
+      return {
+        heroId: state.training,
+        title: state.trainingTitle ?? preset?.title ?? "Training",
+        lesson: state.trainingLesson ?? preset?.lesson ?? "",
+        ...(state.chamber ? { chamber: true } : {}),
+      };
+    })(),
+    adventure: state.adventure ? {
+      title: state.adventure.title,
+      summary: state.adventure.summary,
+      qualifying: state.adventure.qualifying,
+      modifiers: state.adventure.modifiers.map((id) => ADVENTURE_MODIFIERS.find((entry) => entry.id === id)?.name ?? id),
+      enemyScale: state.adventure.enemyScale,
+      advancedMagic: state.adventure.advancedMagic,
+      blessing: state.adventure.advancedMagic && state.adventure.blessingId ? blessingById(state.adventure.blessingId)?.name ?? null : null,
+      curse: state.adventure.advancedMagic && state.adventure.curseId ? curseById(state.adventure.curseId)?.name ?? null : null,
+    } : null,
+    endless: state.endless ? {
+      floor: state.endless.floor,
+      pending: state.endless.pending,
+      recovered: state.endless.recovered,
+      studied: state.endless.studied,
+      readyIds: state.endless.ready,
+      rule: ENDLESS_RULE,
+    } : null,
+    fusions: state.adventure?.advancedMagic ? FUSIONS.flatMap((fusion) => {
+      const members = fusion.heroes.map((heroId) => state.players.find((entry) => entry.heroId === heroId && entry.controllerId !== "open"));
+      if (members.some((entry) => !entry)) return [];
+      const used = state.fusionsUsed?.includes(fusion.id) ?? false;
+      const ready = !used && members.every((entry) => (entry?.signature?.progress ?? 0) >= 1 && !entry?.downed);
+      return [{ id: fusion.id, name: fusion.name, ready, used, consent: [...(state.fusionConsent?.[fusion.id] ?? [])] }];
+    }) : null,
     settings: state.settings,
     events: state.log.slice(-40).map((event) => presentEvent(state, event, yours)),
     rooms: state.rooms.map((room, index) => {
@@ -344,7 +408,16 @@ export function project(sessionId: string, state: GameState, controllerId: strin
         id: player.id, name: player.name, heroId: player.heroId, roomId: player.roomId, hp: player.hp, maxHp: player.maxHp,
         ward: player.ward, ap: player.ap, mana: player.mana, essence: player.essence, petal: player.petal, momentum: player.momentum,
         fate: player.fate, downed: player.downed, finished: player.finished, yours: owned, handCount: player.hand.length,
-        deckCount: player.deck.length, discardCount: player.discard.length, recorded: player.recorded, passive: passiveState(state, player),
+        signature: state.adventure?.advancedMagic && player.signature
+          ? { progress: player.signature.progress, ready: player.signature.ready, used: player.signature.used, consent: [...player.signature.consent] }
+          : null,
+        deckCount: player.deck.length, discardCount: player.discard.length, recorded: player.recorded,
+        purchases: player.purchases, purchaseCap: PURCHASE_CAP, evolved: player.evolved, retiredOnce: player.retiredOnce, drawable: drawableCount(state, player),
+        ...(owned ? { collectionIds: [...new Set([...player.hand, ...player.deck, ...player.discard, ...player.equipped].flatMap((iid) => {
+          const id = state.cards[iid]?.defId;
+          return id ? [id] : [];
+        }))] } : {}),
+        passive: passiveState(state, player),
         ...(owned ? { hand: handOf(state, player) } : {}),
         ...(owned ? { reserve: player.discard.flatMap((iid) => {
           const inst = state.cards[iid];
@@ -352,6 +425,17 @@ export function project(sessionId: string, state: GameState, controllerId: strin
           if (!inst || !def || (def.kind !== "equipment" && def.kind !== "enchant")) return [];
           return [{ iid, defId: def.id, name: def.name, text: def.text, kind: def.kind }];
         }) } : {}),
+        ...(owned ? { storyOffer: (() => {
+          const offer = storyOffer(state, player);
+          if (!offer) return null;
+          return {
+            id: offer.id,
+            title: offer.title,
+            prompt: offer.prompt,
+            bossGate: offer.bossGate,
+            choices: offer.choices.map((choice) => ({ id: choice.id, label: choice.label, consequence: choice.consequence, personal: isPersonalEffect(choice.effect) })),
+          };
+        })() } : {}),
         equipped: player.equipped.flatMap((iid) => {
           const inst = state.cards[iid];
           const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
@@ -365,7 +449,7 @@ export function project(sessionId: string, state: GameState, controllerId: strin
       title: row.title,
       offers: row.offers.flatMap((offer) => {
         const def = CARD_BY_ID.get(offer.defId);
-        return def ? [{ id: offer.id, defId: def.id, name: def.name, price: offer.price, text: def.text, kind: def.kind }] : [];
+        return def ? [{ id: offer.id, defId: def.id, name: def.name, price: offer.price, text: def.text, kind: def.kind, owner: def.owner, ...(def.replaces ? { replacesId: def.replaces, replacesName: CARD_BY_ID.get(def.replaces)?.name } : {}) }] : [];
       }),
     })),
     pending: pendingView(state, yours),

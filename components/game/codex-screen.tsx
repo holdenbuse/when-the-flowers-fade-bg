@@ -6,6 +6,8 @@ import { sfx } from "@/components/game/runtime";
 import { Plate, ScreenShell } from "@/components/game/screen-shell";
 import { CARDS } from "@/digital/content/cards";
 import { MANUAL } from "@/digital/content/manual";
+import { ESSENCE_ON_KILL, ESSENCE_PER_HARMONY, EXTRACT_ESSENCE, STARTING_ESSENCE } from "@/digital/engine/economy";
+import { ESSENCE_CAP, HARMONY_CAP } from "@/digital/engine/ops";
 import { PASSIVES } from "@/digital/content/passives";
 import type { CodexBoss, CodexEnemy } from "@/digital/server/codex";
 import { progressionCodex } from "@/lib/memories/codex";
@@ -43,7 +45,8 @@ const INTENT_HELP: Record<IntentKind, string> = {
 const RESOURCES = [
   { glyph: "ap", name: "Action Points", text: "Spent to play cards, strike, defend, and travel. A fight refreshes 3 AP (configuration A). Ending a quiet round does not draw cards or grant Essence. Travel costs 1 AP. Entering a new fight tops AP back up to 3." },
   { glyph: "mana", name: "Mana", text: "Paid by stronger cards. Cap 5. Each new combat round adds 1 Mana. Quiet rooms do not." },
-  { glyph: "essence", name: "Essence", text: "Spent in the Library. Gained by defeating an enemy, by extracting a room's magic, or by a card that says so. Ending a round does not grant it." },
+  { glyph: "essence", name: "Essence", text: `Spent in the Library, up to ${ESSENCE_CAP}. Adventures start with ${STARTING_ESSENCE}. Defeating an enemy grants ${ESSENCE_ON_KILL} to every hero. Extracting a room grants ${EXTRACT_ESSENCE}. A resolved Harmony spend grants ${ESSENCE_PER_HARMONY} Essence per Harmony spent, and only the hero who spent it receives that reward. Generating Harmony does not. Ending a round does not grant Essence.` },
+  { glyph: "harmony", name: "Harmony", text: `Shared by the party, up to ${HARMONY_CAP}. Spending 2, 3, 5, or 6, or resolving a card that spends Harmony, credits ${ESSENCE_PER_HARMONY} Essence per Harmony actually spent to the acting hero. The party does not each receive a copy. Failed, canceled, and replayed commands credit nothing. The log shows the amount that fit.` },
   { glyph: "hp", name: "HP", text: "At 0 a hero is downed. An ally can spend 2 AP to bring them back to 2 HP; they act next round. When a fight ends and someone is still standing, every downed hero in that room returns at half health, rounded up. A total party wipe is not revived. Cleared rooms do not revive anyone again." },
   { glyph: "ward", name: "Ward", text: "Absorbs damage before HP, up to 6. The number on an enemy intention is the damage that will land, including any increase from difficulty or Fading. 3 Ward against that 3 loses no HP. 3 Ward against 5 loses the 3 Ward and 2 HP. Piercing damage ignores Ward. End Turn and a new round do not clear it. Leaving the room sets it to 0. Defend is only legal during a fight." },
 ];

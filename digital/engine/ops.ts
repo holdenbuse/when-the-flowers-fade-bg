@@ -1,7 +1,7 @@
 import { bossPhase } from "@/content/bosses/hollow-king";
 import { BOSSES } from "@/content/bosses/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
-import { ESSENCE_ON_KILL, HAND_LIMIT } from "@/digital/engine/economy";
+import { ESSENCE_ON_KILL, fadingLimitFor, HAND_LIMIT, longRoadMend } from "@/digital/engine/economy";
 import { nextInt } from "@/lib/domain/rng";
 import type { CardDef, EnemyState, GameEvent, GameState, PlayerState, RoomState } from "@/digital/engine/types";
 import { RuleError } from "@/digital/engine/types";
@@ -16,6 +16,19 @@ export const HARMONY_CAP = 6;
 export const MARK_CAP = 3;
 export const COUNTER_CAP = 3;
 export const FADING_LIMIT = 10;
+
+export type MagicWhen = "heal" | "ward" | "kill" | "restore" | "buy" | "fading" | "round" | "move" | "play" | "claim";
+
+let magicTrigger: ((state: GameState, when: MagicWhen) => void) | null = null;
+
+/** The engine registers the Advanced Magic trigger. Combat code does not import it back. */
+export function bindMagicTrigger(fn: (state: GameState, when: MagicWhen) => void): void {
+  magicTrigger = fn;
+}
+
+function noteMagicWhen(state: GameState, when: MagicWhen): void {
+  magicTrigger?.(state, when);
+}
 
 export function say(state: GameState, type: string, text: string, extra: Omit<GameEvent, "n" | "type" | "text"> = {}): GameEvent {
   const event: GameEvent = { n: state.nextEvent, type, text, ...extra };
@@ -131,6 +144,7 @@ export function hurtEnemy(state: GameState, enemy: EnemyState, raw: number, sour
       if (gained > 0) say(state, "reward", `The party gains ${ESSENCE_ON_KILL} Essence for defeating ${enemy.name}.`, { amount: ESSENCE_ON_KILL, sourceId: enemy.id });
     }
     closeRoomIfClear(state, enemy.roomId);
+    noteMagicWhen(state, "kill");
   }
   if (enemy.reflection > 0 && credit) {
     const reflected = enemy.reflection;
@@ -151,6 +165,7 @@ export function healPlayer(state: GameState, player: PlayerState, amount: number
   const gained = player.hp - before;
   const wasted = amount - gained;
   say(state, "heal", `${player.name} heals ${gained}${wasted ? ` (${wasted} wasted)` : ""}.`, { targetId: player.id, sourceId, amount: gained });
+  if (gained > 0) noteMagicWhen(state, "heal");
   return gained;
 }
 
@@ -171,7 +186,9 @@ export function healEnemy(state: GameState, enemy: EnemyState, amount: number, s
 export function addWardPlayer(state: GameState, player: PlayerState, amount: number): number {
   const before = player.ward;
   player.ward = Math.min(PLAYER_WARD_CAP, player.ward + Math.max(0, amount));
-  return player.ward - before;
+  const gained = player.ward - before;
+  if (gained > 0) noteMagicWhen(state, "ward");
+  return gained;
 }
 
 export function addWardEnemy(state: GameState, enemy: EnemyState, amount: number): number {
@@ -202,6 +219,7 @@ export function changeFading(state: GameState, amount: number, sourceId: string)
   state.fading = Math.max(0, state.fading + next);
   const delta = state.fading - before;
   say(state, "fading", delta >= 0 ? `Fading advances by ${delta} to ${state.fading}.` : `Fading falls by ${-delta} to ${state.fading}.`, { sourceId, amount: delta });
+  if (delta > 0) noteMagicWhen(state, "fading");
   if (next > 0 && state.settings.complexity >= 4) {
     for (const threshold of [2, 4]) {
       if (before < threshold && state.fading >= threshold && !state.fadingCrossed.includes(threshold)) {
@@ -210,10 +228,13 @@ export function changeFading(state: GameState, amount: number, sourceId: string)
       }
     }
   }
-  if (state.fading >= FADING_LIMIT && !state.outcome) {
-    state.outcome = { kind: "defeat", reason: "Fading reached 10." };
+  const baseLimit = fadingLimitFor(state.settings.durationRooms);
+  const endlessLimit = state.endless ? 8 + state.endless.floor : 0;
+  const limit = state.adventure?.modifiers.includes("glass-castle") ? Math.max(6, baseLimit - 2) : Math.max(baseLimit, endlessLimit);
+  if (state.fading >= limit && !state.outcome) {
+    state.outcome = { kind: "defeat", reason: `Fading reached ${limit}.` };
     state.phase = "result";
-    say(state, "defeat", "Fading reaches 10. The adventure is lost.", { amount: state.fading });
+    say(state, "defeat", `Fading reaches ${limit}. The adventure is lost.`, { amount: state.fading });
   }
   return delta;
 }
@@ -294,6 +315,22 @@ export function closeRoomIfClear(state: GameState, roomId: string): void {
       say(state, "rescue", `${player.name} is revived at ${player.hp} HP and can act again next turn.`, { targetId: player.id, amount: player.hp, sourceId: room.id });
     }
   }
+  if (state.endless) {
+    if (!room.cleared) {
+      room.cleared = true;
+      state.encountersCleared += 1;
+      state.harmony = 0;
+      say(state, "harmony", "Harmony fades as the encounter ends.", { sourceId: room.id });
+      if (room.id === "floor-boss") {
+        state.endless.pending = true;
+        state.endless.ready = [];
+        state.endless.recovered = false;
+        state.endless.studied = false;
+        say(state, "endless", `Floor ${state.endless.floor} is clear. The checkpoint is safe. Continue climbs. Recovery and study each cost 2 Essence, once. Finish keeps this floor in the Book of Memories when it is a new best. Every seated hero agrees before the climb.`);
+      }
+    }
+    return;
+  }
   if (room.kind === "final") {
     room.cleared = true;
     state.harmony = 0;
@@ -311,7 +348,18 @@ export function closeRoomIfClear(state: GameState, roomId: string): void {
     state.encountersCleared += 1;
     state.harmony = 0;
     say(state, "harmony", "Harmony fades as the encounter ends.", { sourceId: room.id });
+    const mend = longRoadMend(state.settings.durationRooms);
+    if (mend > 0) {
+      for (const ally of state.players.filter((entry) => entry.roomId === room.id && !entry.downed && entry.hp > 0 && entry.hp < entry.maxHp)) {
+        healPlayer(state, ally, mend, room.id);
+      }
+    }
     if (room.eligible && !room.decision) room.decision = "pending";
+    if (state.chamber && !state.outcome) {
+      state.outcome = { kind: "victory", reason: "The training fight is cleared." };
+      state.phase = "result";
+      say(state, "victory", "The training fight is cleared. Practice is not written into the Book of Memories.");
+    }
   }
 }
 

@@ -243,7 +243,7 @@ describe("milestone 07 castle", () => {
     expect(returned.players[0]!.ap).toBe(quietAp);
   });
 
-  it("offers two treasures on treasury, discovery, and elite rooms, and none on a skirmish", () => {
+  it("offers two treasures on treasury, discovery, and elite rooms, including a treasury on a skirmish", () => {
     const castle = createGame({ ...options("hoard"), settings: { difficulty: 1, complexity: 1, durationRooms: 10 } });
     const stocked = castle.rooms.filter((room) => room.kind === "treasury" || room.kind === "discovery" || room.kind === "elite");
     expect(stocked.length).toBeGreaterThan(0);
@@ -260,7 +260,10 @@ describe("milestone 07 castle", () => {
     expect(claimed.rooms.find((room) => room.id === treasury.id)!.treasure?.claimed).toBe(true);
     expect(claimed.log.some((event) => event.type === "treasure")).toBe(true);
     const skirmish = createGame(options("short-castle"));
-    expect(skirmish.rooms.some((room) => room.treasure)).toBe(false);
+    const shortTreasury = skirmish.rooms.filter((room) => room.kind === "treasury");
+    expect(shortTreasury).toHaveLength(1);
+    expect(shortTreasury[0]!.treasure?.offers).toHaveLength(2);
+    expect(skirmish.rooms.some((room) => room.kind === "elite" || room.kind === "discovery")).toBe(false);
   });
 
   it("lets every hero buy shared library cards", () => {

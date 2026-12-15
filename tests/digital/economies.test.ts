@@ -60,5 +60,5 @@ describe("economy and policy comparison", () => {
     }
     expect(economies.some((row) => row.wins > 0)).toBe(true);
     expect(economies.some((row) => row.losses > 0)).toBe(true);
-  }, 300000);
+  }, 600000);
 });

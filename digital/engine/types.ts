@@ -164,6 +164,8 @@ export interface PlayerState {
   exhausted: string[];
   retired: string[];
   forecastSeen: boolean;
+  /** Signature progress. Present only after Advanced Magic has recorded a meaningful use. */
+  signature?: { progress: number; ready: boolean; used: boolean; consent: string[] };
 }
 
 export interface EnemyState {
@@ -297,7 +299,9 @@ export type PendingContext =
   | { type: "redirect"; enemyId: string; allyId: string; cardIid: string; refund: { ap: number; mana: number; essence: number } }
   | { type: "choice"; cardIid: string; ownerId: string }
   | { type: "record" }
-  | { type: "room"; roomId: string; optionId: string; actorId: string };
+  | { type: "room"; roomId: string; optionId: string; actorId: string }
+  | { type: "story"; encounterId: string; optionId: string; actorId: string; roomId: string | null }
+  | { type: "bargain" };
 
 export interface Streams {
   map: RngState;
@@ -353,6 +357,45 @@ export interface GameState {
   economy: "A" | "B" | "C";
   /** The Library phase was already offered for the current visit. */
   libraryVisitUsed: boolean;
+  /** Narrative frame for this seed. Omitted by saves from before story encounters. */
+  storyId?: string;
+  /** Encounter ids already resolved. A replay or a second command cannot pay them again. */
+  storySeen?: string[];
+  /** Rooms that already offered a story moment. */
+  storyRooms?: string[];
+  /**
+   * Experimental boss influence. Absent or false in public play.
+   * Setup does not offer a control for it.
+   */
+  bossInfluence?: boolean;
+  /** The influence already resolved once for this adventure. */
+  bossInfluenceApplied?: boolean;
+  /** Training lesson hero. Present only for a training sandbox, which is also practice. */
+  training?: HeroId;
+  /** Title shown for a training lesson or a training chamber. */
+  trainingTitle?: string;
+  /** Lesson text shown for a training lesson or a training chamber. */
+  trainingLesson?: string;
+  /** A configurable training chamber, which is also practice. */
+  chamber?: boolean;
+  /** Present for a custom adventure. Older saves omit it. */
+  adventure?: AdventureSetup;
+  /** Present for an endless run. Older saves omit it. A higher finished floor is kept in the Book of Memories. */
+  endless?: EndlessState;
+  /** A chosen blessing and curse already resolved. Older saves omit it. */
+  magicResolved?: boolean;
+  /** A discovery or sanctuary bargain was already offered. Older saves omit it. */
+  bargainSeen?: boolean;
+  /** Blessing and curse triggers that have already resolved. Older saves omit it. */
+  magicSpent?: string[];
+  /** True while a signature is resolving, so the cast cannot count as another use. */
+  resolvingSignature?: boolean;
+  /** True while a fusion is resolving, so the cast cannot count as a signature use. */
+  resolvingFusion?: boolean;
+  /** Pair ids that have already resolved. Older saves omit it. */
+  fusionsUsed?: string[];
+  /** Seat ids that have agreed to a pair that is not resolved yet. */
+  fusionConsent?: Record<string, string[]>;
 }
 
 export interface CreateOptions {
@@ -372,6 +415,102 @@ export interface CreateOptions {
    */
   browserKeys?: Record<string, string>;
   economy?: "A" | "B" | "C";
+  /**
+   * Experimental. Public session creation never sets this.
+   * When true, six existing bosses apply one extra disclosed effect at the final chamber. No new boss is added.
+   */
+  bossInfluence?: boolean;
+  /** Training sandbox for one hero. Forces practice so the Book of Memories stays unchanged. */
+  training?: HeroId;
+  /** Configurable training chamber. Forces practice. Reset rebuilds this same setup. */
+  chamber?: TrainingChamber;
+  /** Custom adventure. Reset rebuilds this same setup. A validated preset may be recorded in the Book of Memories. */
+  adventure?: AdventureSetup;
+  /** Endless floors. The same heroes, cards, and resources carry. A higher finished floor is kept in the Book of Memories. */
+  endless?: boolean;
+}
+
+export interface TrainingFoe {
+  defId: string;
+  boss: boolean;
+  hp: number;
+}
+
+export interface TrainingCardGrant {
+  heroId: HeroId;
+  defId: string;
+  zone: "hand" | "deck";
+}
+
+export interface TrainingGrant {
+  heroId: HeroId;
+  defId: string;
+}
+
+export interface TrainingResources {
+  hp: number;
+  ward: number;
+  ap: number;
+  mana: number;
+  essence: number;
+  harmony: number;
+  fading: number;
+  petal: number;
+  momentum: number;
+  fate: number;
+}
+
+export type AdventureModifierId =
+  | "abundant-magic"
+  | "scarce-knowledge"
+  | "treasure-hunters"
+  | "glass-castle"
+  | "master-artificers"
+  | "boss-rush"
+  | "endless-night"
+  | "legendary-beginnings"
+  | "perfect-harmony"
+  | "unstable-magic";
+
+/** One endless climb. Pending is the safe checkpoint after that floor's boss. */
+export interface EndlessState {
+  floor: number;
+  pending: boolean;
+  ready: string[];
+  recovered: boolean;
+  studied: boolean;
+}
+
+/** A custom adventure. Qualifying presets may be written into the Book of Memories. */
+export interface AdventureSetup {
+  presetId: string;
+  title: string;
+  summary: string;
+  settings: DigitalSettings;
+  seed: string;
+  enemyScale: 1 | 2 | 3;
+  advancedMagic: boolean;
+  modifiers: AdventureModifierId[];
+  heroes: HeroId[];
+  open: number;
+  qualifying: boolean;
+  /** Set only when Advanced Magic is on. Null means no blessing. */
+  blessingId: string | null;
+  /** Set only when Advanced Magic is on. Null means no curse. */
+  curseId: string | null;
+}
+
+/** A validated training chamber. Public adventures never store one. */
+export interface TrainingChamber {
+  presetId: string;
+  title: string;
+  lesson: string;
+  heroes: HeroId[];
+  enemies: TrainingFoe[];
+  cards: TrainingCardGrant[];
+  equipment: TrainingGrant[];
+  treasures: TrainingGrant[];
+  resources: TrainingResources;
 }
 
 export type Command =
@@ -381,6 +520,9 @@ export type Command =
   | { id: string; type: "move"; roomId: string }
   | { id: string; type: "restore" }
   | { id: string; type: "decide"; optionId: "restore" | "essence" | "recover" | "relic" }
+  | { id: string; type: "endless"; optionId: "continue" | "recover" | "study" | "finish" }
+  | { id: string; type: "signature" }
+  | { id: string; type: "fusion"; optionId: string }
   | { id: string; type: "discard"; cardIid: string }
   | { id: string; type: "delay"; enemyId: string }
   | { id: string; type: "progress" }
@@ -401,6 +543,7 @@ export type Command =
   | { id: string; type: "unequip"; cardIid: string }
   | { id: string; type: "harmony"; amount: 2 | 3 | 5 | 6; enemyId?: string }
   | { id: string; type: "claim"; optionId: string }
+  | { id: string; type: "story"; optionId: string }
   | { id: string; type: "browse"; open: boolean }
   | { id: string; type: "surrender" }
   | { id: string; type: "continue" }

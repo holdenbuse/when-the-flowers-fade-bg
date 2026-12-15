@@ -268,7 +268,7 @@ export function DigitalBoard({ sessionId }: { sessionId: string }) {
               <span>Harmony <b>{view.harmony}</b></span>
             </p>
             {here.length === 0 ? <p>No enemies here.</p> : <p>{here.map((enemy) => enemy.name).join(", ")} {here.length === 1 ? "is" : "are"} standing in this room.</p>}
-            {view.tutorial ? <p className="small">Tutorial: move into a combat room, strike the enemy, then restore the room once it is clear.</p> : null}
+            {view.tutorial ? <p className="small">Tutorial, and it is not written into the Book of Memories. Open Travel and spend 1 AP to enter a linked fight. Play a card, then Strike for 1 damage or Defend for 1 Ward. End the turn so the enemy acts and your AP refreshes. Clear the room, then Restore it. Restore does not cost AP or Mana. The guided prompts are on the main screen.</p> : null}
           </Panel>
           <Panel tone="forest" title={`${phaseLabel(trackPhase(view.phase))} Phase`} icon="hourglass" kicker={`Round ${view.round}`}>
             <p>The castle resolves the cards. Choose the action.</p>

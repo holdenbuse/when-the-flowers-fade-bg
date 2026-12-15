@@ -1,0 +1,5 @@
+# M29 — Fusions
+
+There are 21 fusions, one for each pair of heroes. A fusion is offered only while Advanced Magic is on and both heroes are seated. It becomes ready after each of them has used their own mechanic at least once. It resolves once. Only the two heroes in the pair agree, and each pays 1 Essence. A third seated hero does not have to agree, and an open seat does not. Each of the 21 has its own effect. None of them deals more than 4, so a boss is not removed by the fusion alone. Casting it does not count as another use of a signature. A solo hero has no pair, so the list is empty and the command is refused. While Advanced Magic is off, the view sends null and the button is not shown.
+
+Chromium at 390×844 opened Custom and turned Advanced Magic on. Bloom Lens was not on the form before or after the switch. The page stayed within the screen. A desktop chamber fight showed Defend and did not show a fusion or a signature. A fusion that had become ready was not clicked in the browser.

@@ -109,6 +109,11 @@ export interface ProfileRecord {
   cosmetics: Record<string, CosmeticOwnership>;
   discoveries: Record<string, DiscoveryRecord>;
   flags: Record<string, true>;
+  /**
+   * Highest endless floor this profile has finished or fallen on.
+   * Older profiles omit it. It does not change combat.
+   */
+  endlessBest?: { floor: number; at: string; outcome: AdventureOutcome; seed: string };
 }
 
 export interface DeviceRecord {
@@ -293,6 +298,27 @@ export interface SessionLedger {
   echoes: Record<string, number>;
   converted: Record<string, number>;
   visitedRooms: Record<string, string[]>;
+  /**
+   * A finished custom adventure that is not a validated preset.
+   * It is not a Book of Memories journal and it grants no awards.
+   */
+  /** A finished endless run. A higher floor is also kept on the profile. It grants no combat awards. */
+  endlessRecord?: {
+    at: string;
+    outcome: AdventureOutcome;
+    floor: number;
+    seed: string;
+    settings: DigitalSettings;
+  };
+  customRecord?: {
+    at: string;
+    outcome: AdventureOutcome;
+    title: string;
+    seed: string;
+    settings: DigitalSettings;
+    modifiers: string[];
+    enemyScale: number;
+  };
 }
 
 export interface RateBucket {

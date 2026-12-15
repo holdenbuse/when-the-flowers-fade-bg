@@ -2,8 +2,9 @@ import type { HeroId } from "@/digital/engine/types";
 import type { EnvironmentKey } from "@/lib/presentation/world";
 
 /**
- * Presentation-only narrative frames. A story never changes rules, rewards, enemies or the boss.
- * Selection hashes the session id, so it never draws from the engine's random streams.
+ * Narrative frames. The words here do not change rules by themselves.
+ * Playable story choices live in the engine catalog and use these story ids.
+ * This picker hashes a session id for screens that have not loaded the adventure yet.
  */
 export interface Story {
   id: string;
@@ -199,6 +200,10 @@ export function hashString(value: string): number {
 
 export function storyFor(sessionId: string): Story {
   return STORIES[hashString(`story:${sessionId}`) % STORIES.length]!;
+}
+
+export function storyById(id: string): Story | undefined {
+  return STORIES.find((story) => story.id === id);
 }
 
 export type Moment = "intro" | "combat" | "boss" | "restore" | "discovery" | "hurt" | "protected" | "combo" | "fading" | "victory" | "defeat" | "enemyDown";

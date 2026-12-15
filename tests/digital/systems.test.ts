@@ -135,8 +135,9 @@ describe("library, corruption, bosses, and seats", () => {
 
   it("hides the forecast and the other hand, and rejects a foreign seat", async () => {
     const hidden = createGame(options("hidden", ["orin", "mira"], { settings: { difficulty: 1, complexity: 1, durationRooms: 4 } }));
+    const fight = hidden.rooms.find((room) => room.kind === "minor")!;
     const library = play(hidden, { id: "move", type: "move", roomId: "room-1" });
-    const spawned = play(library, { id: "move-2", type: "move", roomId: "room-2" });
+    const spawned = play(library, { id: "move-2", type: "move", roomId: fight.id });
     const secret = project("hidden", spawned, "host", 0);
     expect(secret.enemies.length).toBeGreaterThan(0);
     expect(secret.enemies.every((enemy) => enemy.forecast === undefined)).toBe(true);
@@ -218,6 +219,29 @@ describe("library, corruption, bosses, and seats", () => {
     const moved = await commandDigital(created.id, "browser-1", { id: "walk", type: "move", roomId: "room-1" }, "p1");
     expect(moved.ok).toBe(true);
     expect(moved.view.you).toEqual(["p1"]);
+  });
+
+  it("opens an older save that omits the new optional fields", async () => {
+    const created = await createDigital({ controllerId: "host", settings, heroes: ["orin"], seed: "old-save" });
+    const bag = globalThis as unknown as { __wtffDigital?: Map<string, unknown> };
+    bag.__wtffDigital?.delete(created.id);
+    const file = [join(process.cwd(), "digital", "store", "runtime", `${created.id}.json`), join(tmpdir(), "wtff-digital", `${created.id}.json`)].find((path) => existsSync(path));
+    expect(file).toBeTruthy();
+    const saved = JSON.parse(readFileSync(file!, "utf8")) as { state: GameState };
+    delete saved.state.endless;
+    delete saved.state.bargainSeen;
+    delete saved.state.magicSpent;
+    delete saved.state.fusionsUsed;
+    delete saved.state.fusionConsent;
+    delete saved.state.adventure;
+    for (const player of saved.state.players) delete player.signature;
+    writeFileSync(file!, JSON.stringify(saved));
+    const view = await readDigital(created.id, "host");
+    expect(view?.phase).toBe("action");
+    expect(view?.endless).toBeNull();
+    const moved = await commandDigital(created.id, "host", { id: "old-walk", type: "move", roomId: "room-1" }, "p1");
+    expect(moved.ok, moved.message).toBe(true);
+    expect(await readDigital(created.id, "stranger")).toBeNull();
   });
 
   it("names an empty reply instead of a parse error", async () => {

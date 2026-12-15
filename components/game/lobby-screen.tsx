@@ -8,6 +8,7 @@ import { Glyph } from "@/components/game/emblems";
 import { sfx } from "@/components/game/runtime";
 import { Plate, ScreenShell } from "@/components/game/screen-shell";
 import { readJson } from "@/lib/client/read-json";
+import { castleRooms } from "@/digital/engine/economy";
 import { HEROES, portraitFor } from "@/lib/presentation/heroes";
 
 interface LobbySeat {
@@ -136,7 +137,7 @@ export function LobbyScreen({ code }: { code: string }) {
           <span className="field-label"><Glyph name="lock" size={14} /> Join code</span>
           <p className="book-code" aria-label="Join code">{code}</p>
           <p className="small muted">Share this code. It opens this lobby only. It is not a profile password.</p>
-          {lobby ? <p className="small">{DIFFICULTY[lobby.settings.difficulty] ?? "Adventure"} · {lobby.settings.durationRooms} rooms · {lobby.partySize} {lobby.partySize === 1 ? "character" : "characters"} · {lobby.members.length} {lobby.members.length === 1 ? "player" : "players"}</p> : null}
+          {lobby ? <p className="small">{DIFFICULTY[lobby.settings.difficulty] ?? "Adventure"} · {castleRooms(lobby.settings.durationRooms)} rooms · {lobby.partySize} {lobby.partySize === 1 ? "character" : "characters"} · {lobby.members.length} {lobby.members.length === 1 ? "player" : "players"}</p> : null}
           {lobby?.notice ? <p className="error" role="status">{lobby.notice}</p> : null}
           {error ? <p className="error" role="alert">{error}</p> : null}
         </Plate>

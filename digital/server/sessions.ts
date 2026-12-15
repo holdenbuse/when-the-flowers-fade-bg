@@ -3,6 +3,10 @@ import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
+import { diagnoseAdventure } from "@/digital/content/adventures";
+import { diagnoseEndless } from "@/digital/content/endless";
+import { diagnoseChamber } from "@/digital/content/training-chamber";
+import { TRAINING_SETTINGS, trainingPreset } from "@/digital/content/training";
 import { applyCommand, createGame, fingerprint } from "@/digital/engine/game";
 import { CATALOG_VERSION, RULES_VERSION, SCHEMA_VERSION, type Command, type CreateOptions, type DigitalSettings, type GameState, type HeroId } from "@/digital/engine/types";
 import { project, type DigitalView } from "@/digital/server/view";
@@ -164,8 +168,92 @@ export async function createDigital(input: {
   practice?: boolean;
   hostProfileId?: string;
   browserId?: string;
+  /** One hero's lesson. The server picks the seed and the short castle. The client cannot supply them. */
+  training?: HeroId;
+  /** Configurable chamber. Diagnosed again here so a caller cannot skip the catalog checks. */
+  chamber?: unknown;
+  /** Custom adventure. Diagnosed again here. A validated preset may be recorded. */
+  adventure?: unknown;
+  /** Endless floors. Diagnosed again here. A higher finished floor is kept in the Book of Memories. */
+  endless?: unknown;
 }): Promise<{ id: string; view: DigitalView }> {
+  if (input.endless) {
+    const diagnosed = diagnoseEndless(input.endless);
+    if (!diagnosed.setup) throw new Error(diagnosed.issues.map((issue) => issue.message).join(" "));
+    const setup = diagnosed.setup;
+    const extras = HERO_ORDER.filter((hero) => !setup.heroes.includes(hero)).slice(0, setup.open);
+    const seats = [
+      ...setup.heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: input.controllerId, name: HERO_NAME[heroId] })),
+      ...extras.map((heroId, index) => ({ id: `p${setup.heroes.length + index + 1}`, heroId, controllerId: "open", name: HERO_NAME[heroId] })),
+    ];
+    const seed = setup.seed || randomUUID();
+    const options: CreateOptions = {
+      seed,
+      settings: setup.settings,
+      seats,
+      endless: true,
+      hostProfileId: input.hostProfileId ?? input.controllerId,
+    };
+    if (input.browserId && input.browserId !== input.controllerId) options.browserKeys = { [input.browserId]: input.controllerId };
+    const id = randomUUID();
+    const held = remember({ id, options, state: createGame(options), activeMs: 0, touchedAt: Date.now(), ledger: beginLedger(id, options) });
+    if (!held) throw new Error("This engine cannot start a game on the current rules version.");
+    await persist(held);
+    return { id: held.id, view: await viewOf(held, input.controllerId) };
+  }
+  if (input.adventure) {
+    const diagnosed = diagnoseAdventure(input.adventure);
+    if (!diagnosed.adventure) throw new Error(diagnosed.issues.map((issue) => issue.message).join(" "));
+    const adventure = diagnosed.adventure;
+    const heroes = adventure.heroes;
+    const extras = HERO_ORDER.filter((hero) => !heroes.includes(hero)).slice(0, adventure.open);
+    const seats = [
+      ...heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: input.controllerId, name: HERO_NAME[heroId] })),
+      ...extras.map((heroId, index) => ({ id: `p${heroes.length + index + 1}`, heroId, controllerId: "open", name: HERO_NAME[heroId] })),
+    ];
+    const seed = adventure.seed || randomUUID();
+    const options: CreateOptions = {
+      seed,
+      settings: adventure.settings,
+      seats,
+      adventure: { ...adventure, seed },
+      hostProfileId: input.hostProfileId ?? input.controllerId,
+    };
+    if (input.browserId && input.browserId !== input.controllerId) options.browserKeys = { [input.browserId]: input.controllerId };
+    const id = randomUUID();
+    const held = remember({ id, options, state: createGame(options), activeMs: 0, touchedAt: Date.now(), ledger: beginLedger(id, options) });
+    if (!held) throw new Error("This engine cannot start a game on the current rules version.");
+    await persist(held);
+    return { id: held.id, view: await viewOf(held, input.controllerId) };
+  }
+  if (input.chamber) {
+    const diagnosed = diagnoseChamber(input.chamber);
+    if (!diagnosed.chamber) throw new Error(diagnosed.issues.map((issue) => issue.message).join(" "));
+    const chamber = diagnosed.chamber;
+    const seats = chamber.heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: input.controllerId, name: HERO_NAME[heroId] }));
+    const options: CreateOptions = {
+      seed: `training-chamber-${chamber.presetId}`,
+      settings: { ...TRAINING_SETTINGS },
+      seats,
+      practice: true,
+      training: chamber.heroes[0],
+      chamber,
+      hostProfileId: input.hostProfileId ?? input.controllerId,
+    };
+    if (input.browserId && input.browserId !== input.controllerId) options.browserKeys = { [input.browserId]: input.controllerId };
+    const id = randomUUID();
+    const held = remember({ id, options, state: createGame(options), activeMs: 0, touchedAt: Date.now(), ledger: beginLedger(id, options) });
+    if (!held) throw new Error("This engine cannot start a game on the current rules version.");
+    await persist(held);
+    return { id: held.id, view: await viewOf(held, input.controllerId) };
+  }
+  const preset = input.training ? trainingPreset(input.training) : undefined;
+  if (input.training && !preset) throw new Error("That training lesson is not available.");
   const assigned = input.assigned ?? [];
+  const requested = assigned.length ? assigned.map((seat) => seat.heroId) : input.heroes ?? [];
+  if (preset && (requested.length !== 1 || requested[0] !== preset.heroId || (input.open ?? 0) > 0)) {
+    throw new Error("Training is one hero, the one named by the lesson, with no open seat.");
+  }
   const heroes = (assigned.length ? assigned.map((seat) => seat.heroId) : input.heroes ?? []).slice(0, 6);
   if (heroes.length < 1) throw new Error("Choose at least one hero.");
   if (new Set(heroes).size !== heroes.length) throw new Error("Each hero can be chosen once.");
@@ -178,12 +266,14 @@ export async function createDigital(input: {
       ...heroes.map((heroId, index) => ({ id: `p${index + 1}`, heroId, controllerId: input.controllerId, name: HERO_NAME[heroId] })),
       ...extras.map((heroId, index) => ({ id: `p${heroes.length + index + 1}`, heroId, controllerId: "open", name: HERO_NAME[heroId] })),
     ];
+  const tutorial = Boolean(input.tutorial) && !preset;
   const options: CreateOptions = {
-    seed: input.seed || randomUUID(),
-    settings: input.settings,
+    seed: preset?.seed ?? (tutorial ? "tutorial-lesson" : (input.seed || randomUUID())),
+    settings: preset ? { ...TRAINING_SETTINGS } : tutorial ? { difficulty: 1, complexity: 1, durationRooms: 4 } : input.settings,
     seats,
-    tutorial: Boolean(input.tutorial),
-    practice: Boolean(input.practice),
+    tutorial,
+    practice: Boolean(input.practice) || Boolean(preset) || tutorial,
+    training: preset?.heroId,
     hostProfileId: input.hostProfileId ?? input.controllerId,
   };
   if (input.browserId && input.browserId !== input.controllerId && options.seats.some((seat) => seat.controllerId === input.controllerId)) {

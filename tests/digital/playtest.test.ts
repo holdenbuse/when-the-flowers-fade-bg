@@ -107,9 +107,20 @@ describe("playtest corrections", () => {
     state = play(state, { id: "take", type: "decide", optionId: "essence" });
     expect(state.rooms.find((room) => room.id === library.id)!.lost).toBe(true);
     expect(state.players[0]!.essence).toBe(3);
-    const sanctuary = state.rooms.find((room) => room.kind === "sanctuary")!;
-    state.players[0]!.roomId = sanctuary.id;
-    state = play(state, { id: "take-2", type: "decide", optionId: "essence" });
+    let guard = 0;
+    while (canForfeitRoom(state) && guard < 30) {
+      const next = state.rooms.find((room) => room.decision === "pending" && !room.lost && room.id !== library.id);
+      if (!next) break;
+      state.players[0]!.roomId = next.id;
+      state = play(state, { id: `take-${guard}`, type: "decide", optionId: "essence" });
+      guard += 1;
+    }
+    expect(guard).toBeGreaterThan(0);
+    while (canForfeitRoom(state)) {
+      const spare = state.rooms.find((room) => room.eligible && !room.lost && !room.restored && room.kind !== "combat");
+      expect(spare, "an eligible room remains to give up").toBeTruthy();
+      spare!.lost = true;
+    }
     expect(canForfeitRoom(state)).toBe(false);
     const fight = state.rooms.find((room) => room.kind === "combat")!;
     fight.cleared = true;

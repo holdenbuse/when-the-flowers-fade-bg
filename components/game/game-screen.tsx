@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CARDS } from "@/digital/content/cards";
+import { harmonySpendPreview } from "@/digital/engine/harmony";
+import { harmonyEssenceReward } from "@/digital/engine/economy";
 import { MANUAL } from "@/digital/content/manual";
 import type { CardFace, DigitalView } from "@/digital/server/view";
 import { Atelier, TreasureReveal } from "@/components/game/atelier";
@@ -18,12 +20,13 @@ import { ResultsScreen } from "@/components/game/results";
 import { useScore } from "@/components/game/runtime";
 import { SettingsPanel } from "@/components/game/settings-panel";
 import { StoryHistory, StoryIntro, useStoryLog, type StoryEntry } from "@/components/game/story";
+import { TutorialCoach } from "@/components/game/tutorial-coach";
 import { useNewEvents, useSession } from "@/components/game/use-session";
 import { audio, type ThemeKey } from "@/lib/presentation/audio";
 import { collectionOf, defOf, targetingFor, cardName } from "@/lib/presentation/cards";
 import type { Cue } from "@/lib/presentation/cues";
 import { enemyIllustration } from "@/lib/presentation/enemies";
-import { hashString, lineFor, speakerFor, storyFor, type Moment, rememberBoss } from "@/lib/presentation/stories";
+import { hashString, lineFor, speakerFor, storyById, storyFor, type Moment, rememberBoss } from "@/lib/presentation/stories";
 import { useGameSettings } from "@/lib/presentation/settings";
 import { environmentFor, fadingStage } from "@/lib/presentation/world";
 
@@ -45,11 +48,21 @@ function remember(key: string) {
   try { localStorage.setItem(key, "1"); } catch { /* storage unavailable */ }
 }
 
+function harmonyCreditLine(steps: { op: string }[] | undefined, name: string, essence: number, cap: number): string {
+  const preview = harmonySpendPreview((steps ?? []) as Parameters<typeof harmonySpendPreview>[0]);
+  if (preview.spent <= 0) return "";
+  const offered = harmonyEssenceReward(preview.spent);
+  if (preview.conditional) return ` If it resolves, up to ${offered} Essence is credited to ${name} only. The log shows the amount that fit.`;
+  const credited = Math.min(offered, Math.max(0, cap - essence));
+  if (credited === offered) return ` ${name} is credited ${credited} Essence for ${preview.spent} Harmony. No other hero receives it.`;
+  return ` ${name} is credited ${credited} of ${offered} Essence. ${offered - credited} does not fit. No other hero receives it.`;
+}
+
 export function GameScreen({ sessionId }: { sessionId: string }) {
   const { view, connection, busy, error, setError, send, reset } = useSession(sessionId);
   const settings = useGameSettings();
   const { batch, key: batchKey } = useNewEvents(view);
-  const story = useMemo(() => storyFor(sessionId), [sessionId]);
+  const story = useMemo(() => (view?.storyId ? storyById(view.storyId) : undefined) ?? storyFor(sessionId), [view, sessionId]);
   const storyLog = useStoryLog(sessionId);
   const addStory = storyLog.add;
   const stageRef = useRef<HTMLElement>(null);
@@ -62,7 +75,8 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const [hint, setHint] = useState<string | null>(null);
   const [spendPetal, setSpendPetal] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [panel, setPanel] = useState<null | "map" | "log" | "menu" | "settings" | "history" | "surrender" | "risk" | "passive" | "codex" | "belongings" | "treasure">(null);
+  const [panel, setPanel] = useState<null | "map" | "log" | "menu" | "settings" | "history" | "surrender" | "risk" | "story" | "passive" | "codex" | "belongings" | "treasure">(null);
+  const [storyPick, setStoryPick] = useState<string | null>(null);
   const [codexQuery, setCodexQuery] = useState("");
   const [browsing, setBrowsing] = useState(false);
   const stuckLibrary = useRef(false);
@@ -84,9 +98,13 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const lastStage = useRef<number | null>(null);
 
   useEffect(() => {
+    if (view?.tutorial) {
+      const timer = window.setTimeout(() => setIntroDone(true), 0);
+      return () => window.clearTimeout(timer);
+    }
     const timer = window.setTimeout(() => setIntroDone(stored(`wtff-intro-${sessionId}`)), 0);
     return () => window.clearTimeout(timer);
-  }, [sessionId]);
+  }, [sessionId, view?.tutorial]);
 
   const current = view;
   const mine = current?.players.filter((player) => player.yours) ?? [];
@@ -196,7 +214,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     switch (cue.kind) {
       case "round": pushBanner(`Round ${cue.amount ?? ""}`, "round"); break;
       case "restore": pushBanner(story.discovery.restore, "restore"); addStory({ speaker: null, text: story.discovery.restore, kind: "discovery" }); break;
-      case "harmony": pushBanner("Harmony +1", "harmony"); break;
+      case "harmony": pushBanner(cue.text, "harmony"); break;
       case "fading": pushBanner((cue.amount ?? 0) > 0 ? `The castle fades · ${cue.text.match(/to (\d+)/)?.[1] ?? ""}` : "Color returns", (cue.amount ?? 0) > 0 ? "fading" : "bloom"); break;
       case "boss-phase": {
         const enemy = now?.enemies.find((entry) => entry.id === cue.targetId);
@@ -231,6 +249,10 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   // Room entry captions and discovery dialogue.
   useEffect(() => {
     if (!current || !room || introDone !== true) return;
+    if (current.tutorial) {
+      lastRoom.current = room.id;
+      return;
+    }
     if (lastRoom.current === room.id) return;
     const first = lastRoom.current === null;
     lastRoom.current = room.id;
@@ -474,6 +496,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     if (targeting.ally && isAlly) next.allyId = actorId!;
     if (targeting.host) { setPicks(next); setHint("Choose a card to enchant."); return; }
     setPicks(next);
+    if (harmonySpendPreview(defOf(card.defId)?.steps ?? []).spent > 0) return;
     window.setTimeout(() => void (async () => {
       const command: Record<string, unknown> = { type: "play", cardIid: iid, ...(next.enemyId ? { enemyId: next.enemyId } : {}), ...(next.allyId ? { allyId: next.allyId } : localAllies.length === 1 && targeting.ally ? { allyId: localAllies[0]!.id } : {}) };
       if (spendPetal && targeting.consumes) command.spendPetal = true;
@@ -596,17 +619,18 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     if (selectedCard && plan) {
       const def = defOf(selectedCard.defId);
       const reason = blocked(selectedCard);
+      const credit = seat ? harmonyCreditLine(def?.steps, seat.name, seat.essence, view2.essenceCap) : "";
       if (reason) return { text: def ? cardName(def.name) : "Card", sub: reason, bad: true };
-      if (plan.step === "enemy") return { text: `${cardName(def?.name ?? "")}: choose an enemy`, sub: "Click a glowing enemy, or drag the card onto it." };
-      if (plan.step === "ally") return { text: `${cardName(def?.name ?? "")}: choose an ally`, sub: "Click a glowing ally." };
+      if (plan.step === "enemy") return { text: `${cardName(def?.name ?? "")}: choose an enemy`, sub: `Click a glowing enemy, or drag the card onto it.${credit}` };
+      if (plan.step === "ally") return { text: `${cardName(def?.name ?? "")}: choose an ally`, sub: `Click a glowing ally.${credit}` };
       if (plan.step === "host") return { text: `${cardName(def?.name ?? "")}: choose a card to enchant`, sub: "Click a glowing card in your hand." };
-      return { text: def ? cardName(def.name) : "", sub: "Choose the card again, or press Enter, to play it." };
+      return { text: def ? cardName(def.name) : "", sub: `Choose the card again, or press Enter, to play it.${credit}` };
     }
     return null;
   })();
 
   return (
-    <div className={`game-screen fade-stage-${fade.stage}${settings.reducedMotion ? " is-reduced" : ""}${seat?.look?.cursor === "cursor-petal" ? " cursor-petal" : ""}`} style={fadeStyle} data-phase={view2.phase}>
+    <div className={`game-screen fade-stage-${fade.stage}${settings.reducedMotion ? " is-reduced" : ""}${view2.tutorial ? " has-tutorial" : ""}${seat?.look?.cursor === "cursor-petal" ? " cursor-petal" : ""}`} style={fadeStyle} data-phase={view2.phase}>
       <TopBar view={view2} roomName={room?.name ?? "The castle"}>
         <button type="button" className="icon-btn" onClick={() => setPanel("map")} aria-label="Castle map (M)" title="Castle map (M)"><Glyph name="map" size={20} /></button>
         <button type="button" className="icon-btn" onClick={() => setPanel("history")} aria-label="Story so far" title="Story so far"><Glyph name="history" size={20} /></button>
@@ -614,6 +638,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
         <button type="button" className="icon-btn" onClick={() => setPanel("settings")} aria-label="Settings" title="Settings"><Glyph name="gear" size={20} /></button>
         <button type="button" className="icon-btn" onClick={() => setPanel("menu")} aria-label="Menu (Esc)" title="Menu (Esc)"><Glyph name="menu" size={20} /></button>
       </TopBar>
+      {view2.tutorial ? <TutorialCoach view={view2} /> : null}
 
       <main className="battlefield" ref={stageRef} aria-label={`${room?.name ?? "Room"} battlefield`}>
         <div className="env-layer" style={{ backgroundImage: `url(${env.src})` }} aria-hidden />
@@ -705,6 +730,18 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           ) : hint || error ? (
             <div className="play-prompt is-bad" role="alert"><b>{hint ?? error}</b><button type="button" className="btn-ghost small" onClick={() => { setHint(null); setError(null); }}>OK</button></div>
           ) : null}
+          {view2.endless?.pending ? (
+            <div className="endless-bar">
+              <p className="small">Floor {view2.endless.floor} is clear. Recovery and study each cost 2 Essence, once. Every seated hero agrees before the climb.</p>
+              <button type="button" className="btn-gold small" disabled={busy || !seat || view2.endless.readyIds.includes(seat.id)} onClick={() => void commit({ type: "endless", optionId: "continue" })}>{seat && view2.endless.readyIds.includes(seat.id) ? "Waiting" : "Continue"}</button>
+              <button type="button" className="btn-ghost small" disabled={busy || !seat || view2.endless.recovered} onClick={() => void commit({ type: "endless", optionId: "recover" })}>Recover</button>
+              <button type="button" className="btn-ghost small" disabled={busy || !seat || view2.endless.studied} onClick={() => void commit({ type: "endless", optionId: "study" })}>Study</button>
+              <button type="button" className="btn-ghost small" disabled={busy || !seat} onClick={() => void commit({ type: "endless", optionId: "finish" })}>Finish</button>
+            </div>
+          ) : null}
+          {view2.adventure?.advancedMagic && seat?.signature && !seat.signature.used ? (
+            <p className="small">{seat.signature.ready ? "Your signature is ready." : `Signature ${seat.signature.progress} of 3.`}</p>
+          ) : null}
           <Hand
             cards={hand}
             selected={mode?.kind === "card" ? mode.iid : null}
@@ -716,7 +753,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           />
         </div>
         <div className="action-dock" aria-label="Actions">
-          {room?.choices.map((choice) => (
+          {(view2.tutorial ? room?.choices.filter((choice) => choice.id === "restore") : room?.choices)?.map((choice) => (
             <button key={choice.id} type="button" className="act-btn act-restore act-room" disabled={busy || !canAct || !choice.legal} title={choice.reason ?? choice.detail} onClick={() => void commit({ type: "decide", optionId: choice.id as "restore" | "essence" | "recover" | "relic" })}>
               <Glyph name={choice.id === "restore" ? "lily" : choice.id === "recover" ? "heal" : "essence"} size={20} /><span>{choice.id === "restore" ? "Restore room" : choice.label}</span><span className="act-why">{choice.legal ? choice.detail : choice.reason ?? choice.detail}</span>
             </button>
@@ -739,6 +776,21 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           <button type="button" className="act-btn act-defend" disabled={busy || !canAct || (seat?.ap ?? 0) < 1 || liveEnemies.length === 0} onClick={() => void commit({ type: "defend" })} title="1 AP · gain 1 Ward. Only during a fight.">
             <Glyph name="ward" size={20} /><span>Defend</span><small>1 AP</small>
           </button>
+          {view2.adventure?.advancedMagic && seat?.signature?.ready && !seat.signature.used ? (
+            <button type="button" className="act-btn act-risk" disabled={busy || !canAct} onClick={() => void commit({ type: "signature" })} title="Use this signature once. Seated heroes agree first.">
+              <Glyph name="lily" size={20} /><span>Signature</span><small>Once</small>
+            </button>
+          ) : null}
+          {view2.adventure?.advancedMagic && seat && view2.players.some((ally) => ally.id !== seat.id && ally.signature?.ready && !ally.signature.used && !ally.signature.consent.includes(seat.id)) ? (
+            <button type="button" className="act-btn act-risk" disabled={busy || !canAct} onClick={() => void commit({ type: "signature" })} title="Agree so the ready signature can resolve.">
+              <Glyph name="lily" size={20} /><span>Agree</span><small>Signature</small>
+            </button>
+          ) : null}
+          {view2.fusions?.filter((fusion) => fusion.ready && seat && !fusion.consent.includes(seat.id)).map((fusion) => (
+            <button key={fusion.id} type="button" className="act-btn act-risk" disabled={busy || !canAct} onClick={() => void commit({ type: "fusion", optionId: fusion.id })} title="Both heroes have used their own mechanic. Seated heroes agree, and this resolves once.">
+              <Glyph name="harmony" size={20} /><span>{fusion.name}</span><small>Fusion</small>
+            </button>
+          ))}
           {room?.kind === "research" && !room.cleared ? (
             <button type="button" className="act-btn act-research" disabled={busy || !canAct || (seat?.ap ?? 0) < 1} onClick={() => void commit({ type: "progress" })}>
               <Glyph name="eye" size={20} /><span>Research {room.progress}/{room.progressNeed}</span><small>1 AP</small>
@@ -747,6 +799,11 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           {room?.kind === "risk" && !room.cleared ? (
             <button type="button" className="act-btn act-risk" disabled={busy || !canAct} onClick={() => setPanel("risk")}>
               <Glyph name="flag" size={20} /><span>Face the risk</span>
+            </button>
+          ) : null}
+          {seat?.storyOffer ? (
+            <button type="button" className="act-btn act-risk" disabled={busy || !canAct} onClick={() => { setStoryPick(null); setPanel("story"); }}>
+              <Glyph name="book" size={20} /><span>{seat.storyOffer.bossGate ? "Before the chamber" : "A story moment"}</span>
             </button>
           ) : null}
           {downedHere.map((ally) => (
@@ -874,6 +931,20 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           </div>
         </Modal>
       ) : null}
+      {panel === "story" && seat?.storyOffer ? (
+        <Modal title={seat.storyOffer.title} kicker={seat.storyOffer.bossGate ? "Before the final chamber" : story.title} onClose={() => { setPanel(null); setStoryPick(null); }}>
+          <p className="choice-prompt">{seat.storyOffer.prompt}</p>
+          <div className="risk-options">
+            {seat.storyOffer.choices.map((choice) => (
+              <button key={choice.id} type="button" className={`risk-btn story-choice${storyPick === choice.id ? " on" : ""}`} onClick={() => setStoryPick(choice.id)}>
+                <b>{choice.label}</b>
+                <span>{choice.consequence}{choice.personal ? " Only you receive it." : ""}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn-gold" disabled={busy || !canAct || !storyPick} onClick={() => void (async () => { if (storyPick && await commit({ type: "story", optionId: storyPick })) { setPanel(null); setStoryPick(null); } })()}>Confirm</button>
+        </Modal>
+      ) : null}
       {panel === "risk" ? (
         <Modal title={room?.name ?? "A risk"} kicker="Face the risk" onClose={() => setPanel(null)}>
           <div className="risk-options">
@@ -892,6 +963,11 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
             <button type="button" className="btn-ghost" onClick={() => setPanel("codex")}><Glyph name="book" size={16} />Codex</button>
             <a className="btn-ghost" href="/digital/codex" target="_blank" rel="noreferrer"><Glyph name="scroll" size={16} />Full Codex</a>
             {!view2.paused && seat ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void (async () => { await commit({ type: "pause", paused: true }); setPanel(null); })()}><Glyph name="pause" size={16} />Pause for everyone</button> : null}
+            {view2.training ? <p className="small">{view2.training.title}. {view2.training.lesson}</p> : null}
+            {view2.adventure ? <p className="small">{view2.adventure.title}. {view2.adventure.summary} {view2.adventure.qualifying ? "The Book of Memories records this setup." : "The Book of Memories does not record this setup."}{view2.adventure.blessing ? ` Blessing: ${view2.adventure.blessing}.` : ""}{view2.adventure.curse ? ` Curse: ${view2.adventure.curse}.` : ""}</p> : null}
+            {view2.endless ? <p className="small">Floor {view2.endless.floor}. {view2.endless.rule}</p> : null}
+            {view2.training?.chamber ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void reset()}>Restart the chamber</button> : null}
+            {view2.practice && !view2.training?.chamber ? <button type="button" className="btn-ghost" disabled={busy} onClick={() => void reset()}>Restart practice</button> : null}
             <p className="small muted">Join code <b>{view2.id}</b> · {phaseLabel(view2.phase)} · Round {view2.round}</p>
             <Link className="btn-ghost" href={`/digital/${sessionId}?classic=1`}><Glyph name="scroll" size={16} />Classic board</Link>
             {seat && !view2.outcome ? <button type="button" className="btn-ghost danger" onClick={() => setPanel("surrender")}><Glyph name="flag" size={16} />Surrender</button> : null}
@@ -901,7 +977,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
       ) : null}
       {panel === "surrender" ? (
         <Modal title="Surrender?" kicker="This ends the adventure for everyone" onClose={() => setPanel(null)}>
-          <p>The castle will record a defeat.</p>
+          <p>{view2.practice ? "This ends the lesson. It is not written into the Book of Memories." : view2.endless ? "This ends the climb. A higher floor is kept in the Book of Memories." : view2.adventure && !view2.adventure.qualifying ? "This ends the adventure. The Book of Memories does not record it. A separate note is kept." : "The castle will record a defeat."}</p>
           <div className="choice-options">
             <button type="button" className="btn-ghost" onClick={() => setPanel(null)}>Keep playing</button>
             <button type="button" className="btn-gold danger" disabled={busy} onClick={() => void (async () => { await commit({ type: "surrender" }); setPanel(null); })()}>Surrender</button>

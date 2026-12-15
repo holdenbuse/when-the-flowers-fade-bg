@@ -1,7 +1,8 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import type { DigitalView } from "@/digital/server/view";
+import { harmonyEssenceReward } from "@/digital/engine/economy";
 import { Glyph } from "@/components/game/emblems";
 
 type Player = DigitalView["players"][number];
@@ -90,6 +91,16 @@ export function Atelier({ view, seat, canAct, canShop, busy, enemyId, replacing,
   const ready = canAct || canShop;
   const harmony = view.harmony;
   const allies = view.players.filter((player) => player.id !== seat.id);
+  const [pending, setPending] = useState<(typeof HARMONY)[number] | null>(null);
+  const rewardLine = (cost: 2 | 3 | 5 | 6) => {
+    const offered = harmonyEssenceReward(cost);
+    const room = Math.max(0, view.essenceCap - seat.essence);
+    const credited = Math.min(offered, room);
+    const exact = cost === 2 || cost === 3;
+    if (!exact) return `Up to ${offered} Essence for ${seat.name} after this resolves. A shared defeat reward is separate. The log shows what was credited. No other hero receives the Harmony reward.`;
+    if (credited === offered) return `${seat.name} is credited ${credited} Essence. No other hero receives it.`;
+    return `${seat.name} is credited ${credited} of ${offered} Essence. ${offered - credited} does not fit. No other hero receives it.`;
+  };
   return (
     <div className="atelier" role="dialog" aria-modal="true" aria-label="Belongings">
       <div className="atelier-sheet">
@@ -100,19 +111,27 @@ export function Atelier({ view, seat, canAct, canShop, busy, enemyId, replacing,
         </header>
         <section aria-label="Harmony">
           <h3><HarmonyCrest value={harmony} max={view.harmonyMax} /> Harmony</h3>
-          <p className="small">The party earns Harmony by supporting each other. Spending it is a shared act, and it does not cost AP. Harmony is not equipment. These four spends stay at 2, 3, 5, and 6.</p>
+          <p className="small">The party earns Harmony by supporting each other. Spending it is a shared act, and it does not cost AP. The hero who spends it is credited 1 Essence per Harmony spent. Other heroes are not. Harmony is not equipment. These four spends stay at 2, 3, 5, and 6.</p>
           <div className="harmony-options">
             {HARMONY.map((option) => {
               const short = harmony < option.cost;
               const noEnemy = option.needsEnemy && !enemyId;
+              const offered = harmonyEssenceReward(option.cost);
               return (
-                <button key={option.cost} type="button" disabled={busy || !canAct || short || noEnemy} onClick={() => onCommit({ type: "harmony", amount: option.cost, enemyId })}>
+                <button key={option.cost} type="button" aria-pressed={pending?.cost === option.cost} disabled={busy || !canAct || short || noEnemy} onClick={() => setPending(option)}>
                   <b>{option.cost} · {option.name}</b>
-                  <span>{option.text}{short ? " Not enough Harmony." : ""}{noEnemy ? " Needs an enemy here." : ""}</span>
+                  <span>{option.text} Credits {offered} Essence to {seat.name}.{short ? " Not enough Harmony." : ""}{noEnemy ? " Needs an enemy here." : ""}</span>
                 </button>
               );
             })}
           </div>
+          {pending ? (
+            <div className="harmony-confirm" role="group" aria-label={`Confirm spending ${pending.cost} Harmony`}>
+              <p>Spend {pending.cost} Harmony. {pending.text} {rewardLine(pending.cost)}</p>
+              <button type="button" className="btn-gold" disabled={busy || !canAct} onClick={() => { onCommit({ type: "harmony", amount: pending.cost, enemyId }); setPending(null); }}>Confirm</button>
+              <button type="button" className="btn-ghost" disabled={busy} onClick={() => setPending(null)}>Cancel</button>
+            </div>
+          ) : null}
         </section>
         <section aria-label="Equipment">
           <h3>Equipment</h3>

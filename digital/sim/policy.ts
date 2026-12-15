@@ -1,5 +1,6 @@
 import { CARD_BY_ID } from "@/digital/content/cards";
 import { applyCommand, createGame, fingerprint } from "@/digital/engine/game";
+import { storyOffer } from "@/digital/engine/story";
 import type { Command, CreateOptions, GameState, PlayerState } from "@/digital/engine/types";
 
 function path(state: GameState, from: string, to: string): string[] {
@@ -123,6 +124,16 @@ export function chooseCommand(state: GameState, seatId: string, serial: number, 
   if (room && room.progress < room.progressNeed) {
     const command: Command = { id, type: "progress" };
     if (accepts(state, command, seatId)) return command;
+  }
+  if (foes.length === 0) {
+    const offer = storyOffer(state, player);
+    const picked = offer?.choices.find((choice) => choice.effect.kind === "fading" && choice.effect.n < 0)
+      ?? offer?.choices.find((choice) => choice.effect.kind !== "nothing")
+      ?? offer?.choices[0];
+    if (picked) {
+      const command: Command = { id, type: "story", optionId: picked.id };
+      if (accepts(state, command, seatId)) return command;
+    }
   }
   if (room?.decision === "pending" && foes.length === 0 && player.hp <= 6 && state.settings.complexity >= 3) {
     const command: Command = { id, type: "decide", optionId: "recover" };

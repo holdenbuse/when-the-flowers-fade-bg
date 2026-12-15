@@ -1,6 +1,6 @@
 import type { Command } from "@/digital/engine/types";
 
-const TYPES = new Set(["play", "strike", "defend", "move", "restore", "decide", "discard", "delay", "progress", "rescue", "finish", "buy", "retire", "evolve", "trigger", "inspect", "react", "pass", "answer", "risk", "cleanse", "gift", "surrender", "continue", "pause", "travel", "unequip", "harmony", "claim", "browse"]);
+const TYPES = new Set(["play", "strike", "defend", "move", "restore", "decide", "discard", "delay", "progress", "rescue", "finish", "buy", "retire", "evolve", "trigger", "inspect", "react", "pass", "answer", "risk", "cleanse", "gift", "surrender", "continue", "pause", "travel", "unequip", "harmony", "claim", "browse", "story", "endless", "signature", "fusion"]);
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 && value.length < 80 ? value : undefined;
@@ -59,6 +59,11 @@ export function parseCommand(body: unknown): { command: Command; seatId: string 
     if (!optionId) return { error: "Choose a treasure." };
     return { seatId, command: { id, type, optionId } };
   }
+  if (type === "story") {
+    const optionId = text(raw.optionId);
+    if (!optionId) return { error: "Choose a story answer." };
+    return { seatId, command: { id, type: "story", optionId } };
+  }
   if (type === "browse") return { seatId, command: { id, type, open: raw.open === true } };
   if (type === "buy" || type === "evolve") {
     const offerId = text(raw.offerId);
@@ -81,6 +86,17 @@ export function parseCommand(body: unknown): { command: Command; seatId: string 
     return { seatId, command: { id, type, optionId } };
   }
   if (type === "pause") return { seatId, command: { id, type, paused: raw.paused !== false } };
+  if (type === "endless") {
+    const optionId = raw.optionId === "continue" || raw.optionId === "recover" || raw.optionId === "study" || raw.optionId === "finish" ? raw.optionId : undefined;
+    if (!optionId) return { error: "Choose continue, recover, study, or finish." };
+    return { seatId, command: { id, type, optionId } };
+  }
+  if (type === "signature") return { seatId, command: { id, type } };
+  if (type === "fusion") {
+    const optionId = text(raw.optionId);
+    if (!optionId) return { error: "Choose a fusion." };
+    return { seatId, command: { id, type, optionId } };
+  }
   if (type === "decide") {
     const optionId = raw.optionId === "restore" || raw.optionId === "essence" || raw.optionId === "recover" || raw.optionId === "relic" ? raw.optionId : undefined;
     if (!optionId) return { error: "Choose what to do with the room." };

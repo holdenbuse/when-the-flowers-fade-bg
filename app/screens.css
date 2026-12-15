@@ -195,8 +195,9 @@
 .setup-step.is-on .step-seal { background: var(--g-gold); color: #2a1630; box-shadow: 0 0 16px rgba(239, 213, 147, 0.6); }
 .setup-step.is-done .step-seal { border-color: var(--g-heal); color: var(--g-heal); }
 .setup-stage { grid-area: stage; min-width: 0; animation: panel-in calc(0.3s / var(--anim-speed)) ease; }
-.setup-foot { grid-area: foot; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; background: rgba(14, 8, 22, 0.85); border: 1px solid rgba(224, 189, 116, 0.25); }
-.setup-summary { text-align: center; font-size: 0.9rem; color: var(--parchment-200); }
+.setup-foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 16px; background: rgba(14, 8, 22, 0.85); border: 1px solid rgba(224, 189, 116, 0.25); }
+.setup-foot .btn-gold { margin-left: auto; }
+.setup-summary { flex: 1 1 180px; min-width: 0; text-align: center; font-size: 0.9rem; color: var(--parchment-200); }
 
 .setup-party { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); grid-template-areas: "roster spot" "seats spot"; gap: 16px; align-items: start; }
 .hero-roster { grid-area: roster; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
@@ -457,10 +458,9 @@
   .choice-tile > :first-child, .collection-tile > :first-child { grid-row: span 4; align-self: center; }
   .bloom-icon { width: 56px; height: 56px; transform: scale(0.8); }
   .tile-foot { margin-top: 0; }
-  .setup-foot { grid-template-columns: auto auto; justify-content: space-between; }
   .setup-summary { display: none; }
-  .setup-steps { grid-auto-columns: max-content; }
-  .setup-step { font-size: 0.68rem; letter-spacing: 0.04em; white-space: nowrap; }
+  .setup-steps { grid-auto-columns: minmax(0, 1fr); overflow: visible; }
+  .setup-step { min-width: 0; font-size: 0.52rem; letter-spacing: 0; line-height: 1.05; white-space: normal; padding: 6px 1px; }
   .overview-list > div { grid-template-columns: 1fr; gap: 2px; }
   .chars { grid-template-columns: minmax(0, 1fr); grid-template-areas: "roster" "preview" "cards"; }
   .chars-roster { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }

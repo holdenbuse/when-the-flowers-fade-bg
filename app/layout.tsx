@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cinzel, Cormorant_Garamond, EB_Garamond } from "next/font/google";
 import { SiteChromeFooter, SiteChromeHeader } from "@/components/shell/chrome";
+import { ReadyRoot } from "@/components/shell/ready-root";
 import { GameRuntime } from "@/components/game/runtime";
 import { Lily, Wisteria } from "@/components/ui/ornaments";
 import "./globals.css";
@@ -41,12 +42,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <Lily size={150} className="lily-bl" />
           <Lily size={130} className="lily-br" />
         </div>
-        <div className="app-root">
+        <ReadyRoot>
           <a className="skip" href="#main">Skip to content</a>
           <SiteChromeHeader />
           <main id="main">{children}</main>
           <SiteChromeFooter />
-        </div>
+        </ReadyRoot>
       </body>
     </html>
   );

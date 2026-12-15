@@ -1,6 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+async function press(target: Locator) {
+  await target.click({ force: true, timeout: 8000 });
+}
 
 async function startSolo(page: Page) {
   await page.goto("/digital");
@@ -14,6 +18,31 @@ async function skipIntro(page: Page) {
   await page.keyboard.press("Escape");
 }
 
+async function battleFits(page: Page) {
+  await expect.poll(async () => page.evaluate(() => {
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    const buttons = [...document.querySelectorAll<HTMLElement>(".act-btn")];
+    const cards = [...document.querySelectorAll<HTMLElement>(".hand-slot .gcard")];
+    const off = buttons.some((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width < 2 || r.top < -1 || r.left < -1 || r.bottom > vh + 1 || r.right > vw + 1;
+    });
+    const covered = buttons.some((button) => {
+      const b = button.getBoundingClientRect();
+      return cards.some((card) => {
+        const c = card.getBoundingClientRect();
+        const overlap = Math.max(0, Math.min(b.right, c.right) - Math.max(b.left, c.left))
+          * Math.max(0, Math.min(b.bottom, c.bottom) - Math.max(b.top, c.top));
+        return overlap > 8;
+      });
+    });
+    const name = document.querySelector<HTMLElement>(".hud-name b");
+    const nameCut = Boolean(name && name.scrollWidth > name.clientWidth + 2 && (name.textContent?.length ?? 0) <= 12);
+    return { off, covered, nameCut };
+  })).toEqual({ off: false, covered: false, nameCut: false });
+}
+
 test("a solo digital adventure can move, defend, and restore", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
@@ -24,6 +53,11 @@ test("a solo digital adventure can move, defend, and restore", async ({ page }) 
   await page.waitForURL(/\/digital\/[0-9a-f-]+/);
   await skipIntro(page);
   await expect(page.getByRole("main", { name: "Grand Hall battlefield" })).toBeVisible();
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await battleFits(page);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByText("The Grand Hall is quiet. Choose a door on the map.")).toBeVisible();
   await page.getByRole("button", { name: /Petalkeeper/ }).click();
   await expect(page.getByRole("heading", { name: "Petalkeeper" })).toBeVisible();
@@ -39,11 +73,53 @@ test("a solo digital adventure can move, defend, and restore", async ({ page }) 
   await expect(page.getByText(/restores Library/).first()).toBeVisible();
 });
 
+test("a click before hydration cannot select an open seat", async ({ page }) => {
+  let hold = true;
+  const waiting: Array<() => void> = [];
+  await page.route("**/_next/static/**/*.js", async (route) => {
+    if (hold) await new Promise<void>((resolve) => waiting.push(resolve));
+    await route.continue();
+  });
+  await page.goto("/digital", { waitUntil: "domcontentloaded" });
+  const seat = page.getByRole("radiogroup", { name: "Open seats for friends" }).getByRole("radio", { name: "1", exact: true });
+  await expect(seat).toBeVisible();
+  expect(await seat.evaluate((node) => node.closest("[inert]") !== null)).toBe(true);
+  hold = false;
+  for (const release of waiting) release();
+  await seat.click();
+  await expect(seat).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Overview" }).click();
+  await expect(page.getByRole("button", { name: "Open the lobby" })).toBeVisible();
+});
+
+test("setup steps and the footer stay inside the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/digital");
+  for (const name of ["Party", "Difficulty", "Collections", "Length", "Overview"]) {
+    const box = await page.getByRole("button", { name, exact: true }).boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(-1);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(391);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Overview" }).click();
+  const endless = page.locator(".setup-foot").getByRole("button", { name: "Endless" });
+  const foot = await endless.boundingBox();
+  expect(foot).not.toBeNull();
+  expect(foot!.width).toBeLessThan(280);
+  const next = page.locator(".setup-foot").getByRole("button", { name: "Back" });
+  await next.focus();
+  await expect(next).toBeFocused();
+});
+
 test("a second browser joins an open seat without seeing the host hand", async ({ browser }) => {
   const host = await browser.newPage();
   await host.goto("/digital");
-  await host.getByRole("radiogroup", { name: "Open seats for friends" }).getByRole("radio", { name: "1", exact: true }).click();
+  const seat = host.getByRole("radiogroup", { name: "Open seats for friends" }).getByRole("radio", { name: "1", exact: true });
+  await seat.click();
+  await expect(seat).toHaveAttribute("aria-checked", "true");
   await host.getByRole("button", { name: "Overview" }).click();
+  await expect(host.getByRole("button", { name: "Open the lobby" })).toBeVisible();
   await host.getByRole("button", { name: "Open the lobby" }).click();
   await expect(host.getByRole("heading", { name: "Adventure Lobby" })).toBeVisible();
   const code = (await host.getByLabel("Join code", { exact: true }).innerText()).trim();
@@ -667,4 +743,376 @@ test("a finished Training Chamber stays out of the Book", async ({ page }) => {
   await page.goto("/profile");
   const orinAfter = (await page.getByRole("list", { name: "Character mastery" }).locator("li").filter({ hasText: "Orin" }).innerText()).replace(/\s+/g, " ");
   expect(orinAfter).toBe(orinBefore);
+});
+
+async function dismissOverlays(page: Page): Promise<boolean> {
+  const skip = page.getByRole("button", { name: "Skip" });
+  if (await skip.isVisible()) {
+    await skip.click();
+    return true;
+  }
+  const boss = page.locator("button.boss-intro");
+  if (await boss.isVisible()) {
+    await boss.click();
+    return true;
+  }
+  const phase = page.locator("button.phase-shift");
+  if (await phase.isVisible()) {
+    await phase.click();
+    return true;
+  }
+  const cinematic = page.locator("button.cinematic");
+  if (await cinematic.isVisible()) {
+    await cinematic.click();
+    return true;
+  }
+  const acquired = page.locator(".acquired");
+  if (await acquired.isVisible()) {
+    await acquired.click();
+    return true;
+  }
+  const pass = page.getByRole("button", { name: "Pass", exact: true });
+  if (await pass.isVisible()) {
+    await pass.click();
+    return true;
+  }
+  const choice = page.getByRole("dialog", { name: "A choice awaits" });
+  if (await choice.isVisible()) {
+    await choice.locator(".choice-options button").first().click();
+    return true;
+  }
+  const chamber = page.getByRole("dialog", { name: /Before the blossom's chamber|Before the final chamber/ });
+  if (await chamber.isVisible()) {
+    const breathe = chamber.getByRole("button", { name: /Breathe with it/ });
+    const confirm = chamber.getByRole("button", { name: "Confirm" });
+    if ((await breathe.count()) > 0 && await breathe.isEnabled()) await breathe.click({ timeout: 3000 });
+    if ((await confirm.count()) > 0 && await confirm.isEnabled()) {
+      const sent = commandSent(page);
+      await confirm.click({ timeout: 3000 });
+      await acted(page, sent);
+    } else {
+      await page.keyboard.press("Escape");
+      await expect(chamber).toBeHidden({ timeout: 3000 });
+    }
+    return true;
+  }
+  const ok = page.locator(".play-prompt").getByRole("button", { name: "OK" });
+  if (await ok.isVisible()) {
+    await ok.click();
+    return true;
+  }
+  return false;
+}
+
+async function livingEnemies(page: Page) {
+  return page.locator(".enemy-fig:not(.is-defeated)");
+}
+
+async function lowestEnemy(page: Page) {
+  const enemies = await livingEnemies(page);
+  const count = await enemies.count();
+  let best = enemies.first();
+  let hp = Number.POSITIVE_INFINITY;
+  for (let index = 0; index < count; index += 1) {
+    const button = enemies.nth(index);
+    const label = (await button.getAttribute("aria-label")) ?? "";
+    const match = label.match(/(\d+) of \d+ HP/);
+    const value = match ? Number(match[1]) : Number.POSITIVE_INFINITY;
+    if (value < hp) {
+      hp = value;
+      best = button;
+    }
+  }
+  return best;
+}
+
+async function commandSent(page: Page) {
+  return page.waitForResponse((response) => response.url().includes("/commands"), { timeout: 5000 });
+}
+
+async function acted(page: Page, sent: Promise<unknown>) {
+  try {
+    await sent;
+  } catch (error) {
+    if (await page.getByRole("button", { name: "Finish", exact: true }).isVisible()) return;
+    if (await page.getByRole("dialog", { name: "Defeat" }).isVisible()) return;
+    throw error;
+  }
+}
+
+async function endTurn(page: Page) {
+  if (await page.getByRole("dialog", { name: "Defeat" }).isVisible()) return;
+  const anyway = page.getByRole("button", { name: "End anyway?" });
+  const end = page.getByRole("button", { name: "End turn" });
+  if (!(await anyway.isVisible()) && !(await end.isEnabled())) return;
+  const sent = commandSent(page);
+  if (await anyway.isVisible()) {
+    await anyway.click();
+    await acted(page, sent);
+    return;
+  }
+  await end.click();
+  const confirmed = await anyway.waitFor({ state: "visible", timeout: 800 }).then(() => true).catch(() => false);
+  if (confirmed) await anyway.click();
+  await acted(page, sent);
+}
+
+async function apLeft(page: Page) {
+  const label = await page.locator(".res-ap").getAttribute("aria-label")
+    ?? await page.locator(".res-ap [aria-label]").first().getAttribute("aria-label");
+  return Number(label?.match(/\d+/)?.[0] ?? "0");
+}
+
+async function travelTo(page: Page, room: RegExp) {
+  const hereName = room.source.replace(/^\^/, "").replace(/\\\.$/, "");
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    if (await dismissOverlays(page)) continue;
+    const here = (await page.getByRole("main", { name: /battlefield/ }).getAttribute("aria-label")) ?? "";
+    if (here.startsWith(hereName)) return;
+    if (await apLeft(page) < 1) {
+      await endTurn(page);
+      continue;
+    }
+    const travel = page.getByRole("button", { name: "Travel" });
+    if (!(await travel.isEnabled())) {
+      await endTurn(page);
+      continue;
+    }
+    await travel.click();
+    const map = page.getByRole("dialog", { name: "Castle map" });
+    const dest = map.getByRole("button", { name: room });
+    if (!(await dest.isVisible()) || !(await dest.isEnabled())) {
+      await page.keyboard.press("Escape");
+      await endTurn(page);
+      continue;
+    }
+    const sent = page.waitForResponse((response) => response.url().includes("/commands"), { timeout: 4000 });
+    await dest.click();
+    const moved = await sent.then(() => true).catch(() => false);
+    if (moved) {
+      await expect(map).toHaveCount(0);
+      return;
+    }
+    await page.keyboard.press("Escape");
+    await endTurn(page);
+  }
+  throw new Error(`Could not travel to ${room}`);
+}
+
+async function swing(page: Page) {
+  if (await page.getByRole("button", { name: "Finish", exact: true }).isVisible()) return;
+  if (await dismissOverlays(page)) return;
+  const play = page.locator(".play-prompt").getByRole("button", { name: "Play" });
+  if (await play.isVisible()) {
+    const sent = commandSent(page);
+    await play.click();
+    await acted(page, sent);
+    if (await play.isVisible()) await page.locator(".play-prompt").getByRole("button", { name: "Cancel" }).click();
+    return;
+  }
+  const enemies = await livingEnemies(page);
+  const count = await enemies.count();
+  if (count === 0) return;
+  const hp = Number(await page.locator(".hero-hud").getByRole("meter", { name: "HP" }).getAttribute("aria-valuenow"));
+  const wardBadge = page.locator(".hero-hud .ward-badge b");
+  const ward = (await wardBadge.count()) ? Number(await wardBadge.first().textContent()) : 0;
+  const cards = page.getByRole("group", { name: "Your hand" }).getByRole("button");
+  const labels = await cards.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label") ?? ""));
+  const usable = (label: string) => !label.includes("Unavailable");
+  if (hp <= 8) {
+    const heal = labels.findIndex((label) => usable(label) && /Heal \d+/.test(label));
+    if (heal >= 0) {
+      await press(cards.nth(heal));
+      const sent = commandSent(page);
+      if (await play.isVisible()) await play.click();
+      else await press(cards.nth(heal));
+      await acted(page, sent);
+      return;
+    }
+  }
+  if (ward === 0 && hp <= 6) {
+    const defend = page.getByRole("button", { name: "Defend" });
+    if (await defend.isEnabled()) {
+      await Promise.all([commandSent(page), defend.click()]);
+      return;
+    }
+  }
+  let best = -1;
+  let score = 0;
+  labels.forEach((label, index) => {
+    if (!usable(label)) return;
+    const match = label.match(/Deal (\d+) damage/);
+    const value = match ? Number(match[1]) : 0;
+    if (value > score) {
+      best = index;
+      score = value;
+    }
+  });
+  if (best >= 0) {
+    await press(cards.nth(best));
+    const sent = commandSent(page);
+    if (count > 1) await press(await lowestEnemy(page));
+    else if (await play.isVisible()) await play.click();
+    else await press(cards.nth(best));
+    await acted(page, sent);
+    return;
+  }
+  const strike = page.getByRole("button", { name: "Strike" });
+  if (await strike.isEnabled()) {
+    if (count > 1) {
+      await strike.click();
+      const sent = commandSent(page);
+      await press(await lowestEnemy(page));
+      await acted(page, sent);
+    } else {
+      const sent = commandSent(page);
+      await strike.click();
+      await acted(page, sent);
+    }
+    return;
+  }
+  await endTurn(page);
+}
+
+async function shopOnce(page: Page): Promise<boolean> {
+  const library = page.getByRole("dialog", { name: "The Library" });
+  if (!(await library.isVisible())) {
+    const open = page.getByRole("button", { name: "Open Library" });
+    if (!(await open.isVisible())) return false;
+    await open.click();
+    await expect(library).toBeVisible();
+  }
+  const slots = library.locator(".shelf-slot", { has: library.locator(".buy-btn:not(.is-blocked)", { hasText: "Review purchase" }) });
+  const count = await slots.count();
+  let review = slots.first().locator(".buy-btn");
+  for (let index = 0; index < count; index += 1) {
+    const text = await slots.nth(index).innerText();
+    if (/Deal \d+/.test(text)) {
+      review = slots.nth(index).locator(".buy-btn");
+      break;
+    }
+  }
+  if (!(await review.isVisible())) {
+    await library.getByRole("button", { name: "Leave the Library" }).click();
+    await expect(library).toHaveCount(0);
+    return false;
+  }
+  await review.click();
+  const confirm = page.getByRole("button", { name: /Confirm purchase/ });
+  await expect(confirm).toBeEnabled();
+  await Promise.all([commandSent(page), confirm.click()]);
+  const acquired = page.locator(".acquired");
+  if (await acquired.isVisible()) await acquired.click();
+  return true;
+}
+
+async function takeChamberGift(page: Page) {
+  const story = page.getByRole("button", { name: "Before the chamber" });
+  if (!(await story.isVisible()) || !(await story.isEnabled())) return;
+  await story.click({ timeout: 3000 });
+  const chamber = page.getByRole("dialog", { name: /Before the blossom's chamber/ });
+  if (!(await chamber.isVisible())) return;
+  const breathe = chamber.getByRole("button", { name: /Breathe with it/ });
+  if (await breathe.isEnabled()) await breathe.click({ timeout: 3000 });
+  const confirm = chamber.getByRole("button", { name: "Confirm" });
+  if (!(await confirm.isEnabled())) {
+    await page.keyboard.press("Escape");
+    await expect(chamber).toBeHidden({ timeout: 3000 });
+    return;
+  }
+  const sent = commandSent(page);
+  await confirm.click({ timeout: 3000 });
+  await acted(page, sent);
+}
+
+async function clearFloorOne(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/digital");
+  await page.getByRole("button", { name: "Endless" }).first().click();
+  await page.getByLabel("Seed").fill("climb-orin-9");
+  await page.getByRole("button", { name: "Start the climb" }).click();
+  await page.waitForURL(/\/digital\/[0-9a-f-]+/);
+  await skipIntro(page);
+  let stage: "fight" | "library" | "boss" = "fight";
+  await travelTo(page, /^Floor Fight\./);
+  page.setDefaultTimeout(12_000);
+  for (let guard = 0; guard < 240; guard += 1) {
+    if (await page.getByRole("button", { name: "Finish", exact: true }).isVisible()) return;
+    if (await page.getByRole("dialog", { name: "Defeat" }).isVisible()) {
+      throw new Error(await page.locator(".results-reason").innerText());
+    }
+    if (await dismissOverlays(page)) continue;
+    const room = (await page.getByRole("main", { name: /battlefield/ }).getAttribute("aria-label")) ?? "";
+    if (stage === "fight") {
+      if ((await (await livingEnemies(page)).count()) === 0 && room.startsWith("Floor Fight")) {
+        await travelTo(page, /^Floor 1\./);
+        await takeChamberGift(page);
+        await travelTo(page, /^Floor Library\./);
+        stage = "library";
+      } else await swing(page);
+      continue;
+    }
+    if (stage === "library") {
+      const bought = await shopOnce(page);
+      if (!bought) {
+        await travelTo(page, /^Floor Boss\./);
+        stage = "boss";
+      }
+      continue;
+    }
+    if ((await (await livingEnemies(page)).count()) === 0 && room.startsWith("Floor Boss")) return;
+    await swing(page);
+  }
+  throw new Error("Floor 1 did not reach its checkpoint.");
+}
+
+async function carriedBuild(page: Page) {
+  const hud = page.locator(".hero-hud");
+  const hp = await hud.getByRole("meter", { name: "HP" }).getAttribute("aria-valuenow");
+  const essence = (await hud.locator(".res-essence b").innerText()).trim();
+  const deck = (await hud.locator(".hud-deck span").nth(0).innerText()).trim();
+  const hand = (await hud.locator(".hud-deck span").nth(1).innerText()).trim();
+  const cards = await page.getByRole("group", { name: "Your hand" }).getByRole("button").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label") ?? "").sort());
+  return { hp, essence, deck, hand, cards };
+}
+
+test("a cleared Endless floor can finish into the Book or climb with the same build", async ({ page }) => {
+  test.setTimeout(720_000);
+  await page.goto("/profile");
+  const record = page.locator(".book-stat-block", { has: page.getByRole("heading", { name: "Castle record" }) });
+  await expect(record).toContainText("Endless best");
+  await expect(record).toContainText("None");
+
+  await clearFloorOne(page);
+  await expect(page.getByRole("button", { name: "Finish", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+  await expect(page.getByText(/Floor 1 is clear/)).toBeVisible();
+  const before = await carriedBuild(page);
+  for (const viewport of [{ width: 1280, height: 900 }, { width: 768, height: 1024 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await noOverflow(page);
+    await expect(page.getByRole("button", { name: "Finish", exact: true })).toBeVisible();
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("main", { name: "Floor 2 battlefield" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Finish", exact: true })).toHaveCount(0);
+  const after = await carriedBuild(page);
+  expect(after).toEqual(before);
+  await page.goto("/profile");
+  await expect(record).toContainText("None");
+
+  await clearFloorOne(page);
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Victory" })).toBeVisible();
+  await expect(page.getByText("The party finished on floor 1.")).toBeVisible();
+  await expect(page.getByText("Endless floor 1. A higher floor is kept in the Book of Memories.")).toBeVisible();
+  await expect(page.getByText(/Account XP/)).toHaveCount(0);
+  await page.getByRole("link", { name: "Book of Memories" }).click();
+  await expect(page).toHaveURL(/\/profile/);
+  await expect(record).toContainText("Floor 1");
+  await expect(record.getByText("Floor 1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Adventure History/ }).click();
+  await expect(page.getByText("No adventures are recorded yet.")).toBeVisible();
 });

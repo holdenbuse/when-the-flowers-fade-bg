@@ -216,7 +216,7 @@ test("a playing host can choose how many characters this device plays", async ({
 test("phone menu controls meet the touch target", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  const button = page.getByRole("link", { name: "Create Adventure" });
+  const button = page.getByRole("link", { name: "Tabletop companion" });
   const box = await button.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
   expect(box?.width).toBeGreaterThanOrEqual(44);

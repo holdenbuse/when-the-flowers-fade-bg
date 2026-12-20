@@ -29,6 +29,10 @@ function path(state: GameState, from: string, to: string): string[] {
 }
 
 function destination(state: GameState, player: PlayerState): string | null {
+  if (state.endless) {
+    const rest = state.rooms.find(room => room.id === "floor-quiet");
+    return rest && !rest.restored && !rest.lost ? rest.id : "floor-boss";
+  }
   if (state.finalUnlocked) return state.rooms.find((room) => room.kind === "final")?.id ?? null;
   const goals = state.rooms.filter((room) => room.eligible && !room.restored && !room.lost);
   const ranked = goals
@@ -59,12 +63,14 @@ export function chooseCommand(state: GameState, seatId: string, serial: number, 
   const id = `auto-${serial}`;
   const player = state.players.find((entry) => entry.id === seatId);
   if (!player || player.downed) return null;
+  if (state.endless?.pending) return { id, type: "endless", optionId: "finish" };
   if (state.pending?.kind === "reaction") return accepts(state, { id, type: "pass" }, seatId) ? { id, type: "pass" } : null;
   if (state.pending?.kind === "option" && state.pending.seatId === seatId) {
     if (state.pending.context.type === "record") {
       const keep = state.pending.options.find((entry) => entry.id.startsWith("keep:")) ?? state.pending.options[0];
       if (keep) return { id, type: "answer", optionId: keep.id };
     }
+    if (state.pending.context.type === "bargain") return { id, type: "answer", optionId: state.pending.options[0]!.id };
     const pay = { id, type: "answer" as const, optionId: "pay" };
     if (state.pending.context.type === "pay" && accepts(state, pay, seatId)) return pay;
     return { id, type: "answer", optionId: "fading" };
@@ -139,7 +145,7 @@ export function chooseCommand(state: GameState, seatId: string, serial: number, 
     const command: Command = { id, type: "decide", optionId: "recover" };
     if (accepts(state, command, seatId)) return command;
   }
-  if (accepts(state, { id, type: "restore" }, seatId)) return { id, type: "restore" };
+  if (room?.decision === "pending" && accepts(state, { id, type: "restore" }, seatId)) return { id, type: "restore" };
   if (room?.kind === "library" && foes.length === 0 && player.purchases < 1) {
     const offers = state.market.flatMap((row) => row.offers).sort((a, b) => a.price - b.price);
     for (const offer of offers) {

@@ -1,7 +1,7 @@
 import { addWardEnemy, hurtPlayer, livingEnemies, livingPlayers, say } from "@/digital/engine/ops";
 import type { EnemyState, GameState, MarkKind } from "@/digital/engine/types";
 
-/** Existing boss identities. The prototype does not add a creature or a room. */
+/** Existing boss identities. Entry effects use the existing boss and room. */
 export const INFLUENCE_IDS = ["thorn-matriarch", "green-eclipse", "memory-crown", "execution-bell", "color-eater", "unwritten-queen"] as const;
 
 export type InfluenceId = (typeof INFLUENCE_IDS)[number];
@@ -35,7 +35,7 @@ function drainMana(state: GameState, sourceId: string): number {
 }
 
 /**
- * One disclosed effect for six existing bosses. Public games leave `bossInfluence` unset, and this returns without a log line.
+ * Six bosses have a single entry effect on harder adventures.
  * A second call does nothing. Rooms are not moved.
  */
 export function applyBossInfluence(state: GameState, boss: EnemyState): void {
@@ -46,7 +46,7 @@ export function applyBossInfluence(state: GameState, boss: EnemyState): void {
   const roomId = boss.roomId;
   if (id === "thorn-matriarch") {
     const gained = addWardEnemy(state, boss, 2);
-    say(state, "influence", `Experimental influence: the Thorn Matriarch's bark takes ${gained} more Ward. No new creature appears, and no room moves.`, { sourceId: boss.id, amount: gained });
+    say(state, "influence", `The Thorn Matriarch's bark takes ${gained} more Ward.`, { sourceId: boss.id, amount: gained });
     return;
   }
   if (id === "green-eclipse") {
@@ -54,19 +54,19 @@ export function applyBossInfluence(state: GameState, boss: EnemyState): void {
     const targets = allies.length > 0 ? allies : [boss];
     for (const enemy of targets) enemy.nextDamageBonus += 1;
     const names = targets.map((enemy) => enemy.name).join(", ");
-    say(state, "influence", `Experimental influence: the Green Eclipse's court strikes together. ${names} gain 1 damage on the next damaging action. No room moves.`, { sourceId: boss.id, amount: 1 });
+    say(state, "influence", `The Green Eclipse's court strikes together. ${names} gain 1 damage on the next damaging action.`, { sourceId: boss.id, amount: 1 });
     return;
   }
   if (id === "memory-crown") {
     boss.nextDamageBonus += 1;
-    say(state, "influence", "Experimental influence: the Memory Crown points. Its next damaging action gains 1 damage. No room moves.", { sourceId: boss.id, amount: 1 });
+    say(state, "influence", "The Memory Crown points. Its next damaging action gains 1 damage.", { sourceId: boss.id, amount: 1 });
     return;
   }
   if (id === "execution-bell") {
     const standing = livingPlayers(state, roomId);
     const lowest = standing.reduce<typeof standing[number] | undefined>((best, player) => (!best || player.hp < best.hp ? player : best), undefined);
     if (lowest) hurtPlayer(state, lowest, 1, boss.id);
-    say(state, "influence", `Experimental influence: the Execution Bell finds ${lowest?.name ?? "no one"}, the lowest life, and deals 1 damage. No room moves.`, { sourceId: boss.id, targetId: lowest?.id, amount: 1 });
+    say(state, "influence", `The Execution Bell finds ${lowest?.name ?? "no one"}, the lowest life, and deals 1 damage.`, { sourceId: boss.id, targetId: lowest?.id, amount: 1 });
     return;
   }
   if (id === "color-eater") {
@@ -76,10 +76,10 @@ export function applyBossInfluence(state: GameState, boss: EnemyState): void {
     }
     drainMana(state, boss.id);
     const markNote = eaten > 0 ? ` ${eaten} mark is eaten first.` : " No marks were present to eat.";
-    say(state, "influence", `Experimental influence: the Color Eater strips the room. Each standing hero loses 1 Mana.${markNote} No room moves.`, { sourceId: boss.id, amount: eaten });
+    say(state, "influence", `The Color Eater strips the room. Each standing hero loses 1 Mana.${markNote}`, { sourceId: boss.id, amount: eaten });
     return;
   }
   boss.nextDamageBonus += 1;
   drainMana(state, boss.id);
-  say(state, "influence", "Experimental influence: the Unwritten Queen borrows a blow and empties 1 Mana from each standing hero. She has no separate chronicle, and no room moves.", { sourceId: boss.id, amount: 1 });
+  say(state, "influence", "The Unwritten Queen borrows a blow and empties 1 Mana from each standing hero.", { sourceId: boss.id, amount: 1 });
 }

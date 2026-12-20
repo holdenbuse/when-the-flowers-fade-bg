@@ -45,7 +45,7 @@ function enter(bossId: string, influence: boolean): GameState {
   return play(state, { id: `enter-${bossId}-${influence}`, type: "move", roomId: final.id });
 }
 
-describe("boss influence prototype", () => {
+describe("boss entrance effects", () => {
   it("stays off in a normal game and out of the public view", () => {
     const quiet = createGame(options("influence-off", "thorn-matriarch"));
     expect(quiet.bossInfluence).toBeUndefined();
@@ -71,7 +71,7 @@ describe("boss influence prototype", () => {
     expect(linksOf(thornOn)).toBe(linksOf(thornOff));
     expect(thornOff.enemies.find((enemy) => enemy.boss)?.ward).toBe(4);
     expect(thornOn.enemies.find((enemy) => enemy.boss)?.ward).toBe(6);
-    expect(thornOn.log.some((event) => event.text.includes("no room moves"))).toBe(true);
+    expect(thornOn.log.some((event) => event.type === "influence" && event.text.includes("2 more Ward"))).toBe(true);
 
     const eclipse = enter("green-eclipse", true);
     const court = eclipse.enemies.filter((enemy) => !enemy.boss && enemy.roomId === eclipse.players[0]!.roomId);

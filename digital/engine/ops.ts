@@ -1,3 +1,4 @@
+import { BOSS_TACTICS, TACTICS } from "@/digital/content/boss-tactics";
 import { bossPhase } from "@/content/bosses/hollow-king";
 import { BOSSES } from "@/content/bosses/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
@@ -93,6 +94,13 @@ export function hurtPlayer(state: GameState, player: PlayerState, raw: number, s
   } else {
     say(state, "damage", `${player.name} takes ${hp} damage${absorbed ? ` (${absorbed} absorbed by Ward)` : ""}.`, { targetId: player.id, sourceId, amount: hp, absorbed });
   }
+  // Defend and Ward spells both counter an attack that is completely blocked.
+  const attacker = enemyById(state, sourceId);
+  if (!state.fixture && !state.tutorial && hp === 0 && absorbed > 0 && attacker && !attacker.defeated && state.phase === "enemy") {
+    const counter = player.heroId === "rowan" && !player.passiveSilenced ? 3 : 2;
+    say(state, "counter", `${player.name} blocks the hit and counters for ${counter}.`, { sourceId: player.id, targetId: sourceId, amount: counter });
+    hurtEnemy(state, attacker, counter, player.id);
+  }
   if (player.reflection > 0) {
     const reflected = player.reflection;
     player.reflection = 0;
@@ -111,6 +119,24 @@ export function hurtEnemy(state: GameState, enemy: EnemyState, raw: number, sour
     return { absorbed: 0, hp: 0 };
   }
   let remaining = Math.max(0, raw);
+  const hero = playerById(state, sourceId);
+  if (hero && !state.fixture && !state.tutorial && state.phase === "action" && remaining > 0) {
+    const heavy = enemy.boss || state.rooms.find((room) => room.id === enemy.roomId)?.kind === "elite";
+    const attackers = enemy.attackers ??= [];
+    const marked = Object.values(enemy.marks).some((n) => n > 0);
+    // Repeated unsupported attacks empower a dangerous foe. A mark, Ward,
+    // or taking turns between heroes breaks the chain.
+    if (heavy && attackers.at(-1) === sourceId && !marked && !hero.ward && state.settings.difficulty >= 2 && (enemy.pressure ?? 0) < 2) {
+      enemy.pressure = (enemy.pressure ?? 0) + 1;
+      enemy.nextDamageBonus++;
+      say(state, "pressure", `${enemy.name} readies +1 damage. Alternate heroes, use Ward or mark it before repeating a hit.`, { targetId: enemy.id });
+    }
+    if (marked && attackers.length && !attackers.includes(sourceId) && state.settings.complexity >= 2) {
+      remaining++;
+      say(state, "combo", `${hero.name} follows a companion's mark for 1 extra damage.`, { targetId: enemy.id, sourceId });
+    }
+    if (attackers.at(-1) !== sourceId) attackers.push(sourceId);
+  }
   let absorbed = 0;
   if (!pierce && enemy.ward > 0 && remaining > 0) {
     absorbed = Math.min(enemy.ward, remaining);
@@ -138,7 +164,7 @@ export function hurtEnemy(state: GameState, enemy: EnemyState, raw: number, sour
     enemy.intention = null;
     enemy.marks = { growth: 0, radiance: 0, resonance: 0 };
     say(state, "defeat-enemy", `${enemy.name} is defeated.`, { targetId: enemy.id, sourceId });
-    if (credit) {
+    if (credit && !enemy.summoned) {
       let gained = 0;
       for (const member of state.players) gained += gainEssence(member, ESSENCE_ON_KILL);
       if (gained > 0) say(state, "reward", `The party gains ${ESSENCE_ON_KILL} Essence for defeating ${enemy.name}.`, { amount: ESSENCE_ON_KILL, sourceId: enemy.id });
@@ -204,6 +230,11 @@ export function gainEssence(player: PlayerState, amount: number): number {
   return player.essence - before;
 }
 
+export function fadingLimit(state: GameState) {
+  const base = fadingLimitFor(state.settings.durationRooms);
+  return state.adventure?.modifiers.includes("glass-castle") ? Math.max(6, base - 2) : Math.max(base, state.endless ? 8 + state.endless.floor : 0);
+}
+
 export function changeFading(state: GameState, amount: number, sourceId: string): number {
   let next = amount;
   if (next > 0 && state.fadingShield) {
@@ -228,9 +259,7 @@ export function changeFading(state: GameState, amount: number, sourceId: string)
       }
     }
   }
-  const baseLimit = fadingLimitFor(state.settings.durationRooms);
-  const endlessLimit = state.endless ? 8 + state.endless.floor : 0;
-  const limit = state.adventure?.modifiers.includes("glass-castle") ? Math.max(6, baseLimit - 2) : Math.max(baseLimit, endlessLimit);
+  const limit = fadingLimit(state);
   if (state.fading >= limit && !state.outcome) {
     state.outcome = { kind: "defeat", reason: `Fading reached ${limit}.` };
     state.phase = "result";
@@ -308,6 +337,10 @@ export function closeRoomIfClear(state: GameState, roomId: string): void {
     room.recoveryDone = true;
     for (const player of state.players.filter((entry) => entry.roomId === room.id && entry.downed)) {
       player.downed = false;
+      if (!state.fixture && !state.tutorial && !state.endless && state.settings.difficulty >= 3 && room.kind !== "final") {
+        player.mana = Math.max(0, player.mana - 1);
+        say(state, "fatigue", `${player.name} returns exhausted and loses up to 1 Mana. Rescue during combat avoids this.`, { targetId: player.id });
+      }
       player.hp = Math.ceil(player.maxHp / 2);
       player.cannotActUntil = 0;
       player.combatLocked = true;
@@ -346,6 +379,17 @@ export function closeRoomIfClear(state: GameState, roomId: string): void {
   if (!room.cleared) {
     room.cleared = true;
     state.encountersCleared += 1;
+    if (room.kind === "combat" && !state.fixture) {
+      for (const member of livingPlayers(state, room.id)) {
+        const iid = member.hand.length < HAND_LIMIT ? member.deck.shift() : undefined;
+        if (!iid) continue;
+        member.hand.push(iid);
+        state.cards[iid]!.zone = "hand";
+        say(state, "draw", `${member.name} draws a card for clearing the room.`, { targetId: member.id, amount: 1 });
+        const card = CARD_BY_ID.get(state.cards[iid]!.defId);
+        if (card?.kind === "corruption") applyCorruption(state, member, card);
+      }
+    }
     state.harmony = 0;
     say(state, "harmony", "Harmony fades as the encounter ends.", { sourceId: room.id });
     const mend = longRoadMend(state.settings.durationRooms);
@@ -367,6 +411,18 @@ export function grantRoomReward(state: GameState, room: RoomState): void {
   if (room.rewardClaimed || room.kind === "entrance" || room.kind === "final") return;
   room.rewardClaimed = true;
   if (room.eligible && !room.decision && room.cleared) room.decision = "pending";
+}
+
+/** Display and resolution share the same clock. It advances only in an
+ * occupied final chamber. A dead boss cannot ring the bell for its escorts. */
+export function finalBell(state: GameState, room: RoomState) {
+  if (room.kind !== "final" || state.fixture || state.tutorial || state.training || state.settings.difficulty < 2) return null;
+  const boss = livingEnemies(state, room.id).find(e => e.boss);
+  if (!boss) return null;
+  const difficulty = state.settings.difficulty;
+  const damage = (difficulty >= 4 ? 3 : 2) + (state.players.length >= 4 ? 1 : 0);
+  const period = state.players.length === 1 ? 3 : 2;
+  return { damage, due: period - (room.combatRounds ?? 0) % period, bossId: boss.id };
 }
 
 export function syncBossPhase(state: GameState, enemy: EnemyState): void {
@@ -395,6 +451,8 @@ function phaseRule(bossId: string, index: number): string {
   if (bossId === "hollow-king" && index === 0) return "The first blow each round is answered with Ward.";
   if (bossId === "hollow-king" && index === 1) return "Each standing character will refresh 1 less Mana next round.";
   if (bossId === "hollow-king" && index === 2) return "Innate abilities are silenced while this phase lasts.";
+  const pair = BOSS_TACTICS[bossId];
+  if (pair && index > 0) return TACTICS[pair[index - 1]!] + ".";
   if (index === 0) return "Allies in the room gain 1 Ward.";
   if (index === 1) return "Its next damaging action gains 2 damage.";
   return "Fading advances by 1.";
@@ -410,14 +468,33 @@ function applyBossEntry(state: GameState, enemy: EnemyState, index: number): voi
     }
     return;
   }
-  if (index === 0) {
-    for (const ally of livingEnemies(state, enemy.roomId)) {
-      if (ally.id !== enemy.id) addWardEnemy(state, ally, 1);
-    }
-  } else if (index === 1) {
-    enemy.nextDamageBonus += 2;
-  } else {
-    changeFading(state, 1, enemy.id);
+  const allies = livingEnemies(state, enemy.roomId).filter((unit) => unit.id !== enemy.id);
+  const heroes = livingPlayers(state, enemy.roomId);
+  const exposed = heroes.filter((hero) => !hero.ward);
+  const tactic = BOSS_TACTICS[enemy.defId]?.[index - 1];
+  switch (tactic) {
+    case "bark": addWardEnemy(state, enemy, 3); break;
+    case "cover": for (const ally of allies) addWardEnemy(state, ally, 2); break;
+    case "thorns": enemy.reflection = Math.max(enemy.reflection, 1); break;
+    case "regrow": enemy.regen = 1; enemy.regenDelay = false; break;
+    case "unmake": for (const hero of heroes) hero.ward = Math.max(0, hero.ward - 1); break;
+    case "hunger": for (const hero of exposed) hero.mana = Math.max(0, hero.mana - 1); break;
+    case "toll": for (const hero of exposed) hero.essence = Math.max(0, hero.essence - 1); break;
+    case "echo": enemy.nextDamageBonus++; break;
+    case "strike": enemy.nextDamageBonus += 2; break;
+    case "order": for (const ally of allies) ally.nextDamageBonus++; break;
+    case "dusk": changeFading(state, 1, enemy.id); break;
+    case "hush": for (const hero of exposed) hero.silencePending = true; break;
+    case "prism": enemy.preventNext = true; break;
+    case "snare": for (const hero of exposed) hero.nextDrawPenalty++; break;
+    case "harvest":
+      addWardEnemy(state, enemy, Math.min(3, Object.values(enemy.marks).reduce((a, b) => a + b, 0)));
+      enemy.marks = { growth: 0, radiance: 0, resonance: 0 };
+      break;
+    case "shatter":
+      enemy.nextDamageBonus += Math.min(enemy.ward, 3);
+      enemy.ward = 0;
+      break;
   }
 }
 

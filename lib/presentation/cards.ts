@@ -1,3 +1,4 @@
+import { spellTargets } from "@/digital/content/targets";
 import { CARD_BY_ID } from "@/digital/content/cards";
 import type { CardDef, Step } from "@/digital/engine/types";
 
@@ -146,10 +147,8 @@ export interface Targeting {
 /** Mirrors the engine's own `needsEnemy` test, so the UI asks for the same target the engine will check. */
 export function targetingFor(def: CardDef | undefined | null): Targeting {
   if (!def) return { enemy: false, ally: false, host: false, consumes: false };
-  const enemy = def.kind !== "enchant" && def.kind !== "equipment" && def.steps.some((step) => step.op === "damage" || step.op === "mark" || step.op === "consume" || step.op === "convert" || step.op === "echo" || (step.op === "if-ward" && step.then.some((entry) => entry.op === "damage")));
-  const steps = flatten(def.steps);
-  const ally = def.kind === "action" && steps.some((step) => "to" in step && step.to === "ally");
-  return { enemy, ally, host: def.kind === "enchant", consumes: steps.some((step) => step.op === "consume") };
+  return spellTargets(def);
+
 }
 
 export function defOf(defId: string | undefined | null): CardDef | undefined {

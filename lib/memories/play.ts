@@ -1,3 +1,4 @@
+import { databaseConfigured } from "@/lib/server/db";
 import type { Command, CreateOptions, GameEvent, GameState, HeroId } from "@/digital/engine/types";
 import { buildJournal, journalProfiles } from "@/lib/memories/journal";
 import { crystalArchitectFlag, emptyLedger, isProfileId, observe, sessionKeyOf } from "@/lib/memories/observe";
@@ -64,7 +65,8 @@ export async function noteProgress(input: {
       await tx.saveLedger(ledger);
     });
     return ledger;
-  } catch {
+  } catch (error) {
+    if (databaseConfigured()) throw error;
     return input.ledger;
   }
 }
@@ -110,7 +112,8 @@ async function noteEndlessRecord(input: {
       await tx.saveLedger(next);
     });
     return next;
-  } catch {
+  } catch (error) {
+    if (databaseConfigured()) throw error;
     return input.ledger;
   }
 }
@@ -145,7 +148,8 @@ async function noteCustomRecord(input: {
       await tx.saveLedger(next);
     });
     return next;
-  } catch {
+  } catch (error) {
+    if (databaseConfigured()) throw error;
     return input.ledger;
   }
 }

@@ -97,6 +97,10 @@ export function cueFor(event: PresentedEvent): Cue | null {
     case "summon": return { ...base, kind: "summon", sfx: "intention" };
     case "regen": return { ...base, kind: "regen", sfx: "heal" };
     case "prevent": return { ...base, kind: "prevent", sfx: "ward" };
+    case "counter": return { ...base, kind: "objective", sfx: "ward-break" };
+    case "combo": return { ...base, kind: "objective", sfx: "ward" };
+    case "pressure": return { ...base, kind: "loss", sfx: "intention" };
+    case "influence": return { ...base, kind: "objective", sfx: "boss-phase" };
     case "reward": return { ...base, kind: "reward", sfx: "purchase" };
     case "objective": return { ...base, kind: "objective", sfx: "page" };
     case "loss": return { ...base, kind: "loss", sfx: "fading-up" };

@@ -99,14 +99,13 @@ export function planEnemy(state: GameState, enemy: EnemyState, stream: "ai" | "f
   }
   const def = ENEMIES.find((entry) => entry.id === enemy.defId);
   const boss = state.enemies.find((entry) => entry.id === enemy.id && entry.boss);
-  const phaseActions = boss ? undefined : undefined;
-  void phaseActions;
+
   const pool = (boss ? bossActions(state, enemy) : def?.actions) ?? ["A01"];
   const legal = pool
     .map((actionId) => ({ actionId, ...actionLegal(state, enemy, actionId) }))
     .filter((entry) => entry.ok && (ENEMY_ACTION_BY_ID[entry.actionId]?.gate ?? 1) <= state.settings.difficulty);
-  const fallback = legal.filter((entry) => (ENEMY_ACTION_BY_ID[entry.actionId]?.gate ?? 1) === 1);
-  const options = legal.length > 0 ? legal : fallback;
+  const options = legal;
+  if (!options.length && here(state, enemy).length) options.push({ actionId: "A01", ...actionLegal(state, enemy, "A01") });
   if (options.length === 0) {
     const empty = { actionId: "A01", targetIds: [], global: false, text: "The action fizzles." };
     if (stream === "forecast") enemy.forecast = empty;
@@ -123,9 +122,18 @@ export function planEnemy(state: GameState, enemy: EnemyState, stream: "ai" | "f
     state.rng.forecast = rolled.state;
     chosen = options[rolled.n]!;
   }
+  // Repeated support-only rolls must eventually threaten the party.
+  if (!state.fixture && !state.tutorial && enemy.acted && state.round % 3 === 0 && !ENEMY_ACTION_BY_ID[chosen.actionId]?.dealsDamage && here(state, enemy).length) {
+    chosen = options.find((entry) => ENEMY_ACTION_BY_ID[entry.actionId]?.dealsDamage) ?? { actionId: "A01", ...actionLegal(state, enemy, "A01") };
+  }
   const action = ENEMY_ACTION_BY_ID[chosen.actionId];
   const text = chosen.copiedActionId ? `${action?.name ?? chosen.actionId} → ${ENEMY_ACTION_BY_ID[chosen.copiedActionId]?.name}` : action?.text ?? chosen.actionId;
   let targetIds = chosen.targetIds;
+  if (["A01", "A06", "A07", "A08"].includes(chosen.actionId) && !state.fixture && here(state, enemy).length > 1) {
+    const candidates = here(state, enemy);
+    const slot = (state.round + state.enemies.indexOf(enemy) + (stream === "forecast" ? 1 : 0)) % candidates.length;
+    targetIds = [candidates[slot]!.id];
+  }
   if (chosen.actionId === "A03") targetIds = pickPlayers(state, enemy, 2);
   if (chosen.actionId === "A09") targetIds = pickPlayers(state, enemy, 3);
   const intention = { actionId: chosen.actionId, targetIds, copiedActionId: chosen.copiedActionId, global: Boolean(action?.steps.some((step) => "global" in step && step.global)), text };
@@ -184,7 +192,9 @@ export function presentIntention(state: GameState, plan: { actionId: string; cop
 
 /** Extra damage on difficulties 4–5 and when Fading is already high. 1.5× and 1.75× were not used: a 6-damage intention on 12 HP would skip the chance to answer. */
 function threatBonus(state: GameState): number {
-  let extra = 0;
+  // Blossom should be safer than the higher tiers, even when every legal
+  // intention is a basic attack. Practice fixtures keep their printed values.
+  let extra = state.settings.difficulty === 1 && !state.fixture && !state.tutorial && (state.endless?.floor ?? 1) === 1 && !state.training ? -1 : 0;
   if (state.settings.difficulty >= 4) extra += 1;
   if (state.fading >= 7) extra += 2;
   else if (state.fading >= 4) extra += 1;
@@ -193,7 +203,7 @@ function threatBonus(state: GameState): number {
 
 function runEnemyAction(state: GameState, enemy: EnemyState, actionId: string, targetIds: string[], copied?: string): void {
   const bonus = enemy.nextDamageBonus + threatBonus(state);
-  enemy.nextDamageBonus = 0;
+  if (damageStep(copied ?? actionId)) enemy.nextDamageBonus = 0;
   const hit = (id: string, amount: number, pierce = false) => {
     const player = playerById(state, id);
     if (!player) return;
@@ -311,7 +321,7 @@ function runEnemyAction(state: GameState, enemy: EnemyState, actionId: string, t
   for (const step of action.steps) {
     if (step.op === "damage") {
       const targets = step.to === "all-standing" ? livingPlayers(state) : step.to === "all-standing-here" ? here(state, enemy) : playersOf(state, targetIds);
-      targets.forEach((player, index) => hurtPlayer(state, player, step.n + (index === 0 ? bonus : threatBonus(state)), enemy.id, step.pierce));
+      targets.forEach((player) => hurtPlayer(state, player, step.n + bonus, enemy.id, step.pierce));
     } else if (step.op === "ward" && step.to === "self") addWardEnemy(state, enemy, step.n);
     else if (step.op === "ward" && step.to === "ally") {
       const ally = state.enemies.find((entry) => entry.id === targetIds[0]);
@@ -401,6 +411,7 @@ export function summonFor(state: GameState, enemy: EnemyState): void {
     regenDelay: false,
     barrierRound: 0,
     summonCredit: true,
+    summoned: true,
     answered: false,
     phaseId: "high",
     phasesEntered: [],

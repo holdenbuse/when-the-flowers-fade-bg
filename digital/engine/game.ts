@@ -1,3 +1,5 @@
+import { spellTargets } from "@/digital/content/targets";
+import { branchCastle, revealPassage } from "./routes";
 import { createHash } from "node:crypto";
 import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMIES } from "@/content/enemies/catalog";
@@ -23,6 +25,7 @@ import {
   applyCorruption,
   bindMagicTrigger,
   changeFading,
+  finalBell,
   gainEssence,
   healPlayer,
   hurtEnemy,
@@ -133,8 +136,8 @@ function makeCard(state: GameState, ownerId: string, defId: string, zone: CardIn
 }
 
 function scale(base: number, difficulty: number, players: number, boss: boolean): number {
-  const diff = [1, 1.08, 1.18, 1.3, 1.45][difficulty - 1] ?? 1;
-  const party = boss ? [1, 1.35, 1.75, 2.2, 2.7, 3.2][players - 1] ?? 1 : [1, 1.25, 1.55, 1.9, 2.3, 2.75][players - 1] ?? 1;
+  const diff = [1, 1.07, 1.15, 1.22, 1.3][difficulty - 1] ?? 1;
+  const party = boss ? [0.84, 1.3, 1.75, 2.2, 2.7, 3.2][players - 1] ?? 1 : [0.93, 1.16, 1.4, 1.66, 1.96, 2.22][players - 1] ?? 1;
   return Math.max(1, Math.round(base * diff * party));
 }
 
@@ -154,7 +157,7 @@ function pushEnemy(state: GameState, defId: string, roomId: string, boss = false
   const bossDef = BOSSES.find((entry) => entry.id === defId);
   const name = bossDef?.name ?? def?.name ?? defId;
   const base = hp ?? bossDef?.baseHp ?? def?.baseHp ?? 6;
-  const maxHp = state.fixture ? base : scale(base, state.settings.difficulty, state.players.length, boss);
+  const maxHp = state.fixture || state.tutorial ? base : scale(base, state.settings.difficulty, state.players.length, boss);
   const enemy: EnemyState = {
     id: `e${state.seq}`, defId, name, family: bossDef?.family ?? def?.family ?? "royal", hp: maxHp, maxHp, ward: bossDef?.baseWard ?? 0,
     roomId, boss, minor: Boolean(def?.minor), marks: { growth: 0, radiance: 0, resonance: 0 }, genericMarks: 0, defeated: false,
@@ -196,15 +199,15 @@ function threatFor(kind: RoomKind): RoomState["threat"] {
 function hintFor(kind: RoomKind): string {
   const hints: Partial<Record<RoomKind, string>> = {
     library: "The Library. Open the shelves here. Ending the turn does not open them.",
-    minor: "A smaller encounter.",
-    combat: "A standard encounter.",
-    elite: "A harder encounter. After it is cleared, two treasures wait. Claim one.",
-    sanctuary: "A quiet room. Restore it, or recover at higher complexity.",
-    garden: "A garden. Restore it, or take its comfort at higher complexity.",
-    treasury: "A treasury. Two treasures wait here. Claim one, or restore the room.",
-    discovery: "A discovery. Two treasures wait. Claim one, or restore the room.",
-    research: "Research it before it can be restored.",
-    risk: "A risk with three answers.",
+    minor: "Light resistance. Win to earn Essence and advance the seal.",
+    combat: "Win for Essence and a fresh card for the next fight.",
+    elite: "Break an elite guard for a relic and a restoration.",
+    sanctuary: "Restore to heal each hero here by 2 HP.",
+    garden: "Restore to replenish 1 Mana for each hero here.",
+    treasury: "Choose a treasure or restore the room. Taking a treasure spends this room.",
+    discovery: "Claim one treasure or restore the room. A bargain may await you.",
+    research: "Spend 2 AP on research. Restore to remove 1 Fading.",
+    risk: "Restore safely or take 2 Essence for 1 Fading and lose the room.",
     final: "The final chamber. It opens once enough rooms are restored.",
   };
   return hints[kind] ?? "";
@@ -241,21 +244,7 @@ function buildRooms(state: GameState): void {
       state.rooms[state.rooms.length - 1]!.treasure = { offers: rollTreasure(state, kind), claimed: false };
     }
   }
-  for (let index = 1; index < count; index += 1) connect(state.rooms[index - 1]!, state.rooms[index]!);
-  const hall = state.rooms[0]!;
-  const library = state.rooms.find((room) => room.kind === "library");
-  const fight = state.rooms.find((room) => room.kind === "minor" || room.kind === "combat");
-  const sanctuary = state.rooms.find((room) => room.kind === "sanctuary");
-  const treasury = state.rooms.find((room) => room.kind === "treasury");
-  if (fight) connect(hall, fight);
-  if (library && sanctuary) connect(library, sanctuary);
-  if (library && treasury) connect(library, treasury);
-  if (library && fight) connect(library, fight);
-  for (let index = 1; index < count - 2; index += 2) {
-    const roll = nextInt(state.rng.map, 2);
-    state.rng.map = roll.state;
-    if (roll.n === 0) connect(state.rooms[index]!, state.rooms[index + 2]!);
-  }
+  branchCastle(state);
 }
 
 function rollTreasure(state: GameState, kind: "treasury" | "discovery" | "elite"): string[] {
@@ -585,8 +574,12 @@ function placeEndlessFoes(state: GameState, room: RoomState, bossRoom: boolean):
     const boss = bosses[(floor - 1) % Math.max(1, bosses.length)];
     if (boss) place(boss.id, true);
     const support = supports[0] ?? pool[0];
-    if (support) place(support.id, false);
-    tactic = "the floor boss and a supporter";
+    if (support && (floor > 1 || party > 1 || state.settings.difficulty > 1)) {
+      place(support.id, false);
+      tactic = "the floor boss and a supporter";
+    } else {
+      tactic = "the floor boss alone";
+    }
   } else if (floor % 4 === 0) {
     const leader = [...pool].sort((left, right) => right.budget - left.budget)[0];
     if (leader) place(leader.id, false);
@@ -744,7 +737,7 @@ export function createGame(options: CreateOptions): GameState {
   };
   if (options.adventure) state.adventure = { ...options.adventure, seed: options.adventure.seed || seed };
   if (options.endless) state.endless = { floor: 1, pending: false, ready: [], recovered: false, studied: false };
-  if (options.bossInfluence) state.bossInfluence = true;
+  if (options.bossInfluence ?? (options.settings.difficulty >= 3 && !options.fixture && !options.chamber)) state.bossInfluence = true;
   if (options.training) state.training = options.training;
   state.players = options.seats.map((seat) => blankPlayer(seat, "room-0"));
   if (!options.bossId) {
@@ -881,7 +874,7 @@ function drawTo(state: GameState, player: PlayerState, count: number, overflow: 
 }
 
 function needsEnemy(def: CardDef): boolean {
-  return def.steps.some((step) => step.op === "damage" || step.op === "mark" || step.op === "consume" || step.op === "convert" || step.op === "echo" || (step.op === "if-ward" && step.then.some((entry) => entry.op === "damage")));
+  return spellTargets(def).enemy;
 }
 
 function manaCost(player: PlayerState, def: CardDef): number {
@@ -968,8 +961,7 @@ function runSteps(state: GameState, player: PlayerState, steps: Step[], bag: Bag
       bag.categories.add("Mark");
       say(state, "mark", `${bag.foe.name} receives ${gained} ${step.kind}.`, { targetId: bag.foe.id, amount: gained });
     } else if (step.op === "consume" && bag.foe) {
-      const any = player.id ? false : false;
-      void any;
+
       const used = takeMarks(bag.foe, step.kind, step.upTo);
       if (used > 0) {
         bag.consumed = true;
@@ -1202,6 +1194,10 @@ function afterCard(state: GameState, player: PlayerState, bag: Bag, reaction: bo
   if (player.passiveSilenced) return;
   if (!reaction && player.heroId === "white-prince" && bag.damage > 0 && !player.passiveUsed.prince) {
     player.momentum = Math.min(COUNTER_CAP, player.momentum + 1);
+    if (player.momentum === 3 && !state.fixture && player.ward === 0) {
+      addWardPlayer(state, player, 1);
+      say(state, "ward", "At full Momentum the White Prince gains 1 Ward.", { amount: 1, targetId: player.id });
+    }
     player.passiveUsed.prince = true;
     say(state, "passive", `${player.name} gains 1 Momentum.`, { targetId: player.id, amount: 1 });
   }
@@ -1222,7 +1218,13 @@ function afterCard(state: GameState, player: PlayerState, bag: Bag, reaction: bo
     say(state, "passive", `${player.name} heals the warded ally for 1.`, { targetId: bag.wardTo, amount: 1 });
   }
   if (player.heroId === "orin" && bag.growth > 0) noteSignature(state, player);
-  if (player.heroId === "rowan" && bag.converted > 0) noteSignature(state, player);
+  if (player.heroId === "rowan" && bag.converted > 0) {
+    if (!state.fixture) {
+      const guard = addWardPlayer(state, player, Math.min(2, bag.converted));
+      if (guard) say(state, "ward", `Rowan shapes Resonance into ${guard} Ward.`, { targetId: player.id, amount: guard });
+    }
+    noteSignature(state, player);
+  }
   if (player.heroId === "tilly" && bag.radiance) noteSignature(state, player);
   if (player.heroId === "tilly" && bag.radiance && !player.passiveUsed.tilly) {
     const target = bag.ally ?? player;
@@ -1336,7 +1338,7 @@ function playCard(state: GameState, player: PlayerState, command: Extract<Comman
   if (def.kind === "enchant") {
     const hostId = command.choiceId;
     const host = hostId ? state.cards[hostId] : undefined;
-    if (!host || host.ownerId !== player.id) throw new RuleError("target", "Choose one of your action cards to enchant.");
+    if (!host || host.ownerId !== player.id || !["hand", "deck", "discard"].includes(host.zone) || CARD_BY_ID.get(host.defId)?.kind !== "action") throw new RuleError("target", "Choose one of your action cards to enchant.");
     const attached = Object.values(state.cards).filter((entry) => entry.ownerId === player.id && entry.zone === "attached");
     if (attached.length >= 2) throw new RuleError("cap", "You already have two enchantments.");
     if (attached.some((entry) => entry.attachedTo === host.iid)) throw new RuleError("cap", "That card already has an enchantment.");
@@ -1350,9 +1352,10 @@ function playCard(state: GameState, player: PlayerState, command: Extract<Comman
   }
   const foe = command.enemyId ? state.enemies.find((entry) => entry.id === command.enemyId && !entry.defeated && entry.roomId === player.roomId) : livingEnemies(state, player.roomId)[0];
   if (needsEnemy(def) && !foe) throw new RuleError("target", "There is no legal enemy in the room.");
-  const ally = command.allyId ? playerById(state, command.allyId) : state.players.length === 1 ? player : state.players.find((entry) => entry.id !== player.id && !entry.downed);
+  const ally = command.allyId ? playerById(state, command.allyId) : state.players.length === 1 ? player : state.players.find((entry) => entry.id !== player.id && !entry.downed && entry.roomId === player.roomId);
+  if (spellTargets(def).ally && (!ally || ally.downed || ally.roomId !== player.roomId)) throw new RuleError("target", "Choose a standing ally in this room.");
   if (def.id === "OLD-17") {
-    const intentionEnemy = livingEnemies(state).find((entry) => entry.intention && entry.intention.targetIds.length > 0);
+    const intentionEnemy = livingEnemies(state, player.roomId).find((entry) => entry.intention && !entry.intention.global && entry.intention.targetIds.length === 1 && entry.intention.actionId.startsWith("A"));
     if (!intentionEnemy || !ally || ally.downed || ally.roomId !== player.roomId) throw new RuleError("target", "There is no pending intention to redirect onto an ally here.");
     pay(state, player, def);
     state.pending = { kind: "consent", prompt: `${ally.name}, accept the redirected intention?`, seatIds: [ally.id], answers: {}, context: { type: "redirect", enemyId: intentionEnemy.id, allyId: ally.id, cardIid: inst.iid, refund: { ap: def.ap, mana: def.mana, essence: def.essence } } };
@@ -1371,7 +1374,8 @@ function playCard(state: GameState, player: PlayerState, command: Extract<Comman
     say(state, "ward", `${player.name} gains ${gained} Ward from Momentum.`, { amount: gained, targetId: player.id });
   } else runSteps(state, player, def.steps, bag);
   afterCard(state, player, bag, false);
-  moveZone(state, player, inst.iid, def.exhaust ? "exhausted" : "discard");
+  if (!livingEnemies(state, player.roomId).length) state.harmony = 0;
+  moveZone(state, player, inst.iid, def.exhaust && livingEnemies(state, player.roomId).length ? "exhausted" : "discard");
 }
 
 function resolveForbidden(state: GameState, player: PlayerState, def: CardDef, bag: Bag): void {
@@ -1396,6 +1400,7 @@ function beginFight(state: GameState, roomId: string): void {
   const refresh = economyProfile(state).refreshAp;
   for (const player of state.players.filter((entry) => entry.roomId === roomId && !entry.downed)) {
     player.ap = Math.max(player.ap, refresh);
+    player.rescued = [];
     player.combatLocked = false;
     player.inspectUsed = false;
     player.delayUsed = false;
@@ -1440,7 +1445,8 @@ function spawnRoom(state: GameState, roomId: string): void {
     const party = Math.max(1, state.players.length);
     const minor = room.threat === "minor";
     const elite = room.threat === "elite";
-    const budget = (elite ? 14 : minor ? 5 : 9) + (state.settings.difficulty - 1) * 2 + (party - 1) * (minor ? 3 : 5);
+    const depth = room.position?.y ?? 0;
+    const budget = Math.min(3, Math.floor(depth / 5)) + (elite ? 14 : minor ? 5 : 9) + (state.settings.difficulty - 1) * 2 + (party - 1) * (minor ? 3 : 5);
     const cap = Math.min(5, (minor ? 1 : 2) + Math.floor((party - 1) / 2) + (elite ? 1 : 0));
     let pool = ENEMIES.filter((entry) => entry.family === family);
     if (minor) {
@@ -1483,7 +1489,7 @@ function spawnRoom(state: GameState, roomId: string): void {
 
 function refreshLocks(state: GameState): void {
   const restored = state.rooms.filter((room) => room.eligible && room.restored).length;
-  if (state.libraryDiscovered && restored >= state.restoreGoal && state.encountersCleared >= 1) state.finalUnlocked = true;
+  if (state.libraryDiscovered && restored >= state.restoreGoal && state.encountersCleared >= (state.fightGoal ?? 1)) state.finalUnlocked = true;
   const possible = state.rooms.filter((room) => room.eligible && !room.lost && !room.restored).length;
   if (!state.finalUnlocked && restored + possible < state.restoreGoal && !state.outcome) {
     state.outcome = { kind: "defeat", reason: "The restore goal can no longer be reached." };
@@ -1494,6 +1500,9 @@ function refreshLocks(state: GameState): void {
 
 function enterRoom(state: GameState, player: PlayerState, nextId: string): void {
   if (player.roomId !== nextId) {
+    if (roomOf(state, player.roomId).cleared) {
+      for (const iid of [...player.exhausted]) moveZone(state, player, iid, "discard");
+    }
     if (player.ward > 0) say(state, "ward", `${player.name}'s Ward fades on leaving the room.`, { targetId: player.id, amount: player.ward, sourceId: player.roomId });
     player.ward = 0;
   }
@@ -1507,10 +1516,8 @@ function exploreRefresh(state: GameState): void {
     player.discardedThisRound = false;
     if (!player.downed) player.ap = economyProfile(state).refreshAp;
   }
-  for (const card of Object.values(state.cards)) card.usedThisRound = false;
-  resolveAuto(state, "round");
+  // Exploration restores travel AP only. Equipment and timed magic wait for combat.
   refreshLocks(state);
-  noteMagic(state, "round");
 }
 
 function resolveAuto(state: GameState, when: "round" | "enemy"): void {
@@ -1554,7 +1561,27 @@ function browse(state: GameState, open: boolean): void {
 
 function runEnemyPhase(state: GameState): void {
   state.phase = "enemy";
+  if (!state.fixture && !state.tutorial && !state.training) {
+    for (const room of state.rooms) {
+      if (!livingEnemies(state, room.id).length || !livingPlayers(state, room.id).length) continue;
+      const bell = finalBell(state, room);
+      if (bell?.due === 1) {
+        say(state, "bell", `The final bell rings for ${bell.damage} damage to each hero in the chamber. Ward can block it.`, { sourceId: bell.bossId, amount: bell.damage });
+        for (const hero of livingPlayers(state, room.id)) {
+          if (!livingEnemies(state, room.id).some(e => e.id === bell.bossId)) break;
+          hurtPlayer(state, hero, bell.damage, bell.bossId);
+          if (state.outcome) return;
+        }
+        if (room.cleared) continue;
+      }
+      room.combatRounds = (room.combatRounds ?? 0) + 1;
+      const interval = state.settings.difficulty >= 4 ? 4 : 6;
+      if (room.combatRounds % interval === 0) changeFading(state, 1, room.id);
+      if (state.outcome) return;
+    }
+  }
   resolveAuto(state, "enemy");
+  if (state.outcome) return;
   for (const enemy of livingEnemies(state)) {
     if (enemy.regen > 0 && !enemy.regenDelay) {
       const before = enemy.hp;
@@ -1564,7 +1591,7 @@ function runEnemyPhase(state: GameState): void {
     }
     enemy.regenDelay = false;
   }
-  state.enemyQueue = livingEnemies(state).filter((enemy) => enemy.intention && !enemy.summonCredit).map((enemy) => enemy.id);
+  state.enemyQueue = livingEnemies(state).filter((enemy) => enemy.intention && livingPlayers(state, enemy.roomId).length > 0).map((enemy) => enemy.id);
   for (const enemy of state.enemies) enemy.summonCredit = false;
   stepQueue(state);
 }
@@ -1610,7 +1637,11 @@ function cleanup(state: GameState): void {
   state.harmonyRuleUsed = false;
   state.harmonySupportUsed = false;
   for (const card of Object.values(state.cards)) card.usedThisRound = false;
-  for (const enemy of state.enemies) enemy.answered = false;
+  for (const enemy of state.enemies) {
+    enemy.answered = false;
+    enemy.pressure = 0;
+    enemy.attackers = [];
+  }
   for (const room of state.rooms) {
     if (room.cleared) {
       for (const player of state.players.filter((entry) => entry.roomId === room.id)) {
@@ -1624,10 +1655,11 @@ function cleanup(state: GameState): void {
     return;
   }
   const economy = economyProfile(state);
+  const solo = state.players.length === 1 && !state.fixture && !state.training && !state.tutorial;
   state.round += 1;
   state.phase = "preparation";
   for (const player of state.players) {
-    player.ap = Math.max(0, Math.min(AP_CAP, economy.refreshAp - player.nextApPenalty));
+    player.ap = Math.max(0, Math.min(AP_CAP, economy.refreshAp + (solo ? 1 : 0) - player.nextApPenalty));
     player.mana = Math.max(0, Math.min(MANA_CAP, player.mana + economy.manaRegen - player.nextManaPenalty));
     player.nextApPenalty = 0;
     player.nextManaPenalty = 0;
@@ -1644,6 +1676,7 @@ function cleanup(state: GameState): void {
   }
   state.phase = "intention";
   for (const enemy of livingEnemies(state)) {
+    if (!livingPlayers(state, enemy.roomId).length) continue;
     if (enemy.forecast && actionStill(enemy)) enemy.intention = enemy.forecast;
     else planEnemy(state, enemy, "ai");
     planEnemy(state, enemy, "forecast");
@@ -1673,7 +1706,7 @@ export function roomChoices(state: GameState, roomId: string): { id: "restore" |
   const blocked = !canForfeitRoom(state);
   const rich = state.settings.complexity >= 3;
   const choices: { id: "restore" | "essence" | "recover" | "relic"; label: string; detail: string; legal: boolean; reason?: string }[] = [
-    { id: "restore", label: "Restore", detail: `Counts toward the final chamber (${state.rooms.filter((entry) => entry.eligible && entry.restored).length}/${state.restoreGoal}).`, legal: true },
+    { id: "restore", label: "Restore", detail: `${["sanctuary", "garden", "research"].includes(room.kind) ? room.rewardHint + " " : ""}Counts toward the final chamber (${state.rooms.filter((entry) => entry.eligible && entry.restored).length}/${state.restoreGoal}).`, legal: true },
   ];
   if (rich) {
     choices.push(
@@ -1694,7 +1727,17 @@ function applyRoomDecision(state: GameState, player: PlayerState, room: RoomStat
     room.restored = true;
     room.decision = "restore";
     say(state, "restore", `${player.name} restores ${room.name}.`, { targetId: player.id, sourceId: room.id });
-    if (room.kind === "sanctuary") offerBargain(state, player);
+    revealPassage(state, room);
+    if (room.kind === "sanctuary") {
+      if (!hasMod(state, "endless-night")) for (const ally of livingPlayers(state, room.id)) healPlayer(state, ally, 2, room.id);
+      offerBargain(state, player);
+    }
+    if (room.kind === "garden") for (const ally of livingPlayers(state, room.id)) {
+      if (ally.mana >= MANA_CAP) continue;
+      ally.mana += 1;
+      say(state, "mana", `${ally.name} recovers 1 Mana among the flowers.`, { targetId: ally.id, amount: 1 });
+    }
+    if (room.kind === "research" && state.fading > 0) changeFading(state, -1, room.id);
     noteMagic(state, "restore");
   } else if (optionId === "essence") {
     room.lost = true;
@@ -1720,6 +1763,7 @@ function applyRoomDecision(state: GameState, player: PlayerState, room: RoomStat
     }
     say(state, "reward", `${player.name} claims what ${room.name} was keeping. It will not be restored.`, { targetId: player.id, sourceId: room.id });
   } else throw new RuleError("restore", "That is not a room choice.");
+  if (room.treasure && room.kind !== "elite") room.treasure.claimed = true;
   room.rewardClaimed = true;
   refreshLocks(state);
 }
@@ -1757,6 +1801,7 @@ function answer(state: GameState, player: PlayerState, optionId: string): void {
   if (pending.kind === "reaction") throw new RuleError("pending", "Pass or play a reaction.");
   if (pending.kind === "option") {
     if (pending.seatId !== player.id) throw new RuleError("seat", "Another seat answers this.");
+    if (!pending.options.some((choice) => choice.id === optionId)) throw new RuleError("choice", "Choose one of the offered answers.");
     const context = pending.context;
     state.pending = null;
     if (context.type === "bargain") {
@@ -1776,6 +1821,8 @@ function answer(state: GameState, player: PlayerState, optionId: string): void {
     }
     if (context.type === "pay") {
       if (optionId === "pay") {
+        const total = livingPlayers(state).reduce((sum, seat) => sum + seat[context.res], 0);
+        if (total < context.amount) throw new RuleError("cost", "The party cannot afford this payment. Choose Fading.");
         let left = context.amount;
         for (const seat of livingPlayers(state)) {
           const have = context.res === "essence" ? seat.essence : seat.mana;
@@ -1793,6 +1840,7 @@ function answer(state: GameState, player: PlayerState, optionId: string): void {
   }
   if (pending.kind === "consent") {
     if (!pending.seatIds.includes(player.id)) throw new RuleError("seat", "You are not part of this choice.");
+    if (pending.answers[player.id] || !["yes", "no"].includes(optionId)) throw new RuleError("choice", "Each hero may vote yes or no once.");
     pending.answers[player.id] = optionId === "no" ? "no" : "yes";
     if (pending.seatIds.some((id) => !pending.answers[id])) return;
     const agreed = pending.seatIds.every((id) => pending.answers[id] === "yes");
@@ -1910,6 +1958,7 @@ function chooseStory(state: GameState, player: PlayerState, optionId: string): v
 function finish(state: GameState, player: PlayerState): void {
   if (state.pending) throw new RuleError("pending", "Resolve the current choice first.");
   if (state.phase !== "action" && state.phase !== "library") throw new RuleError("phase", "There is nothing to finish.");
+  if (player.finished || player.downed) throw new RuleError("finished", "This hero has no turn to finish.");
   player.finished = true;
   const blocking = state.players.filter((entry) => !entry.downed && entry.cannotActUntil <= state.round && !entry.finished);
   if (blocking.length === 0) {
@@ -1925,7 +1974,7 @@ function finish(state: GameState, player: PlayerState): void {
 }
 
 function dispatch(state: GameState, command: Command, seatId: string): void {
-  requirePlay(state);
+  if (!(state.paused && command.type === "pause" && !command.paused && !state.outcome)) requirePlay(state);
   const player = actorOf(state, seatId);
   if (command.type === "pause") {
     state.paused = command.paused;
@@ -1943,7 +1992,8 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
   if (command.type === "pass" && state.pending?.kind === "reaction") {
     const pending = state.pending;
     if (!pending.seatIds.includes(player.id)) throw new RuleError("seat", "You have no reaction window.");
-    if (!pending.passed.includes(player.id)) pending.passed.push(player.id);
+    if (pending.passed.includes(player.id)) throw new RuleError("reaction", "You already passed.");
+    pending.passed.push(player.id);
     if (pending.passed.length >= pending.seatIds.length) {
       state.pending = null;
       state.enemyQueue.shift();
@@ -1991,11 +2041,35 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     if (player.ap < 1) throw new RuleError("cost", "Defend costs 1 AP.");
     player.ap -= 1;
     const gained = addWardPlayer(state, player, 1);
+    if (gained && player.heroId === "mira" && !player.passiveSilenced && !player.passiveUsed.mira) {
+      healPlayer(state, player, 1, player.id);
+      player.passiveUsed.mira = true;
+    }
     say(state, "ward", `${player.name} defends for ${gained} Ward.`, { amount: gained, targetId: player.id });
+    return;
+  }
+  if (command.type === "retreat") {
+    fightReady(player, state);
+    const room = roomOf(state, player.roomId);
+    const hall = state.rooms.find(r => r.kind === "entrance");
+    if (!hall || state.endless || state.tutorial || state.training || room.kind === "final" || room.retreated) {
+      throw new RuleError("move", "There is no way back from this fight.");
+    }
+    if (state.players.some(ally => ally.id !== player.id && ally.roomId === room.id)) {
+      throw new RuleError("move", "Retreat is for a lone scout. Stay with your party.");
+    }
+    if (player.ap < 1) throw new RuleError("cost", "Retreat requires at least 1 AP.");
+    room.retreated = true;
+    player.ap = 0;
+    state.harmony = 0;
+    enterRoom(state, player, hall.id);
+    say(state, "move", `${player.name} retreats to the Grand Hall. The enemies keep their wounds.`, { targetId: player.id, sourceId: hall.id });
+    changeFading(state, 2, player.id);
     return;
   }
   if (command.type === "move") {
     ready(player, state);
+    if (livingEnemies(state, player.roomId).length) throw new RuleError("move", "Clear this encounter before moving.");
     const current = roomOf(state, player.roomId);
     if (!current.links.includes(command.roomId)) throw new RuleError("move", "That room is not connected.");
     const next = roomOf(state, command.roomId);
@@ -2009,10 +2083,24 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
     enterRoom(state, player, next.id);
     next.discovered = true;
     if (next.kind === "library") state.libraryDiscovered = true;
+    if (current.kind === "library") {
+      player.purchases = 0;
+      player.evolved = false;
+      player.retiredOnce = false;
+    }
     say(state, "move", `${player.name} enters ${next.name}.`, { targetId: player.id, sourceId: next.id });
     spawnRoom(state, next.id);
-    if (state.endless && (next.id === "floor-way" || next.id === "floor-boss")) beginFight(state, next.id);
-    if (next.kind === "discovery") offerBargain(state, player);
+    if (next.retreated && !next.cleared && livingPlayers(state, next.id).length === 1) {
+      for (const foe of livingEnemies(state, next.id)) {
+        foe.forecast = null;
+        planEnemy(state, foe, "ai");
+      }
+    }
+    if (state.endless && (next.id === "floor-way" || next.id === "floor-boss")) {
+      beginFight(state, next.id);
+      for (const foe of livingEnemies(state, next.id)) if (!foe.intention?.targetIds.length) planEnemy(state, foe, "ai");
+    }
+    if (next.kind === "discovery" && !next.lost) offerBargain(state, player);
     noteMagic(state, "move");
     const occupied = state.players.some((entry) => state.rooms.find((room) => room.id === entry.roomId)?.kind === "library");
     if (!occupied) state.libraryVisitUsed = false;
@@ -2153,17 +2241,31 @@ function dispatch(state: GameState, command: Command, seatId: string): void {
 }
 
 export function applyCommand(state: GameState, command: Command, seatId: string): ApplyResult {
-  const hash = commandHash(command);
+  if (!command.id || command.id.length >= 80 || command.id in Object.prototype) {
+    return { ok: false, state, events: [], error: "idempotency", message: "Invalid action ID." };
+  }
+  const body = commandHash(command);
+  const hash = seatId + ":" + body;
   const prior = state.applied[command.id];
   if (prior) {
-    if (prior !== hash) return { ok: false, state, events: [], error: "idempotency", message: "That command id was already used for a different action." };
+    if (prior !== hash && prior !== body) return { ok: false, state, events: [], error: "idempotency", message: "That command id was already used for a different action." };
     return { ok: true, state, events: [], replayed: true };
   }
-  const next = structuredClone(state);
+  // The log is append-only and receipts are immutable strings. Never deep-clone
+  // the entire history for each action on a long adventure.
+  const next = structuredClone({ ...state, applied: {}, log: [] }) as GameState;
+  next.log = state.log.slice();
   const before = next.nextEvent;
   try {
     dispatch(next, command, seatId);
-    next.applied[command.id] = hash;
+    // A reflection or self-cost can drop the last active hero mid-command.
+    // Nobody is left to click Finish. Respect reactions and outstanding votes.
+    if (next.phase === "action" && !next.pending && !next.outcome && !next.paused && !next.endless?.pending
+        && !next.players.some(p => !p.downed && !p.finished && p.cannotActUntil <= next.round)
+        && next.players.some(p => !p.downed)) {
+      endAction(next);
+    }
+    next.applied = { ...state.applied, [command.id]: hash };
     next.commandCount += 1;
     return { ok: true, state: next, events: next.log.filter((event) => event.n >= before) };
   } catch (error) {
@@ -2318,6 +2420,13 @@ function claimTreasure(state: GameState, player: PlayerState, optionId: string):
   if (!treasure.offers.includes(optionId)) throw new RuleError("treasure", "That is not one of this room's treasures.");
   const def = treasureById(optionId);
   if (!def) throw new RuleError("treasure", "That treasure is not in the catalog.");
+  if (room.kind !== "elite" && !state.endless) {
+    if (room.restored || room.lost || !canForfeitRoom(state)) throw new RuleError("treasure", "Keep this room for restoration.");
+    room.decision = "relic";
+    room.lost = true;
+    room.rewardClaimed = true;
+    refreshLocks(state);
+  }
   treasure.claimed = true;
   grantTreasureEffects(state, player, def.id);
   noteMagic(state, "claim");
@@ -2385,10 +2494,11 @@ export function drawableCount(state: GameState, player: PlayerState): number {
 function retire(state: GameState, player: PlayerState, iid: string): void {
   if (!shelvesOpen(state, player)) throw new RuleError("library", "Only a hero standing in the Library, with no enemies present, can retire a card.");
   ready(player, state);
+  if (!shelvesOpen(state, player)) throw new RuleError("library", "Retire cards in the Library.");
   if (player.retiredOnce) throw new RuleError("retire", "You already retired a card this phase.");
   const inst = state.cards[iid];
   const def = inst ? CARD_BY_ID.get(inst.defId) : undefined;
-  if (!inst || inst.ownerId !== player.id || !def || def.kind === "corruption" || def.kind === "enchant") throw new RuleError("card", "That card cannot be retired.");
+  if (!inst || inst.ownerId !== player.id || !def || !["hand", "deck", "discard"].includes(inst.zone) || def.kind === "equipment" || def.kind === "corruption" || def.kind === "enchant" || Object.values(state.cards).some((card) => card.attachedTo === iid)) throw new RuleError("card", "That card cannot be retired.");
   if (drawableCount(state, player) - 1 < 8) throw new RuleError("deck", "At least 8 drawable action cards must remain.");
   moveZone(state, player, iid, "retired");
   player.retiredOnce = true;

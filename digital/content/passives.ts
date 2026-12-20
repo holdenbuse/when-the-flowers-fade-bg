@@ -26,7 +26,7 @@ export const PASSIVES: Record<HeroId, PassiveDef> = {
   },
   "white-prince": {
     name: "Royal Momentum",
-    text: "Once each combat round, the first time the White Prince deals damage with a card, he gains 1 Momentum, up to 3. Momentum stays until it is spent by a card.",
+    text: "Once each combat round, the first time the White Prince deals damage with a card, he gains 1 Momentum, up to 3. At full Momentum he gains 1 Ward if unprotected. Momentum stays until spent.",
     conditions: "A card he plays deals at least 1 damage.",
     frequency: "Once each combat round.",
     resources: "Momentum, cap 3. It is not refreshed by ending a round.",
@@ -48,7 +48,7 @@ export const PASSIVES: Record<HeroId, PassiveDef> = {
   },
   rowan: {
     name: "Resonant Core",
-    text: "Once each combat round, the first time Rowan converts marks into Resonance, he gains 1 Mana, up to the Mana cap.",
+    text: "Converting marks grants up to 2 Ward. A full block counters for 3. Once each combat round, the first time Rowan converts marks into Resonance, he gains 1 Mana, up to the Mana cap.",
     conditions: "A convert effect moves at least 1 mark into Resonance.",
     frequency: "Once each combat round.",
     resources: "Mana, cap 5 under the current economy.",

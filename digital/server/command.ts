@@ -1,6 +1,6 @@
 import type { Command } from "@/digital/engine/types";
 
-const TYPES = new Set(["play", "strike", "defend", "move", "restore", "decide", "discard", "delay", "progress", "rescue", "finish", "buy", "retire", "evolve", "trigger", "inspect", "react", "pass", "answer", "risk", "cleanse", "gift", "surrender", "continue", "pause", "travel", "unequip", "harmony", "claim", "browse", "story", "endless", "signature", "fusion"]);
+const TYPES = new Set(["retreat", "play", "strike", "defend", "move", "restore", "decide", "discard", "delay", "progress", "rescue", "finish", "buy", "retire", "evolve", "trigger", "inspect", "react", "pass", "answer", "risk", "cleanse", "gift", "surrender", "continue", "pause", "travel", "unequip", "harmony", "claim", "browse", "story", "endless", "signature", "fusion"]);
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 && value.length < 80 ? value : undefined;
@@ -112,7 +112,7 @@ export function parseCommand(body: unknown): { command: Command; seatId: string 
     if (!enemyId) return { error: "Choose an enemy." };
     return { seatId, command: { id, type, enemyId } };
   }
-  if (type === "defend" || type === "restore" || type === "progress" || type === "finish" || type === "inspect" || type === "pass" || type === "surrender" || type === "continue") {
+  if (type === "retreat" || type === "defend" || type === "restore" || type === "progress" || type === "finish" || type === "inspect" || type === "pass" || type === "surrender" || type === "continue") {
     return { seatId, command: { id, type } };
   }
   return { error: "That command is not part of the digital rules." };

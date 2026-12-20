@@ -26,6 +26,7 @@ export function useSession(sessionId: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const failures = useRef(0);
+  const requestNumber = useRef(0);
   const busyRef = useRef(false);
   const lastBody = useRef<string | null>(null);
 
@@ -39,9 +40,12 @@ export function useSession(sessionId: string) {
 
   const load = useCallback(async () => {
     if (busyRef.current) return;
+    const token = ++requestNumber.current;
     try {
       const response = await fetch(`/api/digital/sessions/${sessionId}`, { cache: "no-store" });
       const body = await readJson<Body>(response);
+      if (token !== requestNumber.current) return;
+      if (response.status >= 500) throw new Error("Temporary connection issue");
       if (response.status === 404 || (!response.ok && !body.view)) {
         setConnection("missing");
         setError(body.error?.message ?? "This adventure is not on this server.");
@@ -51,6 +55,7 @@ export function useSession(sessionId: string) {
       setConnection("online");
       if (body.view) accept(body.view);
     } catch {
+      if (token !== requestNumber.current) return;
       failures.current += 1;
       if (failures.current >= 2) setConnection("reconnecting");
     }
@@ -69,16 +74,21 @@ export function useSession(sessionId: string) {
   }, [load]);
 
   const send = useCallback(async (seatId: string | null, command: Record<string, unknown>): Promise<SendResult> => {
-    if (!seatId || busyRef.current) return { ok: false };
+    if (!seatId || busyRef.current || !view) return { ok: false };
+    requestNumber.current += 1;
     busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/digital/sessions/${sessionId}/commands`, {
+      const post = () => fetch(`/api/digital/sessions/${sessionId}/commands`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ seatId, command: { id: `web-${crypto.randomUUID()}`, ...command } }),
+        body: payload,
       });
+      // Reuse the same id if the connection dropped after the server committed.
+      const payload = JSON.stringify({ seatId, command: { ...command, id: `web-${crypto.randomUUID()}` },
+        expected: { count: view.commandCount, generation: view.generation } });
+      const response = await post().catch(post);
       const body = await readJson<Body>(response);
       failures.current = 0;
       setConnection("online");
@@ -98,9 +108,11 @@ export function useSession(sessionId: string) {
       busyRef.current = false;
       setBusy(false);
     }
-  }, [accept, sessionId]);
+  }, [accept, sessionId, view]);
 
   const reset = useCallback(async () => {
+    if (busyRef.current) return;
+    requestNumber.current += 1;
     busyRef.current = true;
     setBusy(true);
     try {

@@ -1,0 +1,251 @@
+id,name,collection,kind,owner,minComplexity,price,ap,mana,essence,timing,text,plain,prepared,runsUsed,plays,foeDamage,healing,ward
+ORI-01,Wild Growth,Starter,action,orin,1,0,1,0,0,action,Deal 2 damage. Apply 2 Growth.,damage mark passive harmony,damage mark passive harmony,523,4272,8535,92,0
+ORI-02,Orin Seed the Wound,Starter,action,orin,1,0,1,0,0,action,Deal 1 damage and apply 1 Growth.,damage mark passive harmony,damage mark passive harmony,523,4011,4161,58,0
+ORI-03,Petalcraft,Starter,action,orin,1,0,1,0,0,action,"Deal 2 damage. You may consume up to 2 Growth, including zero, for +2 damage each.",damage,damage consume harmony,524,4337,18292,1731,0
+ORI-04,Orin Garden Wall,Starter,action,orin,1,0,1,0,0,action,Gain 2 Ward.,ward,ward,403,2346,0,0,4629
+ORI-05,Orin Fresh Cutting,Starter,action,orin,1,0,0,1,0,action,Draw 1.,draw,draw,416,3316,0,0,0
+ORI-06,Orin Living Balm,Starter,action,orin,1,0,0,1,0,action,Heal 3.,heal,heal,392,2320,0,5550,0
+ORI-07,Orin Thorn Lance,Starter,action,orin,1,0,1,1,0,action,"Deal 3 damage, ignoring Ward.",damage,damage,519,3691,11048,110,0
+ORI-08,Orin Blooming Finish,Starter,action,orin,1,0,2,0,0,action,Deal 3 damage and apply 1 Growth.,damage mark passive harmony,damage mark passive harmony,520,4068,12016,216,0
+ORI-09,Orin Deep Root,Personal,action,orin,1,2,1,0,0,action,"Deal 2 damage, apply 2 Growth, and gain 1 Petal.",damage mark passive harmony,damage mark passive harmony,6,17,34,0,0
+ORI-10,Orin Petal Store,Personal,action,orin,1,3,0,1,0,action,Gain 1 Petal and heal 2.,heal,heal,0,0,0,0,0
+ORI-11,Orin Harvest,Personal,action,orin,1,3,1,0,0,action,Consume up to 3 Growth for +2 damage each.,damage fallback,damage consume harmony,0,0,0,0,0
+ORI-12,Orin Briar Cover,Personal,action,orin,1,2,1,0,0,action,Grant an ally 2 Ward and apply 1 Growth.,ward mark passive harmony,ward mark passive harmony,0,0,0,0,0
+ORI-13,Orin Sap,Personal,action,orin,2,2,0,1,0,action,Heal an ally 3.,heal,heal,0,0,0,0,0
+ORI-14,Orin Greenhouse,Personal,action,orin,2,3,0,1,0,action,Draw 1 and gain 1 Petal.,draw,draw,0,0,0,0,0
+ORI-15,Orin Pressed Bloom,Personal,action,orin,2,3,0,0,1,action,Spend 1 Essence to apply 2 Growth.,mark passive harmony,mark passive harmony,0,0,0,0,0
+ORI-16,Orin Thorn Drill,Personal,action,orin,2,3,1,1,0,action,"Deal 3 damage, ignoring Ward, and apply 1 Growth.",damage mark passive harmony,damage mark passive harmony,0,0,0,0,0
+ORI-17,Orin Pollen Cloud,Personal,action,orin,3,4,2,0,0,action,Deal 1 damage to every enemy in the room and apply 1 Growth to the chosen enemy.,damage mark passive harmony,damage mark passive harmony,0,0,0,0,0
+ORI-18,Orin Compost,Personal,action,orin,3,3,1,0,0,action,Convert up to 2 Radiance into Growth and gain 1 Petal.,convert,convert,0,0,0,0,0
+ORI-19,Orin Spent Garden,Personal,action,orin,3,3,1,0,0,action,Deal 4 damage. Exhaust this until the room is cleared.,damage,damage,0,0,0,0,0
+ORI-20,Orin Keeper's Sign,Personal,action,orin,3,4,1,1,0,action,"Deal 2 damage, gain 1 Petal, and gain 1 Ward.",damage ward,damage ward,0,0,0,0,0
+ORI-V01,Wild Growth Evolved,Personal,evolution,orin,1,3,1,0,0,action,Replaces Wild Growth. Deal 2 damage. Apply 2 Growth. Its damage is 4 instead of 2.,damage mark passive harmony,damage mark passive harmony,0,0,0,0,0
+ORI-V02,Orin Seed the Wound Evolved,Personal,evolution,orin,1,3,1,0,0,action,Replaces Orin Seed the Wound. Deal 1 damage and apply 1 Growth. Its damage is 3 instead of 1.,damage mark passive harmony,damage mark passive harmony,0,0,0,0,0
+ORI-V03,Petalcraft Evolved,Personal,evolution,orin,2,3,1,0,0,action,"Replaces Petalcraft. Deal 2 damage. You may consume up to 2 Growth, including zero, for +2 damage each. Its damage is 4 instead of 2.",damage,damage consume harmony,0,0,0,0,0
+ORI-V04,Orin Garden Wall Evolved,Personal,evolution,orin,2,3,1,0,0,action,Replaces Orin Garden Wall. Gain 2 Ward. Its Ward is 3 instead of 2.,ward,ward,0,0,0,0,0
+ROW-01,Rowan First Note,Starter,action,rowan,1,0,1,0,0,action,Deal 2 damage and apply 1 Resonance.,damage mark,damage mark,522,4622,10012,105,0
+ROW-02,Crystal Resonance,Starter,action,rowan,1,0,1,0,0,action,"Convert up to 2 Growth into Resonance, removing only the units that convert. Deal 3 damage.",convert damage,convert damage harmony,522,4441,13304,178,2539
+ROW-03,Rowan Quiet Interval,Starter,action,rowan,1,0,0,1,0,action,Heal 2 and gain 1 Mana.,heal,heal,388,2471,0,3882,0
+ROW-04,Rowan Mark the Chord,Starter,action,rowan,1,0,1,0,0,action,Apply 1 Growth and 1 Resonance.,mark harmony,mark harmony,416,3445,0,0,0
+ROW-05,Rowan Page Turn,Starter,action,rowan,1,0,0,1,0,action,Draw 1.,draw,draw,415,3523,0,0,0
+ROW-06,Rowan Crystal Brace,Starter,action,rowan,1,0,1,0,0,action,Gain 3 Ward.,ward,ward,401,2473,0,0,7070
+ROW-07,Rowan Clear Tone,Starter,action,rowan,1,0,1,1,0,action,"Deal 3 damage, ignoring Ward.",damage,damage,521,4340,13407,256,0
+ROW-08,Rowan Closing Chord,Starter,action,rowan,1,0,2,0,0,action,"Convert up to 1 Growth into Resonance, then deal 3 damage.",convert damage,convert damage harmony,517,4040,12301,150,1844
+ROW-09,Rowan Deep Cut,Personal,action,rowan,1,2,1,0,0,action,Deal 3 damage and apply 1 Resonance.,damage mark,damage mark,0,0,0,0,0
+ROW-10,Rowan Layered Note,Personal,action,rowan,1,2,1,0,0,action,Apply 2 Resonance.,mark,mark,0,0,0,0,0
+ROW-11,Rowan Harvest Tone,Personal,action,rowan,1,3,1,0,0,action,"Consume up to 2 Resonance for +2 damage each, after 1 damage.",damage,damage consume harmony,0,0,0,0,0
+ROW-12,Rowan Cover Tone,Personal,action,rowan,1,2,1,0,0,action,Gain 2 Ward and convert up to 1 Growth into Resonance.,ward convert,ward convert harmony,0,0,0,0,0
+ROW-13,Rowan Mend the Glass,Personal,action,rowan,2,2,0,1,0,action,Heal 4.,heal,heal,0,0,0,0,0
+ROW-14,Rowan Study the Facet,Personal,action,rowan,2,3,1,1,0,action,Draw 1 and gain 1 Mana.,draw,draw,0,0,0,0,0
+ROW-15,Rowan Reserve Crystal,Personal,action,rowan,2,3,0,1,0,action,Gain 1 Essence and 1 Resonance on the enemy.,mark,mark,0,0,0,0,0
+ROW-16,Rowan Needle Tone,Personal,action,rowan,2,3,1,1,0,action,"Deal 4 damage, ignoring Ward.",damage,damage,0,0,0,0,0
+ROW-17,Rowan Room Hum,Personal,action,rowan,3,4,2,0,0,action,Deal 2 damage to every enemy in the room and apply 1 Resonance to the chosen enemy.,damage mark,damage mark,0,0,0,0,0
+ROW-18,Rowan Shift Down,Personal,action,rowan,3,3,1,0,0,action,Convert up to 2 Resonance into Growth.,convert,convert,0,0,0,0,0
+ROW-19,Rowan Spent Chime,Personal,action,rowan,3,3,1,1,0,action,Convert up to 2 Growth into Resonance. Exhaust this until the room is cleared.,convert,convert passive harmony,0,0,0,0,0
+ROW-20,Rowan Signature Tone,Personal,action,rowan,3,4,1,1,0,action,Deal 2 damage and gain 2 Mana.,damage,damage,0,0,0,0,0
+ROW-V01,Rowan First Note Evolved,Personal,evolution,rowan,1,3,1,0,0,action,Replaces Rowan First Note. Deal 2 damage and apply 1 Resonance. Its damage is 4 instead of 2.,damage mark,damage mark,0,0,0,0,0
+ROW-V02,Crystal Resonance Evolved,Personal,evolution,rowan,1,3,1,0,0,action,"Replaces Crystal Resonance. Convert up to 2 Growth into Resonance, removing only the units that convert. Deal 3 damage. Its damage is 5 instead of 3.",convert damage,convert damage harmony,0,0,0,0,0
+ROW-V03,Rowan Quiet Interval Evolved,Personal,evolution,rowan,2,3,0,1,0,action,Replaces Rowan Quiet Interval. Heal 2 and gain 1 Mana. Its healing is 3 instead of 2.,heal,heal,0,0,0,0,0
+ROW-V04,Rowan Mark the Chord Evolved,Personal,evolution,rowan,2,3,1,0,0,action,Replaces Rowan Mark the Chord. Apply 1 Growth and 1 Resonance. Its growth is 2 instead of 1.,mark harmony,mark harmony,0,0,0,0,0
+MIR-01,Lantern Ray,Starter,action,mira,1,0,1,0,0,action,"Grant an ally 2 Ward. In solo play, you qualify.",ward heal passive,ward heal passive,375,1973,0,612,3730
+MIR-02,Aegis Thread,Starter,action,mira,1,0,1,0,0,action,"Grant an ally 3 Ward. In solo play, you qualify.",ward heal passive,ward heal passive,363,1930,0,603,5399
+MIR-03,Mira Soft Glow,Starter,action,mira,1,0,0,1,0,action,Heal 3.,heal,heal,378,2161,0,4560,0
+MIR-04,Mira Lantern Jab,Starter,action,mira,1,0,1,0,0,action,Deal 2 damage.,damage,damage,524,3719,8277,37,0
+MIR-05,Ward Lantern,Starter,action,mira,1,0,1,0,0,action,"If the ally already has Ward, heal 2. Then grant 2 Ward. The Ward check happens before the grant.",ward heal passive,heal ward passive,416,2945,0,3318,5665
+MIR-06,Mira Held Light,Starter,action,mira,1,0,1,0,0,action,Gain 2 Ward.,ward heal passive,ward heal passive,350,1793,0,487,3432
+MIR-07,Mira Needle of Light,Starter,action,mira,1,0,1,1,0,action,"Deal 2 damage, ignoring Ward.",damage,damage,498,3654,8324,82,0
+MIR-08,Mira Gather Close,Starter,action,mira,1,0,1,1,0,action,Heal an ally 2 and grant them 2 Ward.,heal ward passive,heal ward passive,409,2954,0,6526,5695
+MIR-09,Catch the Blow,Personal,action,mira,2,3,0,1,0,reaction,"Reaction. Before damage, grant the attacked character 2 Ward.",reaction enemy-action damage draw round defeat,reaction enemy-action damage draw round defeat,0,0,0,0,0
+MIR-10,Mira Layered Light,Personal,action,mira,1,2,1,0,0,action,Gain 2 Ward and heal 1.,ward heal passive,ward heal passive,0,0,0,0,0
+MIR-11,Mira Harvest Glow,Personal,action,mira,1,3,1,0,0,action,"If the ally has Ward, heal them 3. Then grant 1 Ward.",ward heal passive,heal ward passive,0,0,0,0,0
+MIR-12,Mira Cover the Line,Personal,action,mira,1,2,1,0,0,action,Grant an ally 2 Ward and gain 1 Ward.,ward heal passive,ward heal passive,0,0,0,0,0
+MIR-13,Mira Mend the Ring,Personal,action,mira,2,2,0,1,0,action,Heal an ally 4.,heal,heal,0,0,0,0,0
+MIR-14,Mira Study the Flame,Personal,action,mira,2,3,0,1,0,action,Draw 1 and gain 1 Ward.,draw ward heal passive,draw ward heal passive,0,0,0,0,0
+MIR-15,Mira Reserve Oil,Personal,action,mira,2,3,0,0,1,action,Spend 1 Essence to heal 4.,heal,heal,0,0,0,0,0
+MIR-16,Mira Needle Light,Personal,action,mira,2,3,1,1,0,action,"Deal 2 damage, ignoring Ward, and grant an ally 1 Ward.",damage ward heal passive,damage ward heal passive,0,0,0,0,0
+MIR-17,Mira Room Glow,Personal,action,mira,3,4,2,0,0,action,Deal 1 damage to every enemy in the room and gain 2 Ward.,damage ward heal passive,damage ward heal passive,0,0,0,0,0
+MIR-18,Mira Shift the Lamp,Personal,action,mira,3,3,1,0,0,action,Heal 2 and apply 1 Radiance.,heal mark harmony,heal mark harmony,0,0,0,0,0
+MIR-19,Mira Spent Lantern,Personal,action,mira,3,3,1,0,0,action,Grant an ally 3 Ward. Exhaust this until the room is cleared.,ward heal passive,ward heal passive,0,0,0,0,0
+MIR-23,Shared Bell,Personal,action,mira,2,3,1,0,0,action,"Spend 1 party Harmony, not a personal counter, to heal an ally 3.",harmony heal reward,harmony heal reward,0,0,0,0,0
+MIR-V01,Lantern Ray Evolved,Personal,evolution,mira,1,3,1,0,0,action,"Replaces Lantern Ray. Grant an ally 2 Ward. In solo play, you qualify. Its Ward is 3 instead of 2.",ward heal passive,ward heal passive,0,0,0,0,0
+MIR-V02,Aegis Thread Evolved,Personal,evolution,mira,1,3,1,0,0,action,"Replaces Aegis Thread. Grant an ally 3 Ward. In solo play, you qualify. Its Ward is 4 instead of 3.",ward heal passive,ward heal passive,0,0,0,0,0
+MIR-V03,Mira Soft Glow Evolved,Personal,evolution,mira,2,3,0,1,0,action,Replaces Mira Soft Glow. Heal 3. Its healing is 4 instead of 3.,heal,heal,0,0,0,0,0
+MIR-V04,Mira Lantern Jab Evolved,Personal,evolution,mira,2,3,1,0,0,action,Replaces Mira Lantern Jab. Deal 2 damage. Its damage is 4 instead of 2.,damage,damage,0,0,0,0,0
+TIL-01,Radiant Harmony,Starter,action,tilly,1,0,1,0,0,action,Apply 1 Radiance. Gain 1 Harmony from the card.,mark passive harmony,mark passive harmony,415,3184,0,0,0
+TIL-02,Tilly Pip's Nudge,Starter,action,tilly,1,0,1,0,0,action,Deal 2 damage and gain 1 Ward.,damage ward,damage ward,521,4164,8582,40,4084
+TIL-03,Bright Fallback,Starter,action,tilly,1,0,1,0,0,action,"Consume 1 Radiance to deal 4 damage. If the enemy has no Radiance, deal 2 instead.",damage fallback,damage consume passive harmony,523,4089,11999,445,0
+TIL-04,Tilly Spark Mark,Starter,action,tilly,1,0,1,0,0,action,Apply 1 Radiance and deal 1 damage.,mark damage passive harmony,mark damage passive harmony,522,4206,5351,12,0
+TIL-05,Tilly Giggle Draw,Starter,action,tilly,1,0,0,1,0,action,Draw 1.,draw,draw,420,3395,0,0,0
+TIL-06,Tilly Familiar Hug,Starter,action,tilly,1,0,0,1,0,action,Heal 2 and gain 1 Ward.,heal ward,heal ward,409,2687,0,3136,2580
+TIL-07,Tilly Bright Pin,Starter,action,tilly,1,0,1,1,0,action,"Deal 3 damage, ignoring Ward.",damage,damage,522,4082,12564,97,0
+TIL-08,Tilly Party Trick,Starter,action,tilly,1,0,1,0,0,action,Gain 1 party Harmony and deal 2 damage.,damage,damage,520,4013,8162,63,0
+TIL-09,Tilly Deep Spark,Personal,action,tilly,1,2,1,0,0,action,Deal 2 damage and apply 1 Radiance.,damage mark passive harmony,damage mark passive harmony,0,0,0,0,0
+TIL-10,Tilly Layered Color,Personal,action,tilly,1,2,1,0,0,action,Apply 2 Radiance.,mark passive harmony,mark passive harmony,4,21,0,0,0
+TIL-11,Tilly Harvest Gleam,Personal,action,tilly,1,3,1,0,0,action,Consume up to 2 Radiance for +2 damage each.,damage fallback,damage consume passive harmony,0,0,0,0,0
+TIL-12,Tilly Cover Pip,Personal,action,tilly,1,2,1,0,0,action,Gain 3 Ward and 1 party Harmony.,ward,ward,0,0,0,0,0
+TIL-13,Tilly Mend the Joke,Personal,action,tilly,2,2,0,1,0,action,Heal an ally 3 and apply 1 Radiance.,heal mark passive harmony,heal mark passive harmony,0,0,0,0,0
+TIL-14,Tilly Study the Trick,Personal,action,tilly,2,3,0,1,0,action,Draw 2.,draw,draw,0,0,0,0,0
+TIL-15,Tilly Reserve Confetti,Personal,action,tilly,2,3,1,0,0,action,Gain 1 Harmony and 1 Ward for an ally.,ward,ward,0,0,0,0,0
+TIL-16,Tilly Needle Spark,Personal,action,tilly,2,3,1,1,0,action,"Deal 3 damage, ignoring Ward, and apply 1 Radiance.",damage mark passive harmony,damage mark passive harmony,0,0,0,0,0
+TIL-17,Tilly Room Giggle,Personal,action,tilly,3,4,2,0,0,action,Deal 1 damage to every enemy in the room and gain 1 Harmony.,damage,damage,0,0,0,0,0
+TIL-18,Tilly Shift the Color,Personal,action,tilly,3,3,1,0,0,action,Convert up to 2 Growth into Radiance.,convert,convert,0,0,0,0,0
+TIL-19,Tilly Spent Spark,Personal,action,tilly,3,3,1,0,0,action,Apply 1 Radiance and deal 3 damage. Exhaust this until the room is cleared.,mark damage passive harmony,mark damage passive harmony,0,0,0,0,0
+TIL-20,Tilly Signature Trick,Personal,action,tilly,3,4,1,1,0,action,"Consume 1 Radiance to heal 3 and gain 2 Ward. If there is no Radiance, gain 1 Ward.",fallback heal ward,consume heal ward passive harmony,0,0,0,0,0
+TIL-V01,Radiant Harmony Evolved,Personal,evolution,tilly,1,3,1,0,0,action,Replaces Radiant Harmony. Apply 1 Radiance. Gain 1 Harmony from the card. Its radiance is 2 instead of 1.,mark passive harmony,mark passive harmony,0,0,0,0,0
+TIL-V02,Tilly Pip's Nudge Evolved,Personal,evolution,tilly,1,3,1,0,0,action,Replaces Tilly Pip's Nudge. Deal 2 damage and gain 1 Ward. Its damage is 4 instead of 2.,damage ward,damage ward,0,0,0,0,0
+TIL-V03,Bright Fallback Evolved,Personal,evolution,tilly,2,3,1,0,0,action,"Replaces Bright Fallback. Consume 1 Radiance to deal 4 damage. If the enemy has no Radiance, deal 2 instead. It also grants 1 Ward.",damage fallback ward,damage consume ward passive harmony,0,0,0,0,0
+TIL-V04,Tilly Spark Mark Evolved,Personal,evolution,tilly,2,3,1,0,0,action,Replaces Tilly Spark Mark. Apply 1 Radiance and deal 1 damage. Its radiance is 2 instead of 1.,mark damage passive harmony,mark damage passive harmony,0,0,0,0,0
+WPR-01,Crowned Strike,Starter,action,white-prince,1,0,1,0,0,action,Deal 3 damage. You may consume up to 2 Resonance for +2 damage each.,damage passive,damage consume passive harmony,523,3702,13543,481,474
+WPR-02,Opening Feint,Starter,action,white-prince,1,0,1,0,0,action,Deal 2 damage. Gain 1 Momentum.,damage passive,damage passive,513,3046,6107,28,162
+WPR-03,Riven Guard,Starter,action,white-prince,1,0,1,0,0,action,"If you have Ward before this resolves, deal 5 damage. Otherwise deal 2.",damage passive,damage passive,522,3989,14726,231,1134
+WPR-04,White Cut,Starter,action,white-prince,1,0,1,0,0,action,Deal 4 damage.,damage passive,damage passive,523,3918,15156,184,555
+WPR-05,Royal Advance,Starter,action,white-prince,1,0,0,1,0,action,"Gain 1 Ward for each Momentum you have, up to 3. Momentum is not spent.",ward,ward,389,2122,0,0,5127
+WPR-06,White Royal Brace,Starter,action,white-prince,1,0,1,0,0,action,Gain 3 Ward.,ward,ward,390,1842,0,0,4761
+WPR-07,White Crown Pierce,Starter,action,white-prince,1,0,1,1,0,action,"Deal 3 damage, ignoring Ward.",damage passive,damage passive,523,3561,10683,178,374
+WPR-08,White Measured Finish,Starter,action,white-prince,1,0,2,0,0,action,Deal 4 damage and gain 1 Momentum.,damage passive,damage passive,518,3628,14179,168,732
+WPR-09,White Deep Cut,Personal,action,white-prince,1,2,1,0,0,action,Deal 4 damage and gain 1 Momentum.,damage passive,damage passive,1,3,9,0,0
+WPR-10,White Layered Guard,Personal,action,white-prince,1,2,1,0,0,action,Gain 1 Momentum and 2 Ward.,ward,ward,0,0,0,0,0
+WPR-11,White Harvest Crown,Personal,action,white-prince,1,3,1,0,0,action,Consume up to 2 Resonance for +3 damage each.,damage fallback passive,damage consume passive harmony,0,0,0,0,0
+WPR-12,White Cover the Heir,Personal,action,white-prince,1,2,1,0,0,action,"If you have Ward, deal 4 damage. Otherwise gain 2 Ward.",ward,damage passive,0,0,0,0,0
+WPR-13,White Mend the Cape,Personal,action,white-prince,2,2,0,1,0,action,Heal 3 and gain 1 Momentum.,heal,heal,0,0,0,0,0
+WPR-14,White Study the Duel,Personal,action,white-prince,2,3,0,1,0,action,Draw 1 and gain 1 Momentum.,draw,draw,0,0,0,0,0
+WPR-15,White Reserve Standard,Personal,action,white-prince,2,3,1,0,0,action,Gain 2 Momentum.,,,0,0,0,0,0
+WPR-16,White Needle Crown,Personal,action,white-prince,2,3,1,1,0,action,"Deal 4 damage, ignoring Ward.",damage passive,damage passive,0,0,0,0,0
+WPR-17,White Room Advance,Personal,action,white-prince,3,4,2,0,0,action,Deal 2 damage to every enemy in the room and gain 1 Momentum.,damage passive,damage passive,0,0,0,0,0
+WPR-18,White Shift the Banner,Personal,action,white-prince,3,3,1,0,0,action,Apply 1 Resonance and deal 2 damage.,mark damage passive,mark damage passive,0,0,0,0,0
+WPR-19,White Spent Charge,Personal,action,white-prince,3,3,1,0,0,action,Deal 5 damage. Exhaust this until the room is cleared.,damage passive,damage passive,0,0,0,0,0
+WPR-20,White Signature Advance,Personal,action,white-prince,3,4,0,1,0,action,"Gain 1 Ward for each Momentum, up to 3, and deal 2 damage.",ward damage passive,ward damage passive,0,0,0,0,0
+WPR-V01,Crowned Strike Evolved,Personal,evolution,white-prince,1,3,1,0,0,action,Replaces Crowned Strike. Deal 3 damage. You may consume up to 2 Resonance for +2 damage each. Its damage is 5 instead of 3.,damage passive,damage consume passive harmony,0,0,0,0,0
+WPR-V02,Opening Feint Evolved,Personal,evolution,white-prince,1,3,1,0,0,action,Replaces Opening Feint. Deal 2 damage. Gain 1 Momentum. Its damage is 4 instead of 2.,damage passive,damage passive,0,0,0,0,0
+WPR-V03,Riven Guard Evolved,Personal,evolution,white-prince,2,3,1,0,0,action,"Replaces Riven Guard. If you have Ward before this resolves, deal 5 damage. Otherwise deal 2. It also grants 1 Ward.",damage ward passive,damage ward passive,0,0,0,0,0
+WPR-V04,White Cut Evolved,Personal,evolution,white-prince,2,3,1,0,0,action,Replaces White Cut. Deal 4 damage. Its damage is 6 instead of 4.,damage passive,damage passive,0,0,0,0,0
+ART-01,Arthur Noted Blow,Starter,action,arthur,1,0,1,0,0,action,Deal 3 damage.,damage passive,damage passive,522,4454,13142,202,0
+ART-02,Echo the Minute,Starter,action,arthur,1,0,1,0,0,action,"Reproduce the recorded category in a small way: 3 damage, 3 Ward, 3 healing, or 1 Growth. If nothing is recorded, deal 2. This does not copy a whole card.",damage fallback,damage,522,4134,9939,230,0
+ART-03,Arthur Kept Warmth,Starter,action,arthur,1,0,0,1,0,action,Heal 3.,heal passive,heal option,385,2138,0,5014,0
+ART-04,Arthur Margin Mark,Starter,action,arthur,1,0,1,0,0,action,Apply 1 Growth and deal 1 damage.,mark damage harmony option,mark damage harmony option,523,4490,6077,26,0
+ART-05,Arthur Recall a Page,Starter,action,arthur,1,0,0,1,0,action,Draw 1.,draw,draw,415,2891,0,0,0
+ART-06,Arthur Shield the Line,Starter,action,arthur,1,0,1,0,0,action,Gain 3 Ward.,ward passive,ward option,401,2302,0,0,6476
+ART-07,Arthur Remembered Pierce,Starter,action,arthur,1,0,1,1,0,action,"Deal 3 damage, ignoring Ward.",damage passive,damage passive,517,4162,12717,260,0
+ART-08,Arthur Second Memory,Starter,action,arthur,1,0,1,1,0,action,"Reproduce the recorded category. With nothing recorded, deal 2.",damage fallback,damage,517,3456,8346,221,0
+ART-09,Arthur Deep Record,Personal,action,arthur,1,2,1,0,0,action,Deal 2 damage and apply 1 Growth. Arthur can record either category.,damage mark harmony option,damage mark harmony option,1,1,2,0,0
+ART-10,Arthur Layered Memory,Personal,action,arthur,1,2,1,0,0,action,Apply 1 Growth and gain 2 Ward.,mark ward harmony option,mark ward harmony option,0,0,0,0,0
+ART-11,Arthur Played Back,Personal,action,arthur,1,3,1,0,0,action,"Reproduce the recorded category, then draw 1.",damage fallback draw,damage draw,0,0,0,0,0
+ART-12,Arthur Cover the Page,Personal,action,arthur,1,2,1,0,0,action,Gain 4 Ward.,ward passive,ward option,0,0,0,0,0
+ART-13,Arthur Mend the Margin,Personal,action,arthur,2,2,0,1,0,action,Heal an ally 3.,heal passive,heal option,0,0,0,0,0
+ART-14,Arthur Study the Past,Personal,action,arthur,2,3,0,1,0,action,Draw 1 and heal 1.,draw heal passive,draw heal option,0,0,0,0,0
+ART-15,Arthur Reserve Ink,Personal,action,arthur,2,3,1,0,0,action,Gain 1 Essence and 1 Ward.,ward passive,ward option,0,0,0,0,0
+ART-16,Arthur Needle Memory,Personal,action,arthur,2,3,1,1,0,action,"Deal 3 damage, ignoring Ward, and draw 1.",damage draw passive,damage draw passive,0,0,0,0,0
+ART-17,Arthur Room Recollection,Personal,action,arthur,3,4,2,0,0,action,Deal 2 damage to every enemy in the room and gain 2 Ward.,damage ward option,damage ward option,0,0,0,0,0
+ART-18,Arthur Shift the Story,Personal,action,arthur,3,3,1,0,0,action,Convert up to 1 Growth into Resonance and heal 2.,convert heal option,convert heal harmony option,0,0,0,0,0
+ART-19,Arthur Spent Page,Personal,action,arthur,3,4,1,1,0,action,"Reproduce the recorded category, then exhaust this until the room is cleared.",damage fallback,damage,0,0,0,0,0
+ART-20,Arthur Signature Line,Personal,action,arthur,3,4,1,1,0,action,Deal 2 damage and grant an ally 2 Ward.,damage ward option,damage ward option,0,0,0,0,0
+ART-V01,Arthur Noted Blow Evolved,Personal,evolution,arthur,1,3,1,0,0,action,Replaces Arthur Noted Blow. Deal 3 damage. Its damage is 5 instead of 3.,damage passive,damage passive,0,0,0,0,0
+ART-V02,Echo the Minute Evolved,Personal,evolution,arthur,1,3,1,0,0,action,"Replaces Echo the Minute. Reproduce the recorded category in a small way: 3 damage, 3 Ward, 3 healing, or 1 Growth. If nothing is recorded, deal 2. This does not copy a whole card. It also grants 1 Ward.",damage fallback ward passive,damage ward option,0,0,0,0,0
+ART-V03,Arthur Kept Warmth Evolved,Personal,evolution,arthur,2,3,0,1,0,action,Replaces Arthur Kept Warmth. Heal 3. Its healing is 4 instead of 3.,heal passive,heal option,0,0,0,0,0
+ART-V04,Arthur Margin Mark Evolved,Personal,evolution,arthur,2,3,1,0,0,action,Replaces Arthur Margin Mark. Apply 1 Growth and deal 1 damage. Its growth is 2 instead of 1.,mark damage harmony option,mark damage harmony option,0,0,0,0,0
+OLD-01,Old Long Sight,Starter,action,old-stranger,1,0,1,0,0,action,Deal 2 damage. Gain 1 Fate if you have none.,damage,damage,524,4816,11707,155,0
+OLD-02,Old Steady Road,Starter,action,old-stranger,1,0,0,1,0,action,Heal 3 and gain 1 Ward.,heal ward,heal ward,418,2883,0,4309,2729
+OLD-03,Old Quiet Mercy,Starter,action,old-stranger,1,0,0,1,0,action,Heal 2.,heal,heal,340,1685,0,2218,0
+OLD-04,Unwritten Mercy,Starter,action,old-stranger,1,0,1,0,0,action,"Spend 1 Fate to deal 4 damage. If you have no Fate, gain 1 Mana instead.",,damage,523,4983,12609,135,0
+OLD-05,Old Unwritten Page,Starter,action,old-stranger,1,0,0,1,0,action,Draw 1.,draw,draw,417,3006,0,0,0
+OLD-06,Old Old Coat,Starter,action,old-stranger,1,0,1,0,0,action,Gain 3 Ward.,ward,ward,377,2143,0,0,5962
+OLD-07,Old Part the Veil,Starter,action,old-stranger,1,0,1,1,0,action,"Deal 3 damage, ignoring Ward.",damage,damage,521,4710,14299,170,0
+OLD-08,Old Deferred End,Starter,action,old-stranger,1,0,1,0,0,action,"Spend 1 Fate to deal 5 damage. If you have no Fate, gain 1 Mana.",,damage,522,4890,18111,236,0
+OLD-09,Old Deep Path,Personal,action,old-stranger,1,2,1,0,0,action,"Spend 1 Fate to deal 5 damage. If you have no Fate, deal 2.",damage,damage,1,1,5,0,0
+OLD-10,Old Layered Omen,Personal,action,old-stranger,1,2,1,0,0,action,Gain 1 Fate and 1 Ward.,ward,ward,2,8,0,0,8
+OLD-11,Old Harvest the Future,Personal,action,old-stranger,1,4,1,1,0,action,"Spend 1 Fate to deal 4 damage and draw 1. If you have no Fate, draw 1.",draw,damage draw,0,0,0,0,0
+OLD-12,Old Cover the Road,Personal,action,old-stranger,1,2,1,0,0,action,Gain 2 Ward and 1 Fate.,ward,ward,0,0,0,0,0
+OLD-13,Old Mend the Miles,Personal,action,old-stranger,2,2,0,1,0,action,Heal 4.,heal,heal,0,0,0,0,0
+OLD-14,Old Study the Fork,Personal,action,old-stranger,2,3,0,1,0,action,Draw 1 and gain 1 Fate.,draw,draw,0,0,0,0,0
+OLD-15,Old Reserve Hour,Personal,action,old-stranger,2,3,0,0,1,action,Spend 1 Essence to gain 1 Fate and 1 Mana.,,,0,0,0,0,0
+OLD-16,Old Needle Fate,Personal,action,old-stranger,2,3,1,1,0,action,"Deal 3 damage, ignoring Ward, and gain 1 Fate.",damage,damage,0,0,0,0,0
+OLD-17,Turn Aside,Personal,action,old-stranger,1,3,1,0,0,action,Redirect one pending enemy intention onto a consenting ally in the room. It does nothing else.,consent,consent,0,0,0,0,0
+OLD-18,Old Shift the Hour,Personal,action,old-stranger,3,3,1,0,0,action,Gain 1 Fate and apply 1 Growth.,mark harmony,mark harmony,0,0,0,0,0
+OLD-19,Old Spent Prophecy,Personal,action,old-stranger,3,4,1,0,0,action,"Spend 1 Fate to deal 6 damage. If you have no Fate, gain 1 Fate. Exhaust this until the room is cleared.",,damage,0,0,0,0,0
+OLD-20,Old Signature Mercy,Personal,action,old-stranger,3,4,1,1,0,action,"Spend 1 Fate to heal 4 and gain 2 Ward. If you have no Fate, heal 2.",heal,heal ward,0,0,0,0,0
+OLD-V01,Old Long Sight Evolved,Personal,evolution,old-stranger,1,3,1,0,0,action,Replaces Old Long Sight. Deal 2 damage. Gain 1 Fate if you have none. Its damage is 4 instead of 2.,damage,damage,0,0,0,0,0
+OLD-V02,Old Steady Road Evolved,Personal,evolution,old-stranger,1,3,0,1,0,action,Replaces Old Steady Road. Heal 3 and gain 1 Ward. Its healing is 4 instead of 3.,heal ward,heal ward,0,0,0,0,0
+OLD-V03,Old Quiet Mercy Evolved,Personal,evolution,old-stranger,2,3,0,1,0,action,Replaces Old Quiet Mercy. Heal 2. Its healing is 3 instead of 2.,heal,heal,0,0,0,0,0
+OLD-V04,Unwritten Mercy Evolved,Personal,evolution,old-stranger,2,3,1,0,0,action,"Replaces Unwritten Mercy. Spend 1 Fate to deal 4 damage. If you have no Fate, gain 1 Mana instead. It also grants 1 Ward.",ward,damage ward,0,0,0,0,0
+FND-01,Glass Vial,Foundations,action,,1,2,0,1,0,action,"Heal an ally 3 and gain 1 Ward. In solo play, you qualify as the ally.",heal ward,heal ward,2,2,0,3,2
+FND-02,Petal Ward,Foundations,action,,1,2,1,0,0,action,Gain 2 Ward and apply 1 Growth.,ward mark passive harmony,ward mark passive harmony,13,54,0,6,104
+FND-03,Spare Hour,Foundations,action,,1,2,0,1,0,action,Draw 1 and gain 1 Essence. A draw past the hand limit goes to the discard.,draw,draw,6,34,0,0,0
+FND-04,Briar Needle,Foundations,action,,1,2,1,0,0,action,"Deal 1 damage, apply 1 Radiance, and gain 1 Ward.",damage mark ward harmony,damage mark ward harmony,11,71,62,0,68
+FND-05,Chapel Light,Foundations,action,,1,2,0,1,0,action,Heal an ally 2 and draw 1. You qualify in solo play.,heal draw,heal draw,0,0,0,0,0
+FND-06,Quiet Page,Foundations,action,,1,2,1,0,0,action,Apply 1 Growth and draw 1.,mark draw passive harmony,mark draw passive harmony,11,113,0,0,0
+FND-07,Crown Shard,Foundations,action,,1,3,1,1,0,action,"Deal 2 damage, ignoring Ward, and gain 1 Ward.",damage ward,damage ward,0,0,0,0,0
+FND-08,Ash Coin,Foundations,action,,1,3,0,1,0,action,Gain 1 Essence and 2 Ward.,ward,ward,0,0,0,0,0
+FND-09,Root Bond,Foundations,action,,1,2,1,0,0,action,Grant an ally 1 Ward and apply 1 Radiance.,ward mark harmony,ward mark harmony,6,50,0,18,50
+FND-10,Thorn Step,Foundations,action,,1,3,1,0,0,action,Deal 1 damage to every enemy in the room.,damage,damage,0,0,0,0,0
+FND-11,Well Water,Foundations,action,,1,2,1,0,0,action,Heal 2 and gain 1 Ward.,heal ward,heal ward,8,45,0,57,44
+FND-12,Squire's Oath,Foundations,action,,1,2,1,0,0,action,Apply 1 Radiance and gain 2 Ward.,mark ward harmony,mark ward harmony,6,67,0,0,129
+FND-13,Lens,Foundations,action,,1,2,1,0,0,action,Apply 1 Resonance and gain 1 Mana.,mark,mark,11,25,0,0,0
+FND-14,Heartwood,Foundations,action,,1,3,1,1,0,action,Deal 2 damage and gain 1 Ward.,damage ward,damage ward,0,0,0,0,0
+FND-15,Banner Thread,Foundations,action,,1,3,2,0,0,action,Deal 4 damage.,damage,damage,0,0,0,0,0
+FND-16,Willow Cup,Foundations,action,,1,3,1,0,0,action,Heal an ally 2 and grant them 1 Ward.,heal ward,heal ward,0,0,0,0,0
+ARC-01,Measured Ray,Arcane Archives,action,,2,3,1,0,0,action,"If you already have Ward, deal 4 damage. Otherwise deal 2.",damage,damage,0,0,0,0,0
+ARC-02,Key Change,Arcane Archives,action,,2,3,1,0,0,action,Convert up to 2 Growth into Resonance and gain 2 Ward.,convert ward,convert ward harmony,0,0,0,0,0
+ARC-03,Harvest Note,Arcane Archives,action,,2,3,1,0,0,action,Deal 1 damage. Consume up to 2 Growth for +2 damage each.,damage,damage consume harmony,0,0,0,0,0
+ARC-04,Second Shelf,Arcane Archives,action,,2,4,1,1,0,action,Draw 2.,draw,draw,0,0,0,0,0
+ARC-05,Shared Chord,Arcane Archives,action,,2,3,1,0,0,action,Gain 1 party Harmony and 1 Ward.,ward,ward,0,0,0,0,0
+ARC-06,Double Gleam,Arcane Archives,action,,2,4,1,1,0,action,Deal 1 damage. Consume up to 2 Radiance for +2 damage each.,damage,damage consume harmony,0,0,0,0,0
+ARC-07,Tuning Fork,Arcane Archives,action,,2,3,1,0,0,action,Heal 2 and apply 1 Resonance.,heal mark,heal mark,0,0,0,0,0
+ARC-08,Trade the Hour,Arcane Archives,action,,2,3,0,0,1,action,Spend 1 Essence to gain 2 Mana.,,,0,0,0,0,0
+ARC-09,Two Lanterns,Arcane Archives,action,,2,3,1,0,0,action,"Grant an ally 2 Ward, gain 1 Ward, and apply 1 Radiance.",ward mark harmony,ward mark harmony,0,0,0,0,0
+ARC-10,Piercing Verse,Arcane Archives,action,,2,3,1,0,0,action,"Deal 2 damage, ignoring Ward, and apply 1 Growth.",damage mark passive harmony,damage mark passive harmony,0,0,0,0,0
+ARC-11,Soft Refrain,Arcane Archives,action,,2,4,1,1,0,action,Heal an ally 3 and apply 1 Radiance.,heal mark harmony,heal mark harmony,0,0,0,0,0
+ARC-12,Color Shift,Arcane Archives,action,,2,3,1,0,0,action,Convert up to 2 Radiance into Growth and draw 1.,convert draw,convert draw,0,0,0,0,0
+ARTI-01,Lantern Nail,Artificer's Collection,equipment,,3,4,1,0,0,action,"Equip. Once each round, deal 2 damage.",equip,equip,37,37,0,0,0
+ARTI-02,Bulwark Plate,Artificer's Collection,equipment,,3,4,1,0,0,action,"Equip. Once each round, gain 3 Ward.",equip,equip,0,0,0,0,0
+ARTI-03,Siphon Coil,Artificer's Collection,equipment,,3,4,1,0,0,action,"Equip. Once each round, draw 1.",equip,equip,0,0,0,0,0
+ARTI-04,Mark Brand,Artificer's Collection,equipment,,3,4,1,0,0,action,"Equip. Once each round, deal 1 damage and apply 1 Growth.",equip,equip,0,0,0,0,0
+ARTI-05,Salve Kit,Artificer's Collection,equipment,,3,4,1,0,0,action,"Equip. Once each round, heal 3.",equip,equip,0,0,0,0,0
+ARTI-06,Essence Battery,Artificer's Collection,equipment,,3,5,1,0,0,action,"Equip. Once each round, gain 1 Essence.",equip,equip,0,0,0,0,0
+ARTI-07,Pierce Drill,Artificer's Collection,equipment,,3,5,1,1,0,action,"Equip. Once each round, deal 3 damage, ignoring Ward.",equip,equip,103,113,0,0,0
+ARTI-08,Room Bell,Artificer's Collection,equipment,,3,4,1,0,0,action,"Equip. Once each round, deal 1 damage to every enemy in the room.",equip,equip,0,0,0,0,0
+ARTI-09,Keen Edge,Artificer's Collection,enchant,,3,4,1,0,0,action,"Attach to one of your action cards. That card deals 1 extra damage the next time it is played. One enchantment per card, and only two enchantments in total.",attach,attach,0,0,0,0,0
+ARTI-10,Loaded Spring,Artificer's Collection,action,,3,4,1,0,0,action,Deal 3 damage. Exhaust this until the room is cleared.,damage,damage,0,0,0,0,0
+ARTI-11,Charge Well,Artificer's Collection,action,,3,4,0,1,0,action,Gain 1 Mana and draw 1. Exhaust this until the room is cleared.,draw,draw,0,0,0,0,0
+ARTI-12,Guard Lattice,Artificer's Collection,action,,3,4,1,0,0,action,Gain 2 Ward and apply 1 Resonance. Exhaust this until the room is cleared.,ward mark,ward mark,0,0,0,0,0
+ARTI-13,Prismatic Lens,Artificer's Collection,equipment,,3,5,1,0,0,action,"Equip, 3 charges. Converting a mark stores 1 charge, up to 3. Activate to deal 2 damage plus 1 for each charge, then spend 1 charge.",equip,equip,0,0,0,0,0
+ARTI-14,Living Wreath,Artificer's Collection,equipment,,3,5,1,0,0,action,"Equip. When you consume a mark, gain 2 Ward. This happens once each round.",equip,equip,80,80,0,0,0
+ARTI-15,Familiar's Lantern,Artificer's Collection,equipment,,3,5,1,0,0,action,"Equip. Once each round, draw 1. If you have a Petal, also heal 2.",equip,equip,0,0,0,0,0
+ARTI-16,Royal Standard,Artificer's Collection,equipment,,3,5,1,0,0,action,"Equip. Once each round, if another hero shares your room, deal 3 damage and grant them 2 Ward. Otherwise gain 2 Ward.",equip,equip,90,97,0,0,0
+ARTI-17,Echoing Grimoire,Artificer's Collection,equipment,,3,6,1,1,0,action,"Equip. The next time an action of yours deals damage, this remembers it. Activate once to deal 3 damage from that memory.",equip,equip,0,0,0,0,0
+ARTI-18,Hourglass of Tomorrow,Artificer's Collection,equipment,,3,5,1,0,0,action,"Equip. Once on a later round, gain 1 Mana. It cannot be used on the round it was equipped.",equip,equip,0,0,0,0,0
+ARTI-19,Crystal Reservoir,Artificer's Collection,equipment,,3,5,1,0,0,action,"Equip, 2 charges. At the start of each round after the one it was equipped, gain 1 Mana and spend 1 charge.",equip,equip,10,12,0,0,0
+ARTI-20,Sanctuary Pendant,Artificer's Collection,equipment,,3,5,1,0,0,action,"Equip. At the start of the enemy phase, if you are in that fight, gain 2 Ward.",equip,equip,49,51,0,0,0
+FOR-16,Ash Bargain Fuel,Forbidden Wing,action,,4,4,0,0,0,action,Advance Fading by 1 to gain 3 Essence.,fading,fading,0,0,0,0,0
+FOR-17,Scorched Cut,Forbidden Wing,action,,4,4,1,0,0,action,Deal 4 damage. Advance Fading by 1.,damage fading,damage fading,0,0,0,0,0
+FOR-18,Borrowed Pulse,Forbidden Wing,action,,4,4,0,1,0,action,Heal 5. Advance Fading by 1.,heal fading,heal fading,0,0,0,0,0
+FOR-19,Pale Shield,Forbidden Wing,action,,4,4,1,0,0,action,Gain 4 Ward. Advance Fading by 1.,ward fading,ward fading,0,0,0,0,0
+FOR-20,Two from the Dark,Forbidden Wing,action,,4,5,0,1,0,action,Draw 2. Advance Fading by 1.,draw fading,draw fading,0,0,0,0,0
+FOR-21,Mana Debt,Forbidden Wing,action,,4,4,0,0,0,action,Gain 2 Mana. Advance Fading by 1.,fading,fading,0,0,0,0,0
+FOR-22,Last Light,Forbidden Wing,action,,4,5,1,1,0,action,"Reduce Fading by 1, gain 1 Essence, and heal 2.",fading heal,fading heal,0,0,0,0,0
+LEG-01,Guarded Harvest,Legendary Collection,action,,5,6,1,1,0,action,"With Ward, consume up to 2 Growth for 3 damage each, or deal 2 without Growth. Otherwise apply 2 Growth and gain 2 Ward.",mark ward passive harmony,damage consume harmony,0,0,0,0,0
+LEG-02,Written Edge,Legendary Collection,action,,5,6,1,0,0,action,"Spend 1 Fate to deal 6 damage. If you have no Fate, gain 1 Fate instead.",,damage,0,0,0,0,0
+LEG-03,Chorus Strike,Legendary Collection,action,,5,6,1,0,0,action,Spend 1 party Harmony to deal 5 damage and gain 2 Ward.,harmony damage ward reward,harmony damage ward reward,0,0,0,0,0
+LEG-04,Small Echo,Legendary Collection,action,,5,6,1,0,0,action,"Reproduce the recorded category: 3 damage, 3 Ward, 3 healing, or 1 Growth. With nothing recorded, deal 2. Then gain 2 Ward.",damage fallback ward,damage ward,0,0,0,0,0
+LEG-05,Full Transpose,Legendary Collection,action,,5,6,1,1,0,action,Convert up to 3 Growth into Resonance. Deal 3 damage and gain 2 Harmony.,convert damage,convert damage harmony,0,0,0,0,0
+LEG-06,Prepared Dawn,Legendary Collection,action,,5,8,1,1,0,action,"Deal 3 damage, draw 1, and apply 1 Radiance.",damage draw mark harmony,damage draw mark harmony,0,0,0,0,0
+LEG-07,Open the Hall,Legendary Collection,action,,5,7,2,1,0,action,"Deal 2 damage, ignoring Ward, to every enemy in the room.",damage,damage,0,0,0,0,0
+LEG-08,Keep Them Standing,Legendary Collection,action,,5,6,1,1,0,action,Heal an ally 4 and grant them 2 Ward.,heal ward,heal ward,0,0,0,0,0
+LEG-09,Crowned Tempo,Legendary Collection,action,,5,8,1,0,0,action,"Deal 4 piercing damage and gain 2 Momentum. If already warded, also gain 1 Harmony.",damage,damage,0,0,0,0,0
+LEG-10,Held Breath,Legendary Collection,action,,5,6,0,1,0,action,"Gain 1 Petal, heal 3, draw 1 and reduce Fading by 1.",heal draw fading,heal draw fading,0,0,0,0,0
+LEG-11,Chorus of the Hall,Legendary Collection,action,,5,8,1,1,0,action,Spend 3 party Harmony to deal 8 damage and heal 4.,harmony damage heal reward,harmony damage heal reward,0,0,0,0,0
+LEG-12,Stored Dawn,Legendary Collection,action,,5,8,1,1,0,action,"Spend 1 Fate to deal 8 damage, ignoring Ward. If you have no Fate, gain 2 Fate instead.",,damage,0,0,0,0,0
+FOR-13,Ash Bargain,Forbidden Wing,action,,4,4,1,0,0,action,"Consume 1 mark to reduce Fading by 1. If the enemy has no mark, deal 3 damage and Fading does not change.",damage fallback,fading harmony,0,0,0,0,0
+FOR-14,Pale Tithe,Forbidden Wing,action,,4,4,0,1,0,action,"Consume 1 mark to reduce Fading by 1 and draw 1. If the enemy has no mark, gain 1 Ward instead.",fallback,fading draw harmony,0,0,0,0,0
+FOR-15,Last Petal,Forbidden Wing,action,,4,5,1,0,0,action,"Consume 1 mark to reduce Fading by 1 and heal 2. If the enemy has no mark, deal 2 damage instead.",damage fallback,fading heal harmony,0,0,0,0,0
+COR-01,Wilting,Corruption,corruption,,4,0,0,0,0,action,"On draw, lose 1 HP. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-02,Numb,Corruption,corruption,,4,0,0,0,0,action,"On draw, start next round with 1 fewer Mana. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-03,Snag,Corruption,corruption,,4,0,0,0,0,action,"On draw, discard another card if you have one. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-04,Weight,Corruption,corruption,,4,0,0,0,0,action,"On draw, lose 1 AP this round. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-05,Blur,Corruption,corruption,,4,0,0,0,0,action,"On draw, draw 1 fewer card next round. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-06,Thirst,Corruption,corruption,,4,0,0,0,0,action,"On draw, lose up to 1 Essence. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-07,Crack,Corruption,corruption,,4,0,0,0,0,action,"On draw, lose up to 2 Ward. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-08,Hush,Corruption,corruption,,4,0,0,0,0,action,"On draw, your innate ability is silenced next action phase. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-09,Tangle,Corruption,corruption,,4,0,0,0,0,action,"On draw, lose 1 HP and 1 Ward if you have them. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-10,Debt,Corruption,corruption,,4,0,0,0,0,action,"On draw, your next card costs 1 extra Mana. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-11,Fade,Corruption,corruption,,4,0,0,0,0,action,"On draw, advance Fading by 1. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0
+COR-12,Hollow,Corruption,corruption,,4,0,0,0,0,action,"On draw, heal nothing and lose 2 HP. This is not an ability. It clogs a draw, then waits in the discard. It cannot be retired. Cleansing returns it to the reserve.",on draw,on draw,0,0,0,0,0

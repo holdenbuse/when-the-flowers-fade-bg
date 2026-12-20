@@ -24,15 +24,15 @@ export function phaseLabel(phase: string): string {
   return PHASE_LABEL[phase] ?? phase;
 }
 
-export function FadingMeter({ value }: { value: number }) {
+export function FadingMeter({ value, limit = 10 }: { value: number; limit?: number }) {
   const stage = fadingStage(value);
   return (
-    <div className={`fading-meter stage-${stage.stage}`} role="meter" aria-label={`Fading ${value} of 10. ${stage.label}`} aria-valuemin={0} aria-valuemax={10} aria-valuenow={value} title={stage.label}>
+    <div className={`fading-meter stage-${stage.stage}`} role="meter" aria-label={`Fading ${value} of ${limit}. ${stage.label}`} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={value} title={stage.label}>
       <span className="fading-icon"><Glyph name="fading" size={18} /></span>
       <span className="fading-track">
-        {Array.from({ length: 10 }, (_, index) => <span key={index} className={`fading-pip${index < value ? " on" : ""}${index >= 8 ? " last" : ""}`} />)}
+        {Array.from({ length: 10 }, (_, index) => <span key={index} className={`fading-pip${index < Math.floor(value * 10 / limit) ? " on" : ""}${index >= 8 ? " last" : ""}`} />)}
       </span>
-      <span className="fading-value">{value}<small>/10</small></span>
+      <span className="fading-value">{value}<small>/{limit}</small></span>
     </div>
   );
 }
@@ -56,7 +56,7 @@ export function TopBar({ view, roomName, children }: { view: DigitalView; roomNa
       </div>
       <div className="top-center">
         <RestoreLilies restored={view.restored} goal={view.restoreGoal} finalUnlocked={view.finalUnlocked} />
-        <FadingMeter value={view.fading} />
+        <FadingMeter value={view.fading} limit={view.fadingLimit} />
         <HarmonyCrest value={view.harmony} max={view.harmonyMax} />
       </div>
       <nav className="top-right" aria-label="Game menu">{children}</nav>

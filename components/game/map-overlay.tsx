@@ -41,13 +41,14 @@ const KIND_LABEL: Record<string, string> = {
   unknown: "Unexplored",
 };
 
-export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onClose, seenKey, onFastTravel }: {
+export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onClose, seenKey, onFastTravel, onRetreat }: {
   view: DigitalView;
   currentRoomId: string | null;
   canTravel: boolean;
   onTravel: (roomId: string) => void;
   onClose: () => void;
   seenKey: string;
+  onRetreat?: () => void;
   onFastTravel?: (roomId: string) => void;
 }) {
   const [zoom, setZoom] = useState(1);
@@ -72,10 +73,15 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
   const fogged = view.rooms.filter((room) => !room.discovered && room.links.some((id) => discovered.has(id)));
   const visible = [...view.rooms.filter((room) => room.discovered), ...fogged];
   const visibleIds = new Set(visible.map((room) => room.id));
-  const cols = Math.max(...view.rooms.map((room) => room.x)) + 1;
-  const rows = Math.max(...view.rooms.map((room) => room.y)) + 1;
+  const fighting = view.enemies.some(enemy => !enemy.defeated && enemy.roomId === currentRoomId);
+  const cols = Math.max(...visible.map((room) => room.x)) + 1;
+  const rows = Math.max(...visible.map((room) => room.y)) + 1;
   const pos = (room: Room) => ({ left: `${((room.x + 0.5) / cols) * 100}%`, top: `${((room.y + 0.5) / rows) * 100}%` });
   const current = view.rooms.find((room) => room.id === currentRoomId);
+  useEffect(() => {
+    const node = boardRef.current?.querySelector<HTMLElement>(".is-here");
+    node?.scrollIntoView({ block: "center", inline: "center" });
+  }, [currentRoomId, zoom]);
   const edges: [Room, Room][] = [];
   for (const room of visible) {
     for (const id of room.links) {
@@ -116,6 +122,10 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
       audio().sfx("error");
       return;
     }
+    if (fighting) {
+      setNote("Finish this fight before traveling.");
+      return;
+    }
     if (!canTravel) {
       setNote("Traveling costs 1 AP during your turn.");
       audio().sfx("error");
@@ -132,8 +142,12 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
           <span className="modal-kicker">The enchanted castle</span>
           <h2>Castle Map</h2>
           <span className="map-legend">
+            {!view.endless ? <span><Glyph name="sword" size={14} />{view.encountersCleared}/{view.fightGoal} fights</span> : null}
+            {!view.endless ? <span><Glyph name="book" size={14} />{view.libraryDiscovered ? "Library found" : "Find the Library"}</span> : null}
+            {view.endless ? <span><Glyph name="crown" size={14} />Floor {view.endless.floor} · {view.endless.pending ? "Checkpoint" : "Defeat the floor boss"}</span> : <>
             <span><Glyph name="lily" size={14} />{view.restored}/{view.restoreGoal} restored</span>
             <span><Glyph name={view.finalUnlocked ? "crown" : "lock"} size={14} />{view.finalUnlocked ? "Final chamber open" : "Final chamber sealed"}</span>
+            </>}
           </span>
           <span className="map-zoom">
             <button type="button" className="icon-btn" onClick={() => setZoom((value) => Math.max(0.7, value - 0.15))} aria-label="Zoom out">−</button>
@@ -147,7 +161,7 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
           onWheel={(event) => setZoom((value) => Math.max(0.7, Math.min(1.8, value - event.deltaY * 0.001)))}
           onPointerDown={panStart}
         >
-          <div className="map-canvas" style={{ "--zoom": zoom, backgroundImage: `url(${MAP_BACKDROP})`, minHeight: Math.max(420, rows * 96), minWidth: Math.max(320, cols * 148) } as CSSProperties}>
+          <div className="map-canvas" style={{ "--zoom": zoom, backgroundImage: `url(${MAP_BACKDROP})`, minHeight: Math.max(320, rows * 142 * zoom), minWidth: Math.max(270, cols * 116 * zoom) } as CSSProperties}>
             <svg className="map-edges" viewBox={`0 0 ${cols * 100} ${rows * 100}`} preserveAspectRatio="none" aria-hidden>
               {edges.map(([a, b]) => {
                 const open = a.discovered && b.discovered;
@@ -165,15 +179,19 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
               const foes = room.discovered ? view.enemies.filter((enemy) => enemy.roomId === room.id && !enemy.defeated) : [];
               const boss = foes.some((enemy) => enemy.boss);
               const isNew = room.discovered && seen.size > 0 && !seen.has(room.id);
-              const name = isFog ? (room.kind === "final" ? "A sealed door" : "Unexplored") : room.name;
+              const name = isFog ? (room.kind === "final" && locked ? "A sealed door" : KIND_LABEL[room.kind] ?? "Unexplored") : room.name;
               const preview = isFog && room.preview ? ` ${KIND_LABEL[room.kind] ?? room.kind}. ${room.rewardHint}` : "";
-              const classes = ["map-room", isFog ? "" : `kind-${room.kind}`, isFog ? "" : `fam-${room.family}`, isFog ? "is-fog" : "", isHere ? "is-here" : "", linked ? "is-linked" : "", locked ? "is-locked" : "", !isFog && room.restored ? "is-restored" : "", !isFog && room.lost ? "is-lost" : "", !isFog && room.cleared ? "is-cleared" : "", isNew ? "is-new" : "", linked && canTravel && !locked ? "can-travel" : ""].filter(Boolean).join(" ");
+              const classes = ["map-room", `kind-${room.kind}`, isFog ? "" : `fam-${room.family}`, isFog ? "is-fog" : "", isHere ? "is-here" : "", linked ? "is-linked" : "", locked ? "is-locked" : "", !isFog && room.restored ? "is-restored" : "", !isFog && room.lost ? "is-lost" : "", !isFog && room.cleared ? "is-cleared" : "", isNew ? "is-new" : "", linked && canTravel && !locked && !fighting ? "can-travel" : ""].filter(Boolean).join(" ");
               return (
-                <button key={room.id} type="button" className={classes} style={pos(room)} onClick={() => travel(room)} aria-label={`${name}. ${isFog ? `Not yet explored.${preview}` : `${KIND_LABEL[room.kind] ?? room.kind}. ${room.restored ? "Restored." : room.lost ? "Lost." : room.cleared ? "Clear." : foes.length ? `${foes.length} enemies.` : ""}`}${isHere ? " You are here." : linked ? (locked ? " Sealed." : " Travel for 1 AP.") : ""}`}>
-                  <span className="map-medallion" style={isFog ? undefined : { backgroundImage: `url(${env.src})` }}>
-                    <Glyph name={isFog ? (room.kind === "final" ? "lock" : "eye") : locked ? "lock" : KIND_GLYPH[room.kind] ?? "door"} size={22} />
+                <button key={room.id} type="button" className={classes} style={pos(room)}
+                  onMouseEnter={() => { setNote(null); setPickedId(room.id); }}
+                  onFocus={() => { setNote(null); setPickedId(room.id); }}
+                  title={room.rewardHint} onClick={() => travel(room)} aria-label={`${name}. ${isFog ? `Not yet explored.${preview}` : `${KIND_LABEL[room.kind] ?? room.kind}. ${room.restored ? "Restored." : room.lost ? "Lost." : room.cleared ? "Clear." : foes.length ? `${foes.length} enemies.` : ""}`}${isHere ? " You are here." : linked ? (locked ? " Sealed." : " Travel for 1 AP.") : ""}`}>
+                  <span className="map-medallion" style={{ backgroundImage: `url(${env.src})` }}>
+                    <Glyph name={locked ? "lock" : KIND_GLYPH[room.kind] ?? "door"} size={22} />
                   </span>
                   <span className="map-name">{name}</span>
+                  {isFog && <span className="map-yield">{({ combat: "Card + Essence", minor: "Essence", treasury: "Pick a relic", elite: "Relic + restore", sanctuary: "Heal 2", garden: "+1 Mana", research: "−1 Fading", discovery: "Pick a relic", risk: "Wager", library: "Study spells", final: "Boss" } as Record<string, string>)[room.kind]}</span>}
                   {room.restored ? <span className="map-flag flag-restored"><Glyph name="lily" size={12} /></span> : null}
                   {room.lost ? <span className="map-flag flag-lost"><Glyph name="fading" size={12} /></span> : null}
                   {foes.length ? <span className={`map-flag flag-foes${boss ? " boss" : ""}`}><Glyph name={boss ? "crown" : "sword"} size={12} />{foes.length}</span> : null}
@@ -202,16 +220,23 @@ export function CastleMapOverlay({ view, currentRoomId, canTravel, onTravel, onC
               <div className="map-preview">
                 <span className="map-preview-art" style={{ backgroundImage: `url(${picked.discovered || picked.preview ? env.src : MAP_BACKDROP})` }} />
                 <div>
-                  <b>{picked.discovered ? picked.name : "Unexplored"}</b>
-                  <span>{KIND_LABEL[picked.kind] ?? picked.kind}{picked.discovered && picked.rewardHint ? ` · ${picked.rewardHint}` : ""}</span>
-                  <span>{picked.restored ? "Restored." : picked.lost ? "Lost, still passable." : foes.length ? `${foes.length} ${foes.some((enemy) => enemy.boss) ? "foes, including a boss" : "foes"}.` : picked.discovered ? "Quiet." : "Hidden until someone enters."}</span>
+                  <b>{picked.discovered ? picked.name : KIND_LABEL[picked.kind]}</b>
+                  <span>{KIND_LABEL[picked.kind] ?? picked.kind}{picked.rewardHint ? ` · ${picked.rewardHint}` : ""}</span>
+                  <span>{picked.restored ? "Restored." : picked.lost ? "Lost, still passable." : foes.length ? `${foes.length} ${foes.some((enemy) => enemy.boss) ? "foes, including a boss" : "foes"}.` : picked.discovered ? "Quiet." : "Details revealed on entry."}</span>
                   {picked.treasures.length ? <span>{picked.treasures.length} unclaimed {picked.treasures.length === 1 ? "treasure" : "treasures"}.</span> : null}
                   {note ? <span role="status">{note}</span> : <span>{linked ? "Travel costs 1 AP." : picked.id === currentRoomId ? "You are here." : "Not connected to your room."}</span>}
                 </div>
               </div>
             );
           })()}
-          {onFastTravel ? (
+          {onRetreat && fighting ? <div className="travel-confirm">
+            {confirmId === "retreat" ? <>
+              Return to the Hall for all remaining AP and +2 Fading. Enemies keep their wounds. Once per fight.
+              <button type="button" className="act-btn" disabled={!canTravel} onClick={onRetreat}>Confirm retreat</button>
+              <button type="button" className="act-btn" onClick={() => setConfirmId(null)}>Stay</button>
+            </> : <button type="button" className="act-btn" disabled={!canTravel} onClick={() => setConfirmId("retreat")}>Retreat · +2 Fading</button>}
+          </div> : null}
+          {onFastTravel && !fighting ? (
             <span className="gear-row">
               {view.rooms.filter((room) => room.discovered && (room.kind === "entrance" || room.kind === "library") && room.id !== currentRoomId).map((room) => (
                 confirmId === room.id ? (

@@ -4,10 +4,12 @@ export function enemyCode(artKey: string): string {
   return artKey.replace(/^enemy-/, "").toUpperCase();
 }
 
+const available = new Set((process.env.NEXT_PUBLIC_CASTLE_SPRITES ?? "").split(","));
+
 /** Cut-out figure for the side-view stage. */
-export function enemySprite(enemy: { artKey: string; defId: string; boss: boolean }): string {
-  if (enemy.boss) return `/art/boss-sprites/${enemy.defId}.webp`;
-  return `/art/enemy-sprites/${enemyCode(enemy.artKey)}.webp`;
+export function enemySprite(enemy: { artKey: string; defId: string; boss: boolean }): string | null {
+  const path = enemy.boss ? `/art/boss-sprites/${enemy.defId}.webp` : `/art/enemy-sprites/${enemyCode(enemy.artKey)}.webp`;
+  return available.has(path) ? path : null;
 }
 
 /** Full illustration with its own background, used for intros and the codex. */

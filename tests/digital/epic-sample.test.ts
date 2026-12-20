@@ -5,17 +5,17 @@ import { runSeed } from "@/digital/sim/policy";
 import type { HeroId } from "@/digital/engine/types";
 
 describe("epic matched seeds", () => {
-  it("keeps the shorter tiers and records the epic mend on the same seeds", () => {
+  it("preserves the tuned castle results on all 750 matched seeds", () => {
     const difficulties = [1, 2, 3, 4, 5] as const;
     const complexities = [1, 2, 3, 4, 5] as const;
     const durations = [4, 6, 10, 15, 20] as const;
     const parties = [1, 2, 3, 4, 5, 6] as const;
     const expected: Record<number, { wins: number; losses: number }> = {
-      4: { wins: 129, losses: 21 },
-      6: { wins: 95, losses: 55 },
+      4: { wins: 115, losses: 35 },
+      6: { wins: 68, losses: 82 },
       10: { wins: 34, losses: 116 },
-      15: { wins: 31, losses: 119 },
-      20: { wins: 30, losses: 120 },
+      15: { wins: 27, losses: 123 },
+      20: { wins: 23, losses: 127 },
     };
     const tally = new Map<number, { wins: number; losses: number; cutoffs: number }>();
     for (const duration of durations) tally.set(duration, { wins: 0, losses: 0, cutoffs: 0 });

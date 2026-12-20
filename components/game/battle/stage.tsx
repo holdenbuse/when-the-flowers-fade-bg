@@ -104,6 +104,7 @@ export function EnemyFigure({ enemy, index, count, target, focused, acting, onPi
   onFocus?: (on: boolean) => void;
 }) {
   const [broken, setBroken] = useState(false);
+  const sprite = enemySprite(enemy);
   const kind = intentKind(enemy.intention, enemy.intentionGlobal);
   const number = intentNumber(enemy.intention);
   const classes = ["enemy-fig", enemy.boss ? "is-boss" : "", enemy.defeated ? "is-defeated" : "", target ? `target-${target}` : "", focused ? "is-focused" : "", acting ? "is-acting" : ""].filter(Boolean).join(" ");
@@ -119,11 +120,11 @@ export function EnemyFigure({ enemy, index, count, target, focused, acting, onPi
         </span>
       ) : null}
       <span className="fig-shadow" aria-hidden />
-      {broken ? (
+      {broken || !sprite ? (
         <span className="enemy-frame" style={{ backgroundImage: `url(${enemyIllustration(enemy)})` }} aria-hidden />
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
-        <img className="fig-sprite" src={enemySprite(enemy)} alt="" draggable={false} onError={() => setBroken(true)} />
+        <img className="fig-sprite" src={sprite} alt="" draggable={false} onError={() => setBroken(true)} />
       )}
       <span className="fig-plate">
         <span className="fig-name">{enemy.name}</span>

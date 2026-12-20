@@ -84,11 +84,11 @@ test("the party spotlight sits below the roster for every hero", async ({ page }
   await page.getByRole("radio", { name: "0" }).click();
   await expect(page.getByRole("radio", { name: "0" })).toHaveAttribute("aria-checked", "true");
   await tilly.hover();
-  await page.screenshot({ path: "/opt/cursor/artifacts/party-spotlight-desktop.png", fullPage: true });
+  await page.screenshot({ path: "test-results/party-spotlight-desktop.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await tilly.scrollIntoViewIfNeeded();
   await page.locator(".setup-party .hero-spotlight").scrollIntoViewIfNeeded();
-  await page.screenshot({ path: "/opt/cursor/artifacts/party-spotlight-phone.png", fullPage: true });
+  await page.screenshot({ path: "test-results/party-spotlight-phone.png", fullPage: true });
 });
 
 test("the multiplayer lobby keeps its own spotlight column", async ({ page }) => {
@@ -106,7 +106,7 @@ test("the multiplayer lobby keeps its own spotlight column", async ({ page }) =>
     return spot.left >= roster.right - 8 && spot.top < roster.bottom;
   });
   expect(placed).toBe(true);
-  await page.screenshot({ path: "/opt/cursor/artifacts/lobby-spotlight-desktop.png" });
+  await page.screenshot({ path: "test-results/lobby-spotlight-desktop.png" });
 });
 
 async function playLesson(page: Page, label: "desktop" | "phone") {
@@ -127,7 +127,7 @@ async function playLesson(page: Page, label: "desktop" | "phone") {
   const coachBox = await coach.boundingBox();
   const travel = await page.getByRole("button", { name: "Travel" }).boundingBox();
   expect(coachBox && travel && travel.y >= coachBox.y + coachBox.height - 2).toBe(true);
-  await page.screenshot({ path: `/opt/cursor/artifacts/tutorial-first-${label}.png` });
+  await page.screenshot({ path: `test-results/tutorial-first-${label}.png` });
 
   await press(page, "Travel");
   await page.getByRole("button", { name: /Minor encounter/ }).click();
@@ -171,7 +171,7 @@ async function playLesson(page: Page, label: "desktop" | "phone") {
   await restored;
   await expect(page.getByRole("dialog", { name: "Lesson complete" })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Lesson complete" })).toContainText("Book of Memories does not record it");
-  await page.screenshot({ path: `/opt/cursor/artifacts/tutorial-complete-${label}.png` });
+  await page.screenshot({ path: `test-results/tutorial-complete-${label}.png` });
   await page.getByRole("link", { name: "Return to the menu" }).click();
   await page.waitForURL(/\/$/);
 }

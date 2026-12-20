@@ -174,7 +174,8 @@
 .resume-party img, .save-party img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 2px solid var(--g-gold); margin-left: -10px; background: #120a1a; }
 .resume-party img:first-child, .save-party img:first-child { margin-left: 0; }
 .menu-foot { grid-area: foot; position: relative; z-index: 1; display: flex; gap: 10px; font-size: 0.86rem; color: var(--parchment-300); }
-.menu-foot a { color: var(--parchment-200); }
+.menu-foot { align-items: center; }
+.menu-foot a { display: inline-flex; align-items: center; min-height: 44px; color: var(--parchment-200); }
 .save-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .save-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(224, 189, 116, 0.2); }
 .save-row.is-over { opacity: 0.7; }
@@ -475,3 +476,48 @@
 .beast.is-sealed { grid-template-rows: 150px auto; opacity: 0.75; }
 .beast-seal { display: grid; place-items: center; height: 150px; color: rgba(255, 155, 214, 0.6); background: radial-gradient(circle, rgba(80, 30, 60, 0.8), rgba(14, 8, 22, 0.95)); }
 @media (max-width: 640px) { .beast.is-sealed, .beast-seal { grid-template-rows: 110px auto; height: 110px; } }
+
+/* Keep the alternate ways to play inside the same illustrated setup frame. */
+.setup > .chamber-form {
+  grid-area: stage;
+  width: min(100%, 860px);
+  max-width: none;
+  justify-self: center;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(16px, 3vw, 36px);
+  color: #f4e6cc;
+  background: radial-gradient(ellipse at 35% 0%, #47304bde, #170e25f5 73%);
+  border: 1px solid #d4ab6999;
+  box-shadow: 0 12px 50px #08031066, inset 0 0 0 5px #201328, inset 0 0 0 6px #d4ab693d;
+  border-radius: 20px;
+}
+.setup .chamber-form h2 { color: var(--g-gold); font: 600 clamp(1.4rem,3vw,2rem)/1.2 var(--font-display); }
+.setup .chamber-form .small { line-height: 1.5; max-width: 72ch; }
+.setup .chamber-form :is(fieldset, label, .chamber-row, .chamber-resources) { min-width: 0; max-width: 100%; }
+.setup .chamber-form fieldset { padding: 14px; background: #130c233d; }
+.setup .chamber-form legend { color: #f7d390; padding: 0 8px; font-family: var(--font-display); }
+.setup .chamber-form :is(select, textarea, input:not([type=checkbox])) {
+  color-scheme: dark; padding: 9px 12px; min-width: 0; width: auto; max-width: 100%;
+  border: 1px solid #d4ab6966; color: #fff2d7; border-radius: 10px; background: #140e21;
+}
+.setup .chamber-form input[type=number] { width: 78px; }
+.setup .chamber-form :is(select, input[type=text], textarea) { flex: 1 1 190px; }
+.setup .chamber-form input[type=checkbox] { width: 17px; height: 17px; min-height: auto; accent-color: #e4bf7e; }
+.setup .chamber-picks label { cursor: pointer; border: 1px solid #d4ab6944; border-radius: 10px; padding: 9px 12px; }
+.setup .chamber-picks label:has(:checked) { border-color: #f4ce87; background: #7e553750; }
+.setup .setup-foot[hidden], .setup .setup-stage[hidden] { display: none; }
+.setup .setup-foot { justify-content: center; }
+.setup .setup-summary { overflow-wrap: anywhere; }
+@media (min-width: 1100px) {
+  .setup-party .hero-roster { grid-template-columns: repeat(7,minmax(0,1fr)); }
+  .setup-party .hero-pick { min-width: 0; }
+  .setup-party .hero-spotlight { width: 100%; }
+}
+@media (max-width: 640px) {
+  .setup .setup-foot { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+  .setup .setup-foot > button { width: 100%; padding-inline: 6px; white-space: normal; min-height: 44px; }
+  .setup .setup-foot .btn-gold { grid-column: 1/-1; }
+  .setup .chamber-form :is(select, input, textarea) { font-size: 16px; }
+  .setup .chamber-picks label { padding-inline: 7px; }
+}

@@ -115,7 +115,8 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   const seat: Player | null = (chosen && (ready(chosen) || !availableSeats.some(ready)) ? chosen : null) ?? availableSeats.find(ready) ?? availableSeats[0] ?? mine[0] ?? null;
   const room = current?.rooms.find((entry) => entry.id === seat?.roomId) ?? current?.rooms[0] ?? null;
   const env = environmentFor(room);
-  const fade = fadingStage(current?.fading ?? 0);
+  const fadeValue = current ? Math.floor(current.fading * 10 / current.fadingLimit) : 0;
+  const fade = fadingStage(fadeValue);
   const partyHere = current?.players.filter((player) => player.roomId === room?.id) ?? [];
   const enemiesHere = current?.enemies.filter((enemy) => enemy.roomId === room?.id && (!enemy.defeated || defeated.has(enemy.id))) ?? [];
   const liveEnemies = enemiesHere.filter((enemy) => !enemy.defeated);
@@ -131,7 +132,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
 
   const victory = current?.outcome?.kind === "victory";
   const theme: ThemeKey = !current ? "menu" : current.outcome ? (victory ? "victory" : "defeat") : introDone === false ? "story" : bossHere ? (room?.kind === "final" ? "boss-final" : "boss") : liveEnemies.length ? (liveEnemies.length >= 3 || liveEnemies.some((enemy) => enemy.maxHp >= 16) ? "elite" : "combat") : current.phase === "library" || room?.kind === "library" ? "library" : env.key === "nature" ? "garden" : env.key === "crystal" ? "crystal" : env.key === "royal" ? "royal" : "explore";
-  useScore(theme, current ? env.ambience : "none", current?.fading ?? 0);
+  useScore(theme, current ? env.ambience : "none", fadeValue);
 
   const pushBanner = useCallback((text: string, tone: string) => {
     setBanners((list) => {
@@ -304,7 +305,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     const line = story.bossIntro.replace("{boss}", bossHere.name);
     const timer = window.setTimeout(() => {
       audio().sfx("boss-intro");
-      setBossIntro({ id: bossHere.id, name: bossHere.name, blurb: bossHere.blurb, line, art: enemyIllustration(bossHere), phase: bossHere.phaseLabel });
+      setBossIntro({ id: bossHere.id, name: bossHere.name, blurb: bossHere.blurb, line, art: enemyIllustration(bossHere), phase: bossHere.passiveText || bossHere.phaseLabel });
       addStory({ speaker: null, text: line, kind: "boss" });
     }, 0);
     return () => window.clearTimeout(timer);
@@ -387,7 +388,8 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   }, []);
 
   async function commit(command: Record<string, unknown>) {
-    if (!seat) return false;
+    if (!seat || busy) return false;
+    if (command.type !== "finish") setConfirmEnd(false);
     const result = await send(seat.id, command);
     if (!result.ok) {
       audio().sfx("error");
@@ -433,6 +435,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   }
 
   function selectCard(iid: string) {
+    if (busy) return;
     const card = hand.find((entry) => entry.iid === iid);
     if (!card) return;
     if (canReact && defOf(card.defId)?.timing === "reaction") { void react(card); return; }
@@ -455,6 +458,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   }
 
   function pickEnemy(id: string) {
+    if (busy) return;
     if (mode && plan?.needEnemy) {
       const next = { ...picks, enemyId: id };
       setPicks(next);
@@ -469,6 +473,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
   }
 
   function pickHero(id: string) {
+    if (busy) return;
     if (plan?.needAlly && localAllies.some((ally) => ally.id === id)) {
       const next = { ...picks, allyId: id };
       setPicks(next);
@@ -478,7 +483,8 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     if (mine.some((player) => player.id === id)) setSeatId(id);
   }
 
-  function drop(iid: string, actorId: string | null) {
+  async function drop(iid: string, actorId: string | null) {
+    if (busy) return;
     const card = hand.find((entry) => entry.iid === iid);
     if (!card) return;
     const reason = blocked(card);
@@ -497,16 +503,17 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     if (targeting.host) { setPicks(next); setHint("Choose a card to enchant."); return; }
     setPicks(next);
     if (harmonySpendPreview(defOf(card.defId)?.steps ?? []).spent > 0) return;
-    window.setTimeout(() => void (async () => {
+    if (targeting.ally && !isAlly && localAllies.length > 1) { setHint("Choose an ally."); return; }
+    {
       const command: Record<string, unknown> = { type: "play", cardIid: iid, ...(next.enemyId ? { enemyId: next.enemyId } : {}), ...(next.allyId ? { allyId: next.allyId } : localAllies.length === 1 && targeting.ally ? { allyId: localAllies[0]!.id } : {}) };
       if (spendPetal && targeting.consumes) command.spendPetal = true;
       audio().sfx("confirm");
       if (await commit(command)) { setMode(null); setPicks({}); }
-    })(), 0);
+    }
   }
 
   async function endTurn() {
-    if (!seat) return;
+    if (!seat || busy || !canAct) return;
     const playable = hand.some((card) => !blocked(card));
     if (!confirmEnd && canAct && (seat.ap > 0 && (playable || liveEnemies.length > 0))) {
       setConfirmEnd(true);
@@ -531,7 +538,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
     keyRef.current = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-      if (cinematic || bossIntro || introDone === false) return;
+      if (event.repeat || busy || cinematic || bossIntro || introDone === false) return;
       if (event.key === "Escape") {
         if (browsing) { closeLibrary(); return; }
         if (panel) setPanel(null);
@@ -539,7 +546,8 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
         else setPanel("menu");
         return;
       }
-      if (panel && panel !== "map") return;
+      if (panel === "map" && event.key.toLowerCase() === "m") { setPanel(null); return; }
+      if (panel || browsing || current?.paused || current?.pending) return;
       const digit = Number(event.key);
       if (Number.isInteger(digit) && digit >= 1 && digit <= 9 && hand[digit - 1]) { selectCard(hand[digit - 1]!.iid); event.preventDefault(); return; }
       if ((event.key === "ArrowRight" || event.key === "ArrowLeft") && hand.length) {
@@ -712,7 +720,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
         {caption ? <RoomCaption key={caption.key} title={caption.title} kicker={caption.kicker} text={caption.text} speaker={caption.speaker} line={caption.line} settings={settings} onDone={() => setCaption(null)} /> : null}
       </main>
 
-      <PartyRail view={view2} activeId={seat?.id ?? null} roomOf={roomName} onSwitch={(id) => { setSeatId(id); setMode(null); }} />
+      <PartyRail view={view2} activeId={seat?.id ?? null} roomOf={roomName} onSwitch={(id) => { setSeatId(id); setMode(null); setPicks({}); setStrikeTarget(null); setConfirmEnd(false); }} />
 
       <section className="command-deck" aria-label="Your turn">
         {seat ? <HeroHud player={seat} recorded={seat.recorded} onPassive={() => setPanel("passive")} /> : <div className="hero-hud spectator"><p>You are watching this adventure.</p></div>}
@@ -773,10 +781,10 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
           }} title="1 AP · deal 1 damage">
             <Glyph name="sword" size={20} /><span>Strike</span><small>1 AP</small>
           </button>
-          <button type="button" className="act-btn act-defend" disabled={busy || !canAct || (seat?.ap ?? 0) < 1 || liveEnemies.length === 0} onClick={() => void commit({ type: "defend" })} title="1 AP · gain 1 Ward. Only during a fight.">
+          <button type="button" className="act-btn act-defend" disabled={busy || !canAct || (seat?.ap ?? 0) < 1 || liveEnemies.length === 0} onClick={() => void commit({ type: "defend" })} title="Gain 1 Ward. Block a whole hit to counter for 2 damage, or 3 with Rowan.">
             <Glyph name="ward" size={20} /><span>Defend</span><small>1 AP</small>
           </button>
-          {view2.adventure?.advancedMagic && seat?.signature?.ready && !seat.signature.used ? (
+          {view2.adventure?.advancedMagic && seat?.signature?.ready && !seat.signature.used && !seat.signature.consent.includes(seat.id) ? (
             <button type="button" className="act-btn act-risk" disabled={busy || !canAct} onClick={() => void commit({ type: "signature" })} title="Use this signature once. Seated heroes agree first.">
               <Glyph name="lily" size={20} /><span>Signature</span><small>Once</small>
             </button>
@@ -827,7 +835,7 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
             </button>
           ) : null}
           <button type="button" className="act-btn act-map" onClick={() => setPanel("map")}>
-            <Glyph name="map" size={20} /><span>Travel</span><small>1 AP</small>
+            <Glyph name="map" size={20} /><span>Travel</span><small>{liveEnemies.length ? "Map" : "1 AP"}</small>
           </button>
           {canShop && !browsing ? (
             <button type="button" className="act-btn act-library" onClick={() => { audio().sfx("page"); setBrowsing(true); }}><Glyph name="book" size={20} /><span>Open Library</span></button>
@@ -838,9 +846,19 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
         </div>
       </section>
 
+      {liveEnemies.length > 0 && !focused && !prompt && !panel && room?.roundsLeft && !bossIntro && !view2.outcome ? (
+        <div className="tactical-readout" role="status">
+          <b>{room.roundsLeft === 1 ? "+1 Fading this round" : `Fading in ${room.roundsLeft} rounds`}</b>
+          {room.bell ? <b>Bell · {room.bell.damage} to all {room.bell.due === 1 ? "this turn" : "in " + room.bell.due + " turns"} · Ward blocks</b> : null}
+          <span>{(room.kind === "elite" || bossHere) && view2.settings.difficulty >= 2
+            ? room.bell ? "Defeat the boss to silence it." : "Alternate attackers or use marks or Ward to avoid empowering repeated hits."
+            : "Block a whole hit to counter for " + (seat?.heroId === "rowan" ? 3 : 2) + "."}</span>
+        </div>
+      ) : null}
       {focused && focused.intention ? (
         <div className="intent-detail" role="status">
-          <b>{focused.name}</b> intends: {focused.intention}
+          <b>{focused.name}</b> · {focused.intention}
+          {focused.intentionTargets.length ? <span> {view2.players.filter(p => focused.intentionTargets.includes(p.id)).map(p => p.name).join(", ")}</span> : null}
           {focused.passiveText ? <span className="small"> · {focused.passiveText}</span> : null}
           {focused.forecast ? <span className="small"> · Forecast: {focused.forecast}</span> : null}
         </div>
@@ -896,7 +914,10 @@ export function GameScreen({ sessionId }: { sessionId: string }) {
         />
       ) : null}
       {panel === "map" ? (
-        <CastleMapOverlay view={view2} currentRoomId={seat?.roomId ?? null} canTravel={canAct && (seat?.ap ?? 0) >= 1 && !busy} seenKey={`wtff-map-${sessionId}`} onClose={() => setPanel(null)} onTravel={(roomId) => void (async () => { if (await commit({ type: "move", roomId })) setPanel(null); })()} onFastTravel={(roomId) => void (async () => { if (await commit({ type: "travel", roomId })) setPanel(null); })()} />
+        <CastleMapOverlay
+          onRetreat={liveEnemies.length && partyHere.length === 1 && !view2.endless && !view2.training && !view2.tutorial && !room?.retreated && !bossHere
+            ? () => void (async () => { if (await commit({ type: "retreat" })) setPanel(null); })() : undefined}
+          view={view2} currentRoomId={seat?.roomId ?? null} canTravel={canAct && (seat?.ap ?? 0) >= 1 && !busy} seenKey={`wtff-map-${sessionId}`} onClose={() => setPanel(null)} onTravel={(roomId) => void (async () => { if (await commit({ type: "move", roomId })) setPanel(null); })()} onFastTravel={(roomId) => void (async () => { if (await commit({ type: "travel", roomId })) setPanel(null); })()} />
       ) : null}
       {panel === "log" ? (
         <aside className="log-drawer" role="dialog" aria-label="Adventure log">

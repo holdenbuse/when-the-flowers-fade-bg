@@ -1123,3 +1123,35 @@ img[src*="card-backs/celestial"] { animation: card-sweep 4.5s ease-in-out infini
 .chamber-form ul { margin: 0; padding-left: 18px; }
 .endless-bar { position: relative; z-index: 70; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; padding: 8px 10px; border-radius: 12px; background: rgba(20, 10, 30, 0.96); border: 1px solid var(--g-line); }
 .endless-bar .small { flex-basis: 100%; margin: 0; }
+
+.map-frame { grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; }
+.map-frame .map-viewport { max-height: none; min-height: 0; }
+.map-frame .map-foot { max-height: 28dvh; overflow-y: auto; }
+.map-frame .map-preview, .map-frame .map-head { min-width: 0; }
+.map-frame .map-legend { flex-wrap: wrap; gap: 5px 16px; }
+.map-frame .map-room { width: min(148px, 31%); }
+.map-frame .map-medallion { background-position: center; background-size: cover; border-style: solid; }
+.map-frame .map-room.is-fog .map-name { color: #fff0d0; font-weight: 650; font-style: normal; }
+.map-frame .map-room:is(.kind-elite,.kind-risk,.kind-final) .map-medallion { border-color: #ff9289; }
+.map-frame .map-room:is(.kind-library,.kind-research) .map-medallion { border-color: #a8ccff; }
+.map-frame .map-room:is(.kind-sanctuary,.kind-garden) .map-medallion { border-color: #a4f2c0; }
+.map-yield { line-height: 1.2; font-size: .78rem; color: #ffdf9f; padding: 2px 7px; background: #1a112af0; border-radius: 6px; }
+.map-frame .map-room:focus-visible .map-medallion, .map-frame .map-room:hover .map-medallion { box-shadow: 0 0 24px #ffdd98ba; }
+.tactical-readout {
+  grid-area: stage; z-index: 3; justify-self: center; align-self: start; margin: 8px; display: flex; gap: 12px;
+  border-block: 1px solid #dfbc7a70; box-shadow: 0 4px 16px #100b2277; border-radius: 10px; color: #fff4d8;
+  background: #21152ce8; padding: 6px 12px; pointer-events: none; font-size: .83rem;
+}
+.tactical-readout { flex-wrap: wrap; justify-content: center; row-gap: 2px; text-align: center; }
+.tactical-readout b { color: #ffd49b; }
+@media(max-width:740px) {
+  .tactical-readout span, .map-head .modal-kicker { display: none; }
+  .map-frame .map-head { gap: 6px; padding: 8px 12px; }
+  .map-frame .map-head h2 { font-size: 1.25rem; }
+  .map-frame .map-legend { order: 3; width: 100%; font-size: .76rem; gap: 4px 10px; }
+  .map-frame .map-foot { padding: 8px 12px; font-size: .83rem; }
+  .map-frame .map-preview-art { display: none; }
+  .map-frame .map-viewport { margin: 0 6px; }
+  .map-frame .map-room { width: 30%; }
+  .map-frame .map-yield { font-size: .7rem; }
+}

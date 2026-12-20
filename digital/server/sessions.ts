@@ -1,5 +1,8 @@
+import { ordered } from "@/digital/server/authority";
+import { databaseConfigured } from "@/lib/server/db";
+import { adventureSql } from "@/lib/memories/postgres";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HERO_NAME, HERO_ORDER } from "@/digital/content/cards";
@@ -24,7 +27,9 @@ interface Saved {
   options: CreateOptions;
   state: GameState;
   activeMs: number;
+  touchedAt?: number;
   ledger?: SessionLedger;
+  generation?: number;
 }
 
 interface Held {
@@ -34,6 +39,7 @@ interface Held {
   activeMs: number;
   touchedAt: number;
   ledger: SessionLedger;
+  generation?: number;
   looks?: Record<string, SeatLook>;
 }
 
@@ -46,7 +52,7 @@ function sessions(): Map<string, Held> {
 
 function touch(held: Held): void {
   const now = Date.now();
-  if (held.touchedAt > 0) held.activeMs += Math.max(0, now - held.touchedAt);
+  if (held.touchedAt > 0) held.activeMs += Math.min(60000, Math.max(0, now - held.touchedAt));
   held.touchedAt = now;
 }
 
@@ -76,6 +82,7 @@ async function refreshLooks(held: Held): Promise<void> {
 async function viewOf(held: Held, controllerId: string): Promise<DigitalView> {
   await refreshLooks(held);
   const view = project(held.id, held.state, controllerId, held.activeMs);
+  view.generation = held.generation ?? 0;
   const looks = held.looks ?? {};
   view.players = view.players.map((player) => (looks[player.id] ? { ...player, look: looks[player.id] } : player));
   return view;
@@ -122,11 +129,21 @@ async function remote() {
 }
 
 async function persist(held: Held): Promise<void> {
-  const saved: Saved = { options: held.options, state: held.state, activeMs: held.activeMs, ledger: held.ledger };
+  const saved: Saved = { options: held.options, state: held.state, activeMs: held.activeMs, touchedAt: held.touchedAt, ledger: held.ledger, generation: held.generation ?? 0 };
+  if (databaseConfigured()) {
+    const sql = adventureSql();
+    await sql`insert into memories.digital_adventures (id, owners, snapshot)
+      values (${held.id}, ${ownersOf(held)}, ${JSON.stringify(saved)}::text::jsonb)
+      on conflict (id) do update set owners = excluded.owners, snapshot = excluded.snapshot, updated_at = now()`;
+    return;
+  }
   for (const dir of DIRS) {
     try {
       mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, `${held.id}.json`), JSON.stringify(saved));
+      const path = join(dir, `${held.id}.json`);
+      const temp = `${path}.${randomUUID()}.tmp`;
+      writeFileSync(temp, JSON.stringify(saved));
+      renameSync(temp, path);
       break;
     } catch {
       // A read-only disk must not erase the reply. Memory still has the adventure.
@@ -153,7 +170,7 @@ function supported(state: GameState): boolean {
 
 function remember(held: Held): Held | null {
   if (!supported(held.state)) return null;
-  sessions().set(held.id, held);
+  if (!databaseConfigured()) sessions().set(held.id, held);
   return held;
 }
 
@@ -287,23 +304,36 @@ export async function createDigital(input: {
 }
 
 export async function readDigital(id: string, controllerId: string): Promise<DigitalView | null> {
-  const held = await load(id);
-  if (!held || !canSee(held, controllerId)) return null;
-  touch(held);
-  held.ledger = await noteProgress({ ledger: held.ledger, before: held.state, after: held.state, events: [], command: null, seatId: null });
-  return await viewOf(held, actorId(held, controllerId));
+  return ordered(id, async () => {
+    const held = await load(id);
+    if (!held || !canSee(held, controllerId)) return null;
+    touch(held);
+    if (held.ledger.pending.length || held.state.outcome && !held.ledger.journaled && !held.state.practice && !held.ledger.endlessRecord && !held.ledger.customRecord) {
+      held.ledger = await noteProgress({ ledger: held.ledger, before: held.state, after: held.state, events: [], command: null, seatId: null });
+      await persist(held);
+    }
+    return await viewOf(held, actorId(held, controllerId));
+  });
 }
 
 /** Remembers this browser cookie as the seated player, once. */
 export async function attachBrowser(id: string, presentedId: string, browserId: string): Promise<void> {
-  const held = await load(id);
-  if (!held) return;
-  const actor = actorId(held, presentedId);
-  if (!grantBrowser(held, browserId, actor)) return;
-  await persist(held);
+  return ordered(id, async () => {
+    const held = await load(id);
+    if (!held) return;
+    const actor = actorId(held, presentedId);
+    if (!grantBrowser(held, browserId, actor)) return;
+    await persist(held);
+  });
 }
 
 export async function listDigital(controllerId: string): Promise<{ id: string; round: number; phase: string }[]> {
+  if (databaseConfigured()) {
+    const rows = await adventureSql()<{ id: string; round: number; phase: string }[]>`
+      select id, (snapshot->'state'->>'round')::int as round, snapshot->'state'->>'phase' as phase
+      from memories.digital_adventures where owners @> array[${controllerId}]::text[] order by updated_at desc`;
+    return [...rows];
+  }
   const listed = [...sessions().values()]
     .filter((held) => seated(held, controllerId))
     .map((held) => ({ id: held.id, round: held.state.round, phase: held.state.phase }));
@@ -321,99 +351,123 @@ export async function listDigital(controllerId: string): Promise<{ id: string; r
   return listed;
 }
 
-export async function commandDigital(id: string, controllerId: string, command: Command, seatId: string): Promise<{ ok: boolean; view: DigitalView; error?: string; message?: string; hash: string }> {
-  const held = await load(id);
-  if (!held) return { ok: false, view: emptyView(id), error: "missing", message: "This digital adventure is not on this server.", hash: "" };
-  const actor = actorId(held, controllerId);
-  const seat = held.state.players.find((player) => player.id === seatId);
-  if (!seat || seat.controllerId !== actor) {
-    return { ok: false, view: await viewOf(held, actor), error: "seat", message: "That seat is not yours.", hash: fingerprint(held.state) };
-  }
-  const beforeHash = fingerprint(held.state);
-  const before = structuredClone(held.state);
-  const result = applyCommand(held.state, command, seatId);
-  if (!result.ok) {
-    return { ok: false, view: await viewOf(held, actor), error: result.error, message: result.message, hash: beforeHash };
-  }
-  held.state = result.state;
-  if (!result.replayed) {
-    held.ledger = await noteProgress({ ledger: held.ledger, before, after: held.state, events: result.events, command, seatId });
-  }
-  touch(held);
-  await persist(held);
-  return { ok: true, view: await viewOf(held, actor), hash: fingerprint(held.state) };
+export async function commandDigital(id: string, controllerId: string, command: Command, seatId: string, expected?: { generation: number; count: number }): Promise<{ ok: boolean; view: DigitalView; error?: string; message?: string; hash: string }> {
+  return ordered(id, async () => {
+    const held = await load(id);
+    if (!held) return { ok: false, view: emptyView(id), error: "missing", message: "This digital adventure is not on this server.", hash: "" };
+    const actor = actorId(held, controllerId);
+    const seat = held.state.players.find((player) => player.id === seatId);
+    if (!seat || seat.controllerId !== actor) {
+      return { ok: false, view: await viewOf(held, actor), error: "seat", message: "That seat is not yours.", hash: fingerprint(held.state) };
+    }
+    const beforeHash = fingerprint(held.state);
+    const before = held.state;
+    if (expected && (expected.generation !== (held.generation ?? 0) ||
+      (expected.count !== before.commandCount && !Object.hasOwn(before.applied, command.id)))) {
+      return { ok: false, view: await viewOf(held, actor), error: "stale", message: "The party just acted. Check the updated board and choose again.", hash: beforeHash };
+    }
+    const result = applyCommand(held.state, command, seatId);
+    if (!result.ok) {
+      return { ok: false, view: await viewOf(held, actor), error: result.error, message: result.message, hash: beforeHash };
+    }
+    if (!result.replayed) {
+      held.ledger = await noteProgress({ ledger: held.ledger, before, after: result.state, events: result.events, command, seatId });
+      held.state = result.state;
+    }
+    touch(held);
+    await persist(held);
+    return { ok: true, view: await viewOf(held, actor), hash: fingerprint(held.state) };
+  });
 }
 
 export async function joinDigital(id: string, controllerId: string, browserId?: string): Promise<{ ok: boolean; view: DigitalView; message?: string }> {
-  const held = await load(id);
-  if (!held) return { ok: false, view: emptyView(id), message: "This digital adventure is not on this server." };
-  const actor = actorId(held, controllerId);
-  if (held.state.players.some((player) => player.controllerId === actor)) {
-    if (grantBrowser(held, browserId, actor)) await persist(held);
+  return ordered(id, async () => {
+    const held = await load(id);
+    if (!held) return { ok: false, view: emptyView(id), message: "This digital adventure is not on this server." };
+    const actor = actorId(held, controllerId);
+    if (held.state.players.some((player) => player.controllerId === actor)) {
+      if (grantBrowser(held, browserId, actor)) await persist(held);
+      return { ok: true, view: await viewOf(held, actor) };
+    }
+    const open = held.state.players.find((player) => player.controllerId === "open");
+    if (!open) return { ok: false, view: await viewOf(held, actor), message: "Every seat is taken." };
+    open.controllerId = actor;
+    held.options.seats = held.options.seats.map((seat) => seat.id === open.id ? { ...seat, controllerId: actor } : seat);
+    grantBrowser(held, browserId, actor);
+    if (isProfileId(actor)) beginAssignment(held.ledger, actor, open.heroId, open.id, new Date().toISOString());
+    touch(held);
+    await persist(held);
     return { ok: true, view: await viewOf(held, actor) };
-  }
-  const open = held.state.players.find((player) => player.controllerId === "open");
-  if (!open) return { ok: false, view: await viewOf(held, actor), message: "Every seat is taken." };
-  open.controllerId = actor;
-  held.options.seats = held.options.seats.map((seat) => seat.id === open.id ? { ...seat, controllerId: actor } : seat);
-  grantBrowser(held, browserId, actor);
-  if (isProfileId(actor)) beginAssignment(held.ledger, actor, open.heroId, open.id, new Date().toISOString());
-  touch(held);
-  await persist(held);
-  return { ok: true, view: await viewOf(held, actor) };
+  });
 }
 
 export async function deleteDigital(id: string, controllerId: string): Promise<boolean> {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return false;
-  const held = await load(id);
-  if (!held || !seated(held, controllerId)) return false;
-  held.ledger = await noteAbandon(held.ledger, held.state);
-  sessions().delete(id);
-  for (const dir of DIRS) {
+  return ordered(id, async () => {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return false;
+    const held = await load(id);
+    if (!held || !seated(held, controllerId)) return false;
+    held.ledger = await noteAbandon(held.ledger, held.state);
+    if (databaseConfigured()) {
+      await adventureSql()`delete from memories.digital_adventures where id = ${id}`;
+      return true;
+    }
+    sessions().delete(id);
+    for (const dir of DIRS) {
+      try {
+        unlinkSync(join(dir, `${id}.json`));
+      } catch {
+        // This directory already has no copy.
+      }
+    }
     try {
-      unlinkSync(join(dir, `${id}.json`));
+      const store = await remote();
+      if (!store) return true;
+      await store.delete(`game:${id}`);
+      const owners = ownersOf(held);
+      for (const owner of owners) {
+        const key = `owner:${owner}`;
+        const current = ((await store.get(key)) as string[] | null) ?? [];
+        await store.set(key, current.filter((entry) => entry !== id), { ttl: 60 * 60 * 12, name: "digital-owner" });
+      }
     } catch {
-      // This directory already has no copy.
+      // Memory and disk no longer have the adventure.
     }
-  }
-  try {
-    const store = await remote();
-    if (!store) return true;
-    await store.delete(`game:${id}`);
-    const owners = ownersOf(held);
-    for (const owner of owners) {
-      const key = `owner:${owner}`;
-      const current = ((await store.get(key)) as string[] | null) ?? [];
-      await store.set(key, current.filter((entry) => entry !== id), { ttl: 60 * 60 * 12, name: "digital-owner" });
-    }
-  } catch {
-    // Memory and disk no longer have the adventure.
-  }
-  return true;
+    return true;
+  });
 }
 
 export async function resetDigital(id: string, controllerId: string): Promise<DigitalView | null> {
-  const held = await load(id);
-  if (!held) return null;
-  if (!seated(held, controllerId)) return null;
-  held.ledger = await noteAbandon(held.ledger, held.state);
-  const run = held.ledger.journaled ? held.ledger.run + 1 : held.ledger.run;
-  held.state = createGame(held.options);
-  held.ledger = beginLedger(held.id, held.options, new Date().toISOString(), run);
-  held.activeMs = 0;
-  held.touchedAt = Date.now();
-  await persist(held);
-  return await viewOf(held, actorId(held, controllerId));
+  return ordered(id, async () => {
+    const held = await load(id);
+    if (!held) return null;
+    if (!seated(held, controllerId)) return null;
+    held.ledger = await noteAbandon(held.ledger, held.state);
+    const run = held.ledger.journaled ? held.ledger.run + 1 : held.ledger.run;
+    held.generation = (held.generation ?? 0) + 1;
+    held.state = createGame(held.options);
+    held.ledger = beginLedger(held.id, held.options, new Date().toISOString(), run);
+    held.activeMs = 0;
+    held.touchedAt = Date.now();
+    await persist(held);
+    return await viewOf(held, actorId(held, controllerId));
+  });
 }
 
 async function load(id: string): Promise<Held | null> {
+  if (!/^[a-f0-9-]{36}$/i.test(id)) return null;
+  if (databaseConfigured()) {
+    const [row] = await adventureSql()<{ snapshot: Saved }[]>`select snapshot from memories.digital_adventures where id = ${id}`;
+    if (!row) return null;
+    const saved = row.snapshot;
+    return remember({ ...saved, id, touchedAt: saved.touchedAt ?? Date.now(), ledger: saved.ledger ?? beginLedger(id, saved.options) });
+  }
   const live = sessions().get(id);
   if (live) return supported(live.state) ? live : null;
   for (const dir of DIRS) {
     try {
       const parsed = JSON.parse(readFileSync(join(dir, `${id}.json`), "utf8")) as Saved;
       if (!parsed?.state || !parsed.options) continue;
-      const held = remember({ id, options: parsed.options, state: parsed.state, activeMs: parsed.activeMs ?? 0, touchedAt: Date.now(), ledger: parsed.ledger ?? beginLedger(id, parsed.options) });
+      const held = remember({ id, options: parsed.options, generation: parsed.generation, state: parsed.state, activeMs: parsed.activeMs ?? 0, touchedAt: Date.now(), ledger: parsed.ledger ?? beginLedger(id, parsed.options) });
       if (held) return held;
     } catch {
       // This directory does not have the adventure.
@@ -423,7 +477,7 @@ async function load(id: string): Promise<Held | null> {
     const store = await remote();
     const parsed = store ? ((await store.get(`game:${id}`)) as Saved | null) : null;
     if (!parsed?.state || !parsed.options) return null;
-    return remember({ id, options: parsed.options, state: parsed.state, activeMs: parsed.activeMs ?? 0, touchedAt: Date.now(), ledger: parsed.ledger ?? beginLedger(id, parsed.options) });
+    return remember({ id, options: parsed.options, generation: parsed.generation, state: parsed.state, activeMs: parsed.activeMs ?? 0, touchedAt: Date.now(), ledger: parsed.ledger ?? beginLedger(id, parsed.options) });
   } catch {
     return null;
   }
@@ -435,19 +489,21 @@ function emptyView(id: string): DigitalView {
 
 /** Moves a seat to another profile. Earlier experience stays with the previous profile. */
 export async function reassignDigital(id: string, presentedId: string, seatId: string, nextControllerId: string): Promise<{ ok: boolean; message?: string }> {
-  const held = await load(id);
-  if (!held) return { ok: false, message: "This digital adventure is not on this server." };
-  const seat = held.state.players.find((player) => player.id === seatId);
-  if (!seat) return { ok: false, message: "That character is not in this adventure." };
-  const actor = actorId(held, presentedId);
-  const host = held.options.hostProfileId;
-  if (actor !== seat.controllerId && actor !== host) return { ok: false, message: "You cannot move that character." };
-  if (!isProfileId(nextControllerId)) return { ok: false, message: "Choose a profile that is playing." };
-  const at = new Date().toISOString();
-  endAssignment(held.ledger, seat.id, at);
-  beginAssignment(held.ledger, nextControllerId, seat.heroId, seat.id, at);
-  seat.controllerId = nextControllerId;
-  held.options.seats = held.options.seats.map((entry) => entry.id === seat.id ? { ...entry, controllerId: nextControllerId } : entry);
-  await persist(held);
-  return { ok: true };
+  return ordered(id, async () => {
+    const held = await load(id);
+    if (!held) return { ok: false, message: "This digital adventure is not on this server." };
+    const seat = held.state.players.find((player) => player.id === seatId);
+    if (!seat) return { ok: false, message: "That character is not in this adventure." };
+    const actor = actorId(held, presentedId);
+    const host = held.options.hostProfileId;
+    if (actor !== seat.controllerId && actor !== host) return { ok: false, message: "You cannot move that character." };
+    if (!isProfileId(nextControllerId)) return { ok: false, message: "Choose a profile that is playing." };
+    const at = new Date().toISOString();
+    endAssignment(held.ledger, seat.id, at);
+    beginAssignment(held.ledger, nextControllerId, seat.heroId, seat.id, at);
+    seat.controllerId = nextControllerId;
+    held.options.seats = held.options.seats.map((entry) => entry.id === seat.id ? { ...entry, controllerId: nextControllerId } : entry);
+    await persist(held);
+    return { ok: true };
+  });
 }

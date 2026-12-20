@@ -1,5 +1,7 @@
 "use client";
 
+import { fightGoal } from "@/digital/engine/routes";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CollectionEmblem, Glyph } from "@/components/game/emblems";
@@ -39,10 +41,10 @@ const DIFFICULTY_LOOK: Record<number, { stage: string; mood: string }> = {
 
 const COLLECTION_ADDS: Record<number, string> = {
   1: "Natural, accessible cards. The rules you meet first.",
-  2: "Adds knowledge and spellcraft cards to the Library.",
+  2: "Follow an ally’s attack on a marked foe for 1 extra damage.",
   3: "Adds equipment and inventions. Cleared rooms can be restored or spent.",
   4: "Adds forbidden magic and Corruption, and lets you Cleanse in the Library.",
-  5: "Adds legendary cards. Every system is in play.",
+  5: "Combine Ward, marks, Fate and Harmony in legendary spells.",
 };
 
 function treasureNote(rooms: number): string {
@@ -126,11 +128,11 @@ export function SetupScreen() {
   const goal = RESTORE_GOAL[settings.durationRooms] ?? 2;
 
   return (
-    <ScreenShell backdrop="/art/environments/grand-hall.webp" title="Begin Adventure" kicker={`Step ${stepIndex + 1} of ${STEPS.length}`} theme="story">
+    <ScreenShell backdrop="/art/environments/grand-hall.webp" title="Begin Adventure" kicker={chamber ? "Training Chamber" : adventure ? "Custom Adventure" : endless ? "Endless" : `Step ${stepIndex + 1} of ${STEPS.length}`} theme="story">
       <div className="setup">
         <nav className="setup-steps" aria-label="Setup steps">
           {STEPS.map((entry, index) => (
-            <button key={entry.id} type="button" className={`setup-step${entry.id === step ? " is-on" : ""}${index < stepIndex ? " is-done" : ""}`} aria-current={entry.id === step ? "step" : undefined} disabled={entry.id !== "party" && heroes.length === 0} onClick={() => { sfx("page"); setStep(entry.id); }}>
+            <button key={entry.id} type="button" className={`setup-step${entry.id === step ? " is-on" : ""}${index < stepIndex ? " is-done" : ""}`} aria-current={entry.id === step ? "step" : undefined} disabled={entry.id !== "party" && heroes.length === 0} onClick={() => { sfx("page"); setAdventure(false); setChamber(false); setEndless(false); setStep(entry.id); }}>
               <span className="step-seal"><Glyph name={index < stepIndex ? "check" : entry.glyph} size={16} /></span>
               <span>{entry.label}</span>
             </button>
@@ -223,7 +225,7 @@ export function SetupScreen() {
                   <span className="room-dots" aria-hidden>{Array.from({ length: Math.min(entry.rooms, 20) }, (_, i) => <i key={i} />)}</span>
                   <b>{entry.name}</b>
                   <small className="tile-stage">{castleRooms(entry.rooms)} castle rooms</small>
-                  <span className="tile-text">Restore {RESTORE_GOAL[entry.rooms]} rooms to open the final chamber. {treasureNote(entry.rooms)}</span>
+                  <span className="tile-text">Restore {RESTORE_GOAL[entry.rooms]} rooms, find the Library and win {fightGoal(entry.rooms)} {fightGoal(entry.rooms) === 1 ? "fight" : "fights"}. {treasureNote(entry.rooms)}</span>
                 </button>
               ))}
             </div>
@@ -250,7 +252,7 @@ export function SetupScreen() {
                 <dl className="overview-list">
                   <div><dt><Glyph name="lily" size={16} />Difficulty</dt><dd>{difficulty.name} — {DIFFICULTY_LOOK[settings.difficulty]!.mood}</dd></div>
                   <div><dt><Glyph name="book" size={16} />Collections</dt><dd className="ov-colls">{LIBRARY_COLLECTIONS.slice(0, settings.complexity).map((key) => <span key={key}><CollectionEmblem emblem={COLLECTIONS[key].emblem} size={14} />{COLLECTIONS[key].name}</span>)}</dd></div>
-                  <div><dt><Glyph name="map" size={16} />Castle</dt><dd>{castleRooms(settings.durationRooms)} rooms. Restore {goal} to open the final chamber. The hall branches toward a fight, a sanctuary, and a treasury. You also need to find the Library and clear an encounter. {treasureNote(settings.durationRooms)}</dd></div>
+                  <div><dt><Glyph name="map" size={16} />Castle</dt><dd>{castleRooms(settings.durationRooms)} rooms. Restore {goal}, find the Library and win {fightGoal(settings.durationRooms)} {settings.durationRooms === 4 ? "fight" : "fights"} to open the final chamber. {treasureNote(settings.durationRooms)}</dd></div>
                   <div><dt><Glyph name="fading" size={16} />The Fading</dt><dd>Starts at 0. If it reaches {fadingLimitFor(settings.durationRooms)}, the flowers fade and the adventure ends.</dd></div>
                 </dl>
                 {error ? <p className="error" role="alert">{error}</p> : null}
@@ -261,9 +263,6 @@ export function SetupScreen() {
                   </button>
                   <button type="button" className="btn-ghost" disabled={pending || heroes.length === 0} onClick={() => void begin({ tutorial: true })}>Tutorial</button>
                   <button type="button" className="btn-ghost" disabled={pending || heroes.length === 0} onClick={() => void begin({ practice: true })}>Practice</button>
-                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => { sfx("page"); setEndless(true); setAdventure(false); setChamber(false); }}>Endless</button>
-                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => { sfx("page"); setAdventure(true); setEndless(false); setChamber(false); }}>Custom Adventure</button>
-                  <button type="button" className="btn-ghost" disabled={pending} onClick={() => { sfx("page"); setChamber(true); setAdventure(false); setEndless(false); }}>Training Chamber</button>
                   {heroes.length === 1 && seats === 0 ? (
                     <button type="button" className="btn-ghost" disabled={pending} onClick={() => void begin({ training: heroes[0] })}>Train {HEROES[heroes[0]!].name}</button>
                   ) : null}

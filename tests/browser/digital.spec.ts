@@ -686,8 +686,23 @@ test("a ready signature and a two-seat fusion appear only while Advanced Magic i
     await noOverflow(page);
     await expect(page.getByRole("button", { name: "Signature" })).toBeVisible();
   }
+  // Hold the first reply until the player has switched seats. A slow command
+  // must not swallow the seat change or submit consent under the first hero.
+  let release!: () => void;
+  const reply = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/commands", async route => {
+    const response = await route.fetch();
+    await reply;
+    await route.fulfill({ response });
+  }, { times: 1 });
   await page.getByRole("button", { name: "Signature" }).click();
-  await page.getByRole("button", { name: "Act as Rowan" }).click();
+  const rowan = page.getByRole("button", { name: "Act as Rowan" });
+  try {
+    await rowan.click();
+    await expect(rowan).toHaveAttribute("aria-pressed", "true");
+  } finally {
+    release();
+  }
   await page.getByRole("button", { name: "Agree" }).click();
   await page.getByRole("button", { name: "Adventure log (L)" }).click();
   await expect(page.getByText(/blooms for 4/)).toBeVisible();

@@ -1,3 +1,5 @@
+import { fadingLimit, finalBell } from "@/digital/engine/ops";
+import { bossPreview } from "@/digital/content/boss-tactics";
 import { BOSSES } from "@/content/bosses/catalog";
 import { ENEMIES } from "@/content/enemies/catalog";
 import { CARD_BY_ID } from "@/digital/content/cards";
@@ -44,6 +46,8 @@ export interface DigitalView {
   /** AP a full turn refreshes. Fast travel spends all of it. */
   actionAp: number;
   restoreGoal: number;
+  fightGoal: number;
+  fadingLimit: number;
   restored: number;
   finalUnlocked: boolean;
   libraryDiscovered: boolean;
@@ -52,6 +56,7 @@ export interface DigitalView {
   paused: boolean;
   activeMs: number;
   commandCount: number;
+  generation: number;
   hash: string;
   tutorial: boolean;
   practice: boolean;
@@ -84,6 +89,9 @@ export interface DigitalView {
     y: number;
     threat: string;
     rewardHint: string;
+    retreated: boolean;
+    roundsLeft: number | null;
+    bell: { damage: number; due: number } | null;
     decision: string | null;
     preview: boolean;
     choices: { id: string; label: string; detail: string; legal: boolean; reason?: string }[];
@@ -221,7 +229,7 @@ function enemyFace(enemy: EnemyState): Pick<DigitalView["enemies"][number], "art
   if (enemy.boss) {
     const boss = BOSSES.find((entry) => entry.id === enemy.defId);
     const phase = boss?.phases.find((entry) => entry.id === enemy.phaseId);
-    return { artKey: enemy.defId, blurb: boss?.publicBlurb ?? enemy.name, phaseLabel: phase?.label ?? null, passiveText: phase?.passive ?? null, marks };
+    return { artKey: enemy.defId, blurb: boss?.publicBlurb ?? enemy.name, phaseLabel: phase?.label ?? null, passiveText: bossPreview(enemy.defId, enemy.phaseId) || phase?.passive || null, marks };
   }
   const def = ENEMIES.find((entry) => entry.id === enemy.defId);
   return { artKey: def?.artKey ?? `enemy-${enemy.defId.toLowerCase()}`, blurb: def?.publicBlurb ?? enemy.name, phaseLabel: null, passiveText: null, marks };
@@ -316,6 +324,8 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     essenceCap: ESSENCE_CAP,
     actionAp: ECONOMIES[state.economy].refreshAp,
     restoreGoal: state.restoreGoal,
+    fightGoal: state.fightGoal ?? 1,
+    fadingLimit: fadingLimit(state),
     restored: state.rooms.filter((room) => room.eligible && room.restored).length,
     finalUnlocked: state.finalUnlocked,
     libraryDiscovered: state.libraryDiscovered,
@@ -324,6 +334,7 @@ export function project(sessionId: string, state: GameState, controllerId: strin
     paused: state.paused,
     activeMs,
     commandCount: state.commandCount,
+    generation: 0,
     hash: fingerprint(state),
     tutorial: state.tutorial,
     storyId: activeStoryId(state),
@@ -383,6 +394,10 @@ export function project(sessionId: string, state: GameState, controllerId: strin
         family: visible ? room.family : "unknown",
         threat: visible ? room.threat : "unknown",
         rewardHint: visible ? room.rewardHint : "",
+        retreated: Boolean(room.retreated),
+        bell: room.discovered ? finalBell(state, room) : null,
+        roundsLeft: !room.discovered || room.cleared || state.fixture || state.tutorial || state.training ? null :
+          (state.settings.difficulty >= 4 ? 4 : 6) - (room.combatRounds ?? 0) % (state.settings.difficulty >= 4 ? 4 : 6),
         decision: room.discovered ? room.decision : null,
         preview: !room.discovered && adjacent,
         choices: presentedRoomChoices(state, room),
@@ -392,7 +407,7 @@ export function project(sessionId: string, state: GameState, controllerId: strin
             return treasure ? [{ id: treasure.id, name: treasure.name, text: treasure.text, rarity: treasure.rarity }] : [];
           })
           : [],
-        ...roomPoint(index),
+        ...(room.position ?? roomPoint(index)),
       };
     }),
     enemies: state.enemies.map((enemy) => ({

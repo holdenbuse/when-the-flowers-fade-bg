@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { TransactionSql } from "postgres";
 import { sqlClient } from "@/lib/server/db";
 import type { MemoriesRepository, MemoriesTx } from "@/lib/memories/repository";
 import type {
@@ -11,6 +13,16 @@ import type {
   TransferRecord,
 } from "@/lib/memories/types";
 import { RevisionConflict } from "@/lib/memories/types";
+
+const transaction = new AsyncLocalStorage<TransactionSql>();
+
+export function inGameTransaction<T>(tx: TransactionSql, fn: () => Promise<T>): Promise<T> {
+  return transaction.run(tx, fn);
+}
+
+export function adventureSql() {
+  return transaction.getStore() ?? sqlClient();
+}
 
 interface Query {
   <T extends Record<string, unknown>[]>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T & { count: number }>;
@@ -26,6 +38,8 @@ export class PostgresRepository implements MemoriesRepository {
   readonly durable = true;
 
   async transaction<T>(fn: (tx: MemoriesTx) => Promise<T>): Promise<T> {
+    const outer = transaction.getStore();
+    if (outer) return outer.savepoint(async (tx) => fn(new PostgresTx(tx as unknown as Query)));
     const sql = sqlClient();
     return sql.begin(async (tx) => fn(new PostgresTx(tx as unknown as Query)));
   }
@@ -278,7 +292,7 @@ class PostgresTx implements MemoriesTx {
     for (const assignment of ledger.assignments) {
       await this.tx`
         insert into memories.assignments (id, session_id, profile_id, character_id, seat_id, started_at, ended_at)
-        values (${`${ledger.sessionId}:${assignment.seatId}:${assignment.startedAt}`}, ${ledger.sessionId}, ${assignment.profileId}, ${assignment.characterId}, ${assignment.seatId}, ${assignment.startedAt}, ${assignment.endedAt})
+        values (gen_random_uuid(), ${ledger.sessionId}, ${assignment.profileId}, ${assignment.characterId}, ${assignment.seatId}, ${assignment.startedAt}, ${assignment.endedAt})
       `;
     }
   }

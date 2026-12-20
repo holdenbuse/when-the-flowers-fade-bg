@@ -169,6 +169,9 @@ export interface PlayerState {
 }
 
 export interface EnemyState {
+  summoned?: boolean;
+  attackers?: string[];
+  pressure?: number;
   id: string;
   defId: string;
   name: string;
@@ -212,6 +215,9 @@ export type RoomThreat = "none" | "minor" | "standard" | "elite" | "boss";
 export type RoomDecision = "pending" | "restore" | "essence" | "recover" | "relic";
 
 export interface RoomState {
+  combatRounds?: number;
+  retreated?: boolean;
+  position?: { x: number; y: number };
   id: string;
   name: string;
   kind: RoomKind;
@@ -313,6 +319,7 @@ export interface Streams {
 }
 
 export interface GameState {
+  fightGoal?: number;
   schemaVersion: number;
   rulesVersion: string;
   catalogVersion: string;
@@ -364,7 +371,7 @@ export interface GameState {
   /** Rooms that already offered a story moment. */
   storyRooms?: string[];
   /**
-   * Experimental boss influence. Absent or false in public play.
+   * Single-use boss entrance effect on harder adventures.
    * Setup does not offer a control for it.
    */
   bossInfluence?: boolean;
@@ -416,7 +423,7 @@ export interface CreateOptions {
   browserKeys?: Record<string, string>;
   economy?: "A" | "B" | "C";
   /**
-   * Experimental. Public session creation never sets this.
+   * Optional test override for the normal difficulty gate.
    * When true, six existing bosses apply one extra disclosed effect at the final chamber. No new boss is added.
    */
   bossInfluence?: boolean;
@@ -539,6 +546,7 @@ export type Command =
   | { id: string; type: "risk"; optionId: "take" | "secure" | "abandon" }
   | { id: string; type: "cleanse"; cardIid: string }
   | { id: string; type: "gift"; allyId: string; amount?: number }
+  | { id: string; type: "retreat" }
   | { id: string; type: "travel"; roomId: string }
   | { id: string; type: "unequip"; cardIid: string }
   | { id: string; type: "harmony"; amount: 2 | 3 | 5 | 6; enemyId?: string }
